@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.21.0';
+  var VERSION = '2.22.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -146,7 +146,7 @@ var BeastCore = (function () {
   var LEVELS = [
     { level: 1, rank: 'Lil Bro',         multiple: 0 },
     { level: 2, rank: 'Bro',             multiple: 1 },
-    { level: 3, rank: 'Bro Bro',         multiple: 3 },
+    { level: 3, rank: 'Big Bro',         multiple: 3 },
     { level: 4, rank: 'Broton Beam',     multiple: 8 },
     { level: 5, rank: 'Chief Brologist', multiple: 16 }
   ];
@@ -409,8 +409,85 @@ var BeastCore = (function () {
       swap: posInt(it.swap),
       block: posInt(it.block) || 1,
       replaces: it.replaces == null ? '' : String(it.replaces).trim().slice(0, MAX_REPLACES),
-      steps: normalizeSteps(it.steps)
+      steps: normalizeSteps(it.steps),
+      // The exercise's video (a YouTube id from my boss's library, methods
+      // section 4) and the words that change by week of the block, such as
+      // Zone 2's minutes. Neither touches scoring.
+      video: videoIdOf(it.video),
+      byWeek: normalizeByWeek(it.byWeek)
     };
+  }
+
+  // ── Exercise videos ───────────────────────────────────────────────────────
+  // Stored as the 11-character YouTube id, never a whole address, so nothing
+  // but a YouTube video can ride in on a plan. A draft may give the id or any
+  // of YouTube's link shapes.
+  var VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+  function videoIdOf(v) {
+    var t = String(v == null ? '' : v).trim();
+    if (VIDEO_ID.test(t)) return t;
+    var m = /^https:\/\/(?:www\.|m\.)?youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|embed\/)([A-Za-z0-9_-]{11})(?:[&?#\/][^\s]*)?$/.exec(t) ||
+      /^https:\/\/youtu\.be\/([A-Za-z0-9_-]{11})(?:[?#][^\s]*)?$/.exec(t);
+    return m ? m[1] : '';
+  }
+  function videoUrl(id) {
+    return VIDEO_ID.test(String(id || '')) ? 'https://www.youtube.com/watch?v=' + id : '';
+  }
+
+  // The library in the methods file, as { 'exercise name in lower case': id }.
+  // It reads the table rows "| Exercise | https://www.youtube.com/watch?v=… |".
+  function videoLibraryFrom(text) {
+    var lib = {};
+    String(text || '').split('\n').forEach(function (line) {
+      var cells = line.split('|').map(function (c) { return c.trim(); });
+      if (cells.length < 4 || !cells[1]) return;
+      // A link only: an 11-letter word in another table is not a video.
+      var id = /^https:\/\//.test(cells[2]) ? videoIdOf(cells[2]) : '';
+      if (id) lib[cells[1].toLowerCase()] = id;
+    });
+    return lib;
+  }
+
+  // Gives each item the library's video for its name, where it has none of
+  // its own. The name must match a library entry exactly, whatever the
+  // capitals, so "Leg press" is found and "Leg press, light" is left alone.
+  function fillVideos(items, library) {
+    var lib = library || {};
+    return (items || []).map(function (it) {
+      if (!it || it.video) return it;
+      var id = lib[String(it.name || '').trim().toLowerCase()];
+      return id && videoIdOf(id) ? Object.assign({}, it, { video: videoIdOf(id) }) : it;
+    });
+  }
+
+  // ── Words that change by week ─────────────────────────────────────────────
+  // [{ week, text }]: from that week of the item's block, the app shows the
+  // text under the item's name ("25 minutes"). Weeks count from the block's
+  // start whatever the client's pace, and nothing is judged or scored.
+  var MAX_BYWEEK_TEXT = 60, MAX_BYWEEK = 12;
+  function normalizeByWeek(list) {
+    if (!Array.isArray(list)) return [];
+    var seen = {};
+    return list.filter(function (w) {
+      if (!w || typeof w !== 'object' || !posInt(w.week) || !String(w.text == null ? '' : w.text).trim()) return false;
+      if (seen[posInt(w.week)]) return false;
+      seen[posInt(w.week)] = true;
+      return true;
+    }).map(function (w) {
+      return { week: posInt(w.week), text: String(w.text).trim().slice(0, MAX_BYWEEK_TEXT) };
+    }).sort(function (a, b) { return a.week - b.week; }).slice(0, MAX_BYWEEK);
+  }
+
+  // The text in force on a date. Before the first listed week (or before the
+  // block starts) it is the first entry, so the item never shows nothing.
+  function weekTextOn(item, ymd, planStart) {
+    var list = (item && item.byWeek) || [];
+    if (!list.length) return '';
+    var start = blockStartOf(planStart || item.addedAt || ymd, item.block);
+    var week = Math.floor(daysBetween(start, ymd) / 7) + 1;
+    var best = list[0];
+    list.forEach(function (w) { if (w.week <= week) best = w; });
+    return best.text;
   }
 
   var MAX_REPLACES = 300;
@@ -1274,6 +1351,7 @@ var BeastCore = (function () {
   var STATUS_MAX_POINTS = 10000000;
   var STATUS_MAX_DAYS = 3660;       // ten years of streak or program
 
+  var RANKS_BEFORE = { 'Bro Bro': 'Big Bro' };
   function validateStatus(raw, opts) {
     opts = opts || {};
     if (!raw || typeof raw !== 'object') return { error: 'The status is missing.' };
@@ -1310,9 +1388,12 @@ var BeastCore = (function () {
     }
     if (raw.rank !== undefined && raw.rank !== null) {
       // The vocabulary is LEVELS; nothing else reaches the digest as a rank.
-      var known = LEVELS.some(function (l) { return l.rank === raw.rank; });
+      // A rank's earlier name is read as today's, so an app that has not
+      // updated yet is not refused (rank 3 was 'Bro Bro' until 2.22.0).
+      var rankNow = Object.prototype.hasOwnProperty.call(RANKS_BEFORE, raw.rank) ? RANKS_BEFORE[raw.rank] : raw.rank;
+      var known = LEVELS.some(function (l) { return l.rank === rankNow; });
       if (!known) return { error: 'Bad rank.' };
-      out.rank = raw.rank;
+      out.rank = rankNow;
     } else out.rank = null;
     if (!GATES[raw.gate]) return { error: 'Bad gate.' };
     out.gate = raw.gate;
@@ -1464,6 +1545,8 @@ var BeastCore = (function () {
     if (it.block && it.block !== 1) o.b = it.block;
     if (it.replaces) o.p = it.replaces;
     if (it.steps && it.steps.length) o.s = it.steps.map(function (s) { return [s.swap, s.dueBy, s.label || '', s.at || '']; });
+    if (it.video) o.V = it.video;
+    if (it.byWeek && it.byWeek.length) o.y = it.byWeek.map(function (w) { return [w.week, w.text]; });
     return o;
   }
 
@@ -1502,6 +1585,10 @@ var BeastCore = (function () {
       replaces: o.p || '',
       steps: Array.isArray(o.s) ? o.s.map(function (s) {
         return Array.isArray(s) ? { swap: s[0], dueBy: s[1], label: s[2] || '', at: s[3] || '' } : s;
+      }) : [],
+      video: o.V || '',
+      byWeek: Array.isArray(o.y) ? o.y.map(function (w) {
+        return Array.isArray(w) ? { week: w[0], text: w[1] } : w;
       }) : []
     };
   }
@@ -1701,6 +1788,33 @@ var BeastCore = (function () {
       (slot ? ', due by ' + formatDueBy(slot) : '');
   }
 
+  // The iPhone app's reminders: the phone schedules its own notifications, so
+  // no server is involved. One for each due time that still has something
+  // outstanding, from now for `days` days, earliest first, at most `max`
+  // (iOS keeps 64 waiting per app). Today's leave out what is ticked; later
+  // days cannot know, so the app calls this again on every open and tick.
+  function localReminders(items, log, opts) {
+    opts = opts || {};
+    var now = opts.now || new Date();
+    var today = dateToLocal(now);
+    var nowMin = now.getHours() * 60 + now.getMinutes();
+    var days = opts.days > 0 ? Math.floor(opts.days) : 7;
+    var max = opts.max > 0 ? Math.floor(opts.max) : 60;
+    var slots = reminderSlots(items);
+    var out = [];
+    for (var d = 0; d < days && out.length < max; d++) {
+      var ymd = addDays(today, d);
+      for (var i = 0; i < slots.length && out.length < max; i++) {
+        var slot = slots[i];
+        if (d === 0 && minutesOfDay(slot) <= nowMin) continue;
+        if (inQuietHours(slot, opts.quiet)) continue;
+        var due = dueAtSlot(items, log || {}, ymd, slot);
+        if (due.length) out.push({ date: ymd, slot: slot, text: reminderText(due, slot) });
+      }
+    }
+    return out;
+  }
+
   // Quiet hours may wrap past midnight, so the comparison is split rather than
   // a single range check.
   function inQuietHours(hhmm, quiet) {
@@ -1818,6 +1932,21 @@ var BeastCore = (function () {
   function songOf(line) {
     var m = /^\s*(?:[-*•]\s*|\d+[.)]\s*)?song:\s*(\S.*?)\s*$/i.exec(String(line || ''));
     return m && m[1].length <= 200 ? m[1] : null;
+  }
+
+  // A song inside an item's notes, where it follows other words on the same
+  // line ("Hands off the rails. Song: Dr. Dre, The Next Episode"). Returns
+  // the notes without the song and the song itself, or null. Only the last
+  // "Song:" counts, and the song runs to the end of its line.
+  function songInNotes(notes) {
+    var text = String(notes == null ? '' : notes).replace(/\r\n?/g, '\n');
+    if (text.length > 2000) return null;
+    // "Song:" opens a line or follows the end of a sentence, so "Pick a
+    // song: anything upbeat" is left as plain words.
+    var m = /(^|\n|[.!?][ \t]+)song:[ \t]*(\S[^\n]*?)[ \t]*(?=\n|$)(?![\s\S]*(?:\n|[.!?][ \t]+)song:)/i.exec(text);
+    if (!m || m[2].length > 200) return null;
+    var rest = (text.slice(0, m.index + m[1].length) + text.slice(m.index + m[0].length)).replace(/[ \t]+\n/g, '\n').replace(/\n{2,}/g, '\n').trim();
+    return { song: m[2], notes: rest };
   }
 
   // The search for a song in the client's service, by the intake's answer.
@@ -2089,7 +2218,9 @@ var BeastCore = (function () {
     { label: 'Cardio', options: ['treadmill at home', 'treadmill at the gym', 'walking pad', 'Peloton', 'stationary bike', 'rower'] },
     { label: 'Watches and trackers', options: ['Apple Watch', 'Garmin', 'Fitbit', 'Samsung watch', 'Polar watch', 'Whoop', 'Oura',
       'another fitness tracker', 'heart-rate chest strap'] },
-    { label: 'Bands and recovery', options: ['mini loop bands', 'long band with handles', 'foam roller', 'massage gun', 'the Stick', 'lacrosse ball'] }
+    { label: 'Bands and recovery', options: ['mini loop bands', 'long band with handles', 'foam roller', 'massage gun', 'the Stick', 'lacrosse ball'] },
+    // Every lower day uses them (methods section 4; Chris, 2026-11-18).
+    { label: 'Training', options: ['slant board', 'half Bosu ball'] }
   ];
 
   var INTAKE_SECTIONS = [
@@ -2206,6 +2337,9 @@ var BeastCore = (function () {
         { key: 'caffeineCount', label: 'Coffees, energy drinks or pre-workouts a day', type: 'choice', options: ['0', '1', '2', '3', '4', '5', '6+'] },
         { key: 'caffeineLast', label: 'The last one', type: 'choice', options: ['morning', 'noon', 'afternoon', 'evening'],
           when: { key: 'caffeineCount', atLeast: 1 } },
+        // The Brofessor never recommends caffeine to a client with a limit
+        // (Chris, 2026-09-26; methods section 3).
+        { key: 'caffeineLimit', label: 'Any caffeine limit?', type: 'choice', options: ['no limit', 'keep it low', 'none at all'] },
         // Finding the time (Chris, 2026-09-24): what never moves, and what
         // the client would give up for training. Each has a box under its
         // taps so they think of everything.
@@ -2269,6 +2403,9 @@ var BeastCore = (function () {
       // 2026-09-24, so it is not asked again every block.
       { key: 'teethBrush', label: 'Brush your teeth', type: 'choice', options: ['once a day', 'twice a day', 'more'] },
       { key: 'teethFloss', label: 'Floss', type: 'choice', options: ['never', 'sometimes', 'every day'] },
+      // Every plan has flossing, due at the time picked here (Chris,
+      // 2026-09-26; methods section 1b).
+      { key: 'flossWhen', label: 'When would you floss?', type: 'choice', options: ['morning', 'after lunch', 'after dinner', 'before bed'] },
       // No hint (Chris removed it, 2026-09-24).
       { key: 'ancillariesYes', label: 'Are you on anything prescribed?', type: 'yesno' }
     ] },
@@ -2809,6 +2946,31 @@ var BeastCore = (function () {
           });
         }
       }
+      // A video is a YouTube link, and when the caller has my boss's library
+      // (`opts.videos`) it must be one of his: the coach can invent a link
+      // that looks right (methods section 4).
+      if (it.video !== undefined && it.video !== null && it.video !== '') {
+        var vid = videoIdOf(it.video);
+        if (!vid) errors.push(who + ': video "' + it.video + '" is not a YouTube link.');
+        else if (opts && opts.videos && !Object.keys(opts.videos).some(function (k) { return opts.videos[k] === vid; })) {
+          errors.push(who + ': that video is not in the video library. Use the library\u2019s link, or leave video out.');
+        }
+      }
+      if (it.byWeek !== undefined && it.byWeek !== null && !(Array.isArray(it.byWeek) && !it.byWeek.length)) {
+        if (!Array.isArray(it.byWeek)) errors.push(who + ': byWeek must be a list.');
+        else {
+          var weeksSeen = {};
+          it.byWeek.forEach(function (w, j) {
+            if (!w || !posInt(w.week) || posInt(w.week) !== w.week) errors.push(who + ': byWeek entry ' + (j + 1) + ' needs a week number from 1.');
+            else if (weeksSeen[w.week]) errors.push(who + ': byWeek lists week ' + w.week + ' twice.');
+            else weeksSeen[w.week] = true;
+            if (!w || typeof w.text !== 'string' || !w.text.trim() || w.text.length > MAX_BYWEEK_TEXT) {
+              errors.push(who + ': byWeek entry ' + (j + 1) + ' needs text under ' + MAX_BYWEEK_TEXT + ' characters.');
+            }
+          });
+          if (!weeksSeen[1]) errors.push(who + ': byWeek must start at week 1.');
+        }
+      }
     });
 
     var stepErrors = validateDraftSteps(parsed, opts);
@@ -3056,8 +3218,12 @@ var BeastCore = (function () {
       var diffs = ['core', 'freq', 'dueBy', 'group', 'notes', 'trainerNotes', 'goalId', 'swap', 'block', 'replaces', 'steps'].filter(function (f) {
         return JSON.stringify(merged[f]) !== JSON.stringify(prev[f]);
       });
+      // An item saved before videos and words by week has neither field,
+      // which is the same as having them empty.
       if (diffs.length || JSON.stringify(merged.detail) !== JSON.stringify(prev.detail) ||
-          JSON.stringify(merged.days) !== JSON.stringify(prev.days)) {
+          JSON.stringify(merged.days) !== JSON.stringify(prev.days) ||
+          merged.video !== (prev.video || '') ||
+          JSON.stringify(merged.byWeek) !== JSON.stringify(prev.byWeek || [])) {
         changed.push(inc.name);
       } else {
         kept.push(inc.name);
@@ -3243,7 +3409,9 @@ var BeastCore = (function () {
     buildBackup: buildBackup, readBackup: readBackup, backupDiff: backupDiff,
     backupFilename: backupFilename, daysSince: daysSince, BACKUP_TYPE: BACKUP_TYPE,
     reminderSlots: reminderSlots, dueAtSlot: dueAtSlot,
-    reminderText: reminderText, inQuietHours: inQuietHours,
+    reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
+    videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
+    normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes,
     buildReport: buildReport, reportSummary: reportSummary,
     INTAKE_VERSION: INTAKE_VERSION, INTAKE_LEGACY: INTAKE_LEGACY, INTAKE_SECTIONS: INTAKE_SECTIONS, intakeFields: intakeFields,
     routineSections: routineSections, visibleSections: visibleSections, visibleFields: visibleFields, intakeVersionOf: intakeVersionOf, routineBaseline: routineBaseline,

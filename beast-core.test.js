@@ -347,7 +347,7 @@ test('perfectWeek excludes the perfect-day bonus so the ladder stays linear', ()
 test('level thresholds follow the multiples and round to 50', () => {
   const t = C.levelThresholds(1660);
   assert.deepStrictEqual(t.map(x => x.rank),
-    ['Lil Bro', 'Bro', 'Bro Bro', 'Broton Beam', 'Chief Brologist']);
+    ['Lil Bro', 'Bro', 'Big Bro', 'Broton Beam', 'Chief Brologist']);
   assert.strictEqual(t[0].points, 0);
   assert.strictEqual(t[1].points, 1650);      // 1660 rounded to nearest 50
   assert.strictEqual(t[4].points, 26550);     // 16 x 1660 = 26560 -> 26550
@@ -597,7 +597,7 @@ test('from Chris\'s phone run (2026-09-24): Weekdays, computer, days off, alcoho
   assert.match(most.fields.find(f => f.key === 'alcoholNights').label, /alcohol/);
   assert.match(most.fields.find(f => f.key === 'alcoholMost').label, /Alcoholic/);
   const tools = C.INTAKE_SECTIONS.find(s => s.title === 'Tools').fields.find(f => f.key === 'tools');
-  assert.deepStrictEqual(tools.groups.map(g => g.label), ['Tracking', 'Cardio', 'Watches and trackers', 'Bands and recovery']);
+  assert.deepStrictEqual(tools.groups.map(g => g.label), ['Tracking', 'Cardio', 'Watches and trackers', 'Bands and recovery', 'Training']);
   const flat = tools.groups.reduce((all, g) => all.concat(g.options), []);
   assert.deepStrictEqual(tools.options, flat, 'every grouped chip is an option, in order');
   assert.strictEqual(new Set(flat).size, flat.length, 'no chip in two groups');
@@ -1668,4 +1668,190 @@ test('GATES is the vocabulary dayResult speaks', () => {
   const st = statusState();
   assert.strictEqual(C.dayResult(st.items, st.log, '2026-09-20').gate, C.GATES.closed);
   assert.strictEqual(C.dayResult([item({ core: false })], {}, '2026-09-20').gate, C.GATES.neutral);
+});
+
+// ── Core 2.22.0: videos, words by week, songs in notes, phone reminders ────
+
+test('a video is kept as a YouTube id, whatever link shape the draft used', () => {
+  const id = 'VmB1G1K7v94';
+  for (const v of [id, 'https://www.youtube.com/watch?v=' + id, 'https://youtu.be/' + id + '?t=5',
+    'https://www.youtube.com/shorts/' + id, 'https://m.youtube.com/watch?feature=share&v=' + id]) {
+    assert.strictEqual(C.videoIdOf(v), id, v);
+  }
+  for (const v of ['', null, 'http://www.youtube.com/watch?v=' + id, 'https://evil.example/watch?v=' + id,
+    'https://www.youtube.com.evil.example/watch?v=' + id, 'javascript:alert(1)', 'short', id + 'x']) {
+    assert.strictEqual(C.videoIdOf(v), '', String(v));
+  }
+  assert.strictEqual(C.videoUrl(id), 'https://www.youtube.com/watch?v=' + id);
+  assert.strictEqual(C.videoUrl('"><script>'), '', 'never an address from anything but an id');
+  assert.strictEqual(C.normalizeItem({ name: 'Leg press', kind: 'exercise', video: 'https://youtu.be/' + id }).video, id);
+  assert.strictEqual(C.normalizeItem({ name: 'Leg press', kind: 'exercise', video: 'nonsense' }).video, '');
+});
+
+test('the video library is read from the methods table', () => {
+  const lib = C.videoLibraryFrom([
+    '| Exercise | Video | Shows |', '|---|---|---|',
+    '| Leg press | https://www.youtube.com/watch?v=K5n2vg3oZa4 | |',
+    '| Leg curl | https://www.youtube.com/watch?v=t9sTSr-JYSs | Seated machine |',
+    '| T-bar row | T-bar or landmine | Chest-supported row |', 'Plain words, no table.'
+  ].join('\n'));
+  assert.deepStrictEqual(lib, { 'leg press': 'K5n2vg3oZa4', 'leg curl': 't9sTSr-JYSs' });
+});
+
+test('a draft video must be a YouTube link, and one from the library when the caller has it', () => {
+  const draft = v => ({ items: [{ name: 'Leg press', kind: 'exercise', video: v }] });
+  const lib = { 'leg press': 'K5n2vg3oZa4' };
+  assert.ok(C.validateDraft(draft('https://www.youtube.com/watch?v=K5n2vg3oZa4'), { videos: lib }).ok);
+  assert.ok(C.validateDraft(draft('https://www.youtube.com/watch?v=AAAAAAAAAAA')).ok, 'no library given: any YouTube link');
+  assert.match(C.validateDraft(draft('https://www.youtube.com/watch?v=AAAAAAAAAAA'), { videos: lib }).errors[0], /not in the video library/);
+  assert.match(C.validateDraft(draft('https://vimeo.com/1')).errors[0], /not a YouTube link/);
+});
+
+test('words by week: the text in force follows the weeks of the block, not the pace', () => {
+  const it = C.normalizeItem({ name: 'Zone 2, fasted', addedAt: '2026-11-02',
+    byWeek: [{ week: 3, text: '30 minutes' }, { week: 1, text: '20 minutes' }, { week: 2, text: '25 minutes' }, { week: 2, text: 'twice' }, { week: 0, text: 'bad' }, { week: 4 }] });
+  assert.deepStrictEqual(it.byWeek, [{ week: 1, text: '20 minutes' }, { week: 2, text: '25 minutes' }, { week: 3, text: '30 minutes' }]);
+  const on = d => C.weekTextOn(it, d, '2026-11-02');
+  assert.strictEqual(on('2026-11-02'), '20 minutes');
+  assert.strictEqual(on('2026-11-08'), '20 minutes', 'the last day of week 1');
+  assert.strictEqual(on('2026-11-09'), '25 minutes');
+  assert.strictEqual(on('2026-11-16'), '30 minutes');
+  assert.strictEqual(on('2027-01-10'), '30 minutes', 'the last entry holds');
+  assert.strictEqual(on('2026-10-01'), '20 minutes', 'before the plan starts: the first entry');
+  assert.strictEqual(C.weekTextOn(C.normalizeItem({ name: 'Water' }), '2026-11-02', '2026-11-02'), '');
+  // Block 2 counts from its own start, four weeks on.
+  const b2 = C.normalizeItem({ name: 'Zone 2, fasted', block: 2, byWeek: [{ week: 1, text: '30 minutes' }, { week: 2, text: '35 minutes' }] });
+  assert.strictEqual(C.weekTextOn(b2, '2026-11-30', '2026-11-02'), '30 minutes');
+  assert.strictEqual(C.weekTextOn(b2, '2026-12-07', '2026-11-02'), '35 minutes');
+});
+
+test('video and words by week survive the wire, and an older item has neither', () => {
+  const it = C.normalizeItem({ name: 'Zone 2, fasted', video: 'VmB1G1K7v94', byWeek: [{ week: 1, text: '20 minutes' }, { week: 2, text: '25 minutes' }] });
+  const back = C.normalizeItem(C.unpackItem(C.packItem(it)));
+  assert.strictEqual(back.video, 'VmB1G1K7v94');
+  assert.deepStrictEqual(back.byWeek, it.byWeek);
+  const plain = C.packItem(C.normalizeItem({ name: 'Water' }));
+  assert.ok(!('V' in plain) && !('y' in plain), 'nothing added to an item without them');
+  const old = C.normalizeItem(C.unpackItem(plain));
+  assert.strictEqual(old.video, '');
+  assert.deepStrictEqual(old.byWeek, []);
+});
+
+test('a draft byWeek is checked', () => {
+  const draft = bw => ({ items: [{ name: 'Zone 2, fasted', byWeek: bw }] });
+  assert.ok(C.validateDraft(draft([{ week: 1, text: '20 minutes' }, { week: 3, text: '30 minutes' }])).ok);
+  assert.match(C.validateDraft(draft([{ week: 2, text: '25 minutes' }])).errors.join(' '), /start at week 1/);
+  assert.match(C.validateDraft(draft([{ week: 1, text: 'a' }, { week: 1, text: 'b' }])).errors.join(' '), /week 1 twice/);
+  assert.match(C.validateDraft(draft([{ week: 1, text: '' }])).errors.join(' '), /needs text/);
+  assert.match(C.validateDraft(draft('20 minutes')).errors.join(' '), /must be a list/);
+});
+
+test('a song inside the notes of an item is found, and the notes read without it', () => {
+  assert.deepStrictEqual(C.songInNotes('Conversation pace, hands off the rails. Song: Dr. Dre ft. Snoop Dogg, The Next Episode'),
+    { song: 'Dr. Dre ft. Snoop Dogg, The Next Episode', notes: 'Conversation pace, hands off the rails.' });
+  assert.deepStrictEqual(C.songInNotes('Song: Metallica - Fuel'), { song: 'Metallica - Fuel', notes: '' });
+  assert.deepStrictEqual(C.songInNotes('20 minutes this week.\nsong: A - B\nHands off the rails.'),
+    { song: 'A - B', notes: '20 minutes this week.\nHands off the rails.' });
+  assert.strictEqual(C.songInNotes('Hands off the rails.'), null);
+  assert.strictEqual(C.songInNotes('A birdsong: lovely'), null, '"song:" inside a word is not a song');
+  assert.strictEqual(C.songInNotes(''), null);
+  assert.strictEqual(C.songInNotes(null), null);
+});
+
+test('phone reminders: one per due time with something outstanding, from now on', () => {
+  const items = C.normalizeItems([
+    { id: 'z', name: 'Zone 2, fasted', dueBy: '06:30' },
+    { id: 'w', name: 'Weigh-in', dueBy: '06:30' },
+    { id: 'f', name: 'Floss', dueBy: '21:00' },
+    { id: 'n', name: 'Water' }
+  ], { addedAt: '2026-11-01' });
+  const at = (h, m) => new Date(2026, 10, 27, h, m);
+  const first = C.localReminders(items, {}, { now: at(5, 0), days: 2 });
+  assert.deepStrictEqual(first, [
+    { date: '2026-11-27', slot: '06:30', text: 'Zone 2, fasted and 1 more, due by 6:30am' },
+    { date: '2026-11-27', slot: '21:00', text: 'Floss, due by 9pm' },
+    { date: '2026-11-28', slot: '06:30', text: 'Zone 2, fasted and 1 more, due by 6:30am' },
+    { date: '2026-11-28', slot: '21:00', text: 'Floss, due by 9pm' }
+  ]);
+  // A time already past today is left out; so is one whose items are ticked.
+  const log = {};
+  C.markDone(log, items[2], '2026-11-27', true);
+  const later = C.localReminders(items, log, { now: at(6, 30), days: 2 });
+  assert.deepStrictEqual(later.map(r => r.date + ' ' + r.slot), ['2026-11-28 06:30', '2026-11-28 21:00']);
+  // Ticking one of two leaves the other named.
+  const one = {};
+  C.markDone(one, items[0], '2026-11-27', true);
+  assert.strictEqual(C.localReminders(items, one, { now: at(5, 0), days: 1 })[0].text, 'Weigh-in, due by 6:30am');
+  // Quiet hours and the cap.
+  assert.deepStrictEqual(C.localReminders(items, {}, { now: at(5, 0), days: 1, quiet: { from: '22:00', to: '07:00' } }).map(r => r.slot), ['21:00']);
+  assert.strictEqual(C.localReminders(items, {}, { now: at(5, 0), days: 30, max: 5 }).length, 5);
+  assert.deepStrictEqual(C.localReminders([], {}, { now: at(5, 0) }), []);
+});
+
+test('phone reminders use the due time in force on each day', () => {
+  const item = C.normalizeItem({ id: 'l', name: 'Lights out', dueBy: '22:30', addedAt: '2026-11-01', steps: [{ swap: 2, dueBy: '22:00' }] });
+  item.steps[0].at = '2026-11-28';
+  const got = C.localReminders([item], {}, { now: new Date(2026, 10, 27, 5, 0), days: 2 });
+  assert.deepStrictEqual(got.map(r => r.date + ' ' + r.slot), ['2026-11-27 22:30', '2026-11-28 22:00']);
+});
+
+test('the intake asks when to floss and about a caffeine limit, and lists the two training tools', () => {
+  const field = k => C.intakeFields().find(f => f.key === k);
+  assert.deepStrictEqual(field('flossWhen').options, ['morning', 'after lunch', 'after dinner', 'before bed']);
+  assert.deepStrictEqual(field('caffeineLimit').options, ['no limit', 'keep it low', 'none at all']);
+  assert.ok(field('tools').options.includes('slant board') && field('tools').options.includes('half Bosu ball'));
+  const said = C.formatIntakeForCoach('Pat Test', { flossWhen: 'before bed', caffeineLimit: 'none at all', tools: 'slant board, half Bosu ball' });
+  assert.match(said, /before bed/);
+  assert.match(said, /none at all/);
+  assert.match(said, /slant board/);
+});
+
+test('fillVideos gives an item the library video for its exact name, and keeps one it already has', () => {
+  const lib = { 'leg press': 'K5n2vg3oZa4', 'leg curl': 't9sTSr-JYSs', 'bad': 'nope' };
+  const out = C.fillVideos([
+    { name: 'Leg Press ' }, { name: 'Leg press, light' }, { name: 'Leg curl', video: 'AAAAAAAAAAA' }, { name: 'Bad' }, { name: 'Water' }
+  ], lib);
+  assert.deepStrictEqual(out.map(i => i.video || ''), ['K5n2vg3oZa4', '', 'AAAAAAAAAAA', '', '']);
+  assert.deepStrictEqual(C.fillVideos([{ name: 'Leg press' }], null), [{ name: 'Leg press' }]);
+});
+
+test('a new draft marks an item changed when its video or words by week change, not when an old item simply lacks them', () => {
+  const old = C.normalizeItem({ name: 'Leg press', kind: 'exercise' });
+  delete old.video; delete old.byWeek;            // saved before 2.22.0
+  assert.deepStrictEqual(C.mergeDraft([old], [C.normalizeItem({ name: 'Leg press', kind: 'exercise' })]).kept, ['Leg press']);
+  assert.deepStrictEqual(C.mergeDraft([old], [C.normalizeItem({ name: 'Leg press', kind: 'exercise', video: 'K5n2vg3oZa4' })]).changed, ['Leg press']);
+  assert.deepStrictEqual(C.mergeDraft([old], [C.normalizeItem({ name: 'Leg press', kind: 'exercise', byWeek: [{ week: 1, text: '3 sets' }] })]).changed, ['Leg press']);
+});
+
+// ── From the CTO review of 2.22.0 ──────────────────────────────────────────
+
+test('a status from an app that still says Bro Bro is accepted and stored as Big Bro', () => {
+  const p = JSON.parse(JSON.stringify(C.statusPayload(statusState(), { today: '2026-09-21', tz: 'Europe/London' })));
+  const old = C.validateStatus(Object.assign({}, p, { rank: 'Bro Bro' }));
+  assert.ok(!old.error, old.error);
+  assert.strictEqual(old.status.rank, 'Big Bro');
+  assert.strictEqual(C.validateStatus(Object.assign({}, p, { rank: 'Big Bro' })).status.rank, 'Big Bro');
+  assert.strictEqual(C.validateStatus(Object.assign({}, p, { rank: 'toString' })).error, 'Bad rank.');
+  assert.strictEqual(C.validateStatus(Object.assign({}, p, { rank: 'Mega Bro' })).error, 'Bad rank.');
+});
+
+test('the video library takes links only: an 11-letter word in another table is not a video', () => {
+  const lib = C.videoLibraryFrom([
+    '| Phase | Maintenance | 2 weeks |', '| Rule | ----------- | x |',
+    '| Leg press | https://www.youtube.com/watch?v=K5n2vg3oZa4 | |', '| Leg curl | t9sTSr-JYSs | bare id |'
+  ].join('\n'));
+  assert.deepStrictEqual(lib, { 'leg press': 'K5n2vg3oZa4' });
+});
+
+test('a draft may leave video and byWeek empty', () => {
+  assert.ok(C.validateDraft({ items: [{ name: 'Leg press', kind: 'exercise', video: null, byWeek: [] }] }).ok);
+  assert.ok(C.validateDraft({ items: [{ name: 'Leg press', kind: 'exercise', video: '', byWeek: null }] }).ok);
+});
+
+test('a song in notes opens a line or follows a sentence, and Windows line ends are handled', () => {
+  assert.strictEqual(C.songInNotes('Pick a song: anything upbeat'), null);
+  assert.strictEqual(C.songInNotes('Warm up, song: optional'), null);
+  assert.deepStrictEqual(C.songInNotes('Hands off the rails.\r\nSong: A - B\r\n'), { song: 'A - B', notes: 'Hands off the rails.' });
+  assert.deepStrictEqual(C.songInNotes('Go hard!  Song: A - B'), { song: 'A - B', notes: 'Go hard!' });
+  assert.strictEqual(C.songInNotes('Song: x\n' + 'a'.repeat(3000)), null, 'notes far past any real length are left alone');
 });

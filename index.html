@@ -136,8 +136,8 @@ nav button.active svg { color: var(--acc-ink); }
 nav img.navpic { width: 26px; height: 26px; border-radius: 7px; object-fit: cover; box-shadow: 0 0 0 1.5px var(--line); opacity: .75; }
 nav img.navbro { border-radius: 50%; }
 nav button.active img.navpic { box-shadow: 0 0 0 2px var(--acc); opacity: 1; }
-nav svg.navbadge { width: 28px; height: 28px; opacity: .75; }
-nav button.active svg.navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--acc)); }
+nav .navbadge { width: 28px; height: 28px; opacity: .75; }
+nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--acc)); }
 
 /* ── summary ───────────────────────────────────────────────────────────── */
 .summary {
@@ -174,7 +174,11 @@ nav button.active svg.navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--a
 }
 .card h3 { font-size: 13px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 12px; }
 .imeta { font-size: 13px; color: var(--text2); }
-.inotes { font-size: 13px; color: var(--text3); margin-top: 4px; }
+.inotes { font-size: 13px; color: var(--text3); margin-top: 4px; white-space: pre-line; }
+/* Under an item's row, outside its tick button: Watch (the exercise's
+   video) and Play song. Lined up with the item's name. */
+.iacts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 14px 58px; margin-top: -6px; }
+.iacts .songbtn { margin-left: 0; padding: 7px 16px; font-size: 14px; background: transparent; color: var(--text); border: 1.5px solid var(--acc); }
 
 .prompt {
   margin-top: 10px; padding: 14px; border-radius: 14px; border: 1px solid var(--line);
@@ -385,7 +389,7 @@ nav button.active svg.navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--a
 .ladder { display: grid; gap: 4px; margin-top: 16px; }
 .rung { display: flex; align-items: center; gap: 14px; padding: 8px 8px; border-radius: 12px; }
 .rung.cur { background: var(--surface2); }
-.rung .badge { width: 40px; height: 40px; }
+.rung .badge { width: 64px; height: 64px; }
 .rung b { font-weight: 600; display: block; }
 .rung span { font-size: 13px; color: var(--text2); }
 .rung.locked { opacity: .45; }
@@ -685,7 +689,7 @@ nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; }
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.21.0';
+var BUILT_AGAINST = '2.22.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -730,44 +734,14 @@ function mark(size, alt) {
   return '<img class="gmark' + (size ? ' ' + size : '') + '" src="icons/gorilla.png" alt="' + (alt === undefined ? 'Beast Mode' : attr(alt)) + '">';
 }
 
-/* The rank badges (design pass, Chris 2026-09-24): hexagon medals, each rank
-   earning more. Lil Bro grey with one chevron; Bro a volt frame, two; Bro Bro
-   a double frame, three; Broton Beam solid volt with rays and a star; Chief
-   Brologist black with an Ember frame and crown. Fixed brand colours: they
-   are artwork, the same whatever accent a client picks. Levels 1 to 5. */
+/* The rank badges: Chris's artwork (2026-11-27), one picture a rank, cut
+   from the originals by design/brand/make-badges.py in the OneDrive hub.
+   They are artwork, the same whatever accent a client picks. Levels 1 to 5.
+   The colours below are still used by the level-up medals. */
 var BADGE = { volt: '#C8F03C', ember: '#FF5A1F', dark: '#16191E', grey: '#8A919C', black: '#0B0D10', ray: '#A9CC2E' };
-var HEX = 'M32 3 57 17.5v29L32 61 7 46.5v-29z', HEX_IN = 'M32 8.5 52.2 20.2v23.6L32 55.5 11.8 43.8V20.2z';
-var badgeClips = 0;
-function chevrons(n, color) {
-  var ys = n === 1 ? [36] : n === 2 ? [30, 40] : [26, 35, 44];
-  return ys.map(function (y) {
-    return '<path d="M20 ' + y + ' 32 ' + (y - 9) + ' 44 ' + y + '" fill="none" stroke="' + color + '" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>';
-  }).join('');
-}
-
 function badge(level, cls) {
-  var B = BADGE, s = '<svg class="' + (cls || 'badge') + '" viewBox="0 0 64 64" aria-hidden="true">';
-  var frame = function (fill, stroke, w) { return '<path d="' + HEX + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + w + '" stroke-linejoin="round"/>'; };
-  var inner = '<path d="' + HEX_IN + '" fill="none" stroke="' + B.volt + '" stroke-width="1.6" stroke-linejoin="round"/>';
-  if (level <= 1) s += frame(B.dark, B.grey, 2.5) + chevrons(1, '#9AA0AA');
-  else if (level === 2) s += frame(B.dark, B.volt, 3) + chevrons(2, B.volt);
-  else if (level === 3) s += frame(B.dark, B.volt, 3) + inner + chevrons(3, B.volt);
-  else if (level === 4) {
-    var id = 'bx' + (++badgeClips), rays = '';
-    for (var a = 0; a < 12; a++) {
-      var r = a * Math.PI / 6;
-      rays += '<path d="M32 33 ' + (32 + Math.cos(r - .13) * 34).toFixed(1) + ' ' + (33 + Math.sin(r - .13) * 34).toFixed(1) + ' ' +
-        (32 + Math.cos(r + .13) * 34).toFixed(1) + ' ' + (33 + Math.sin(r + .13) * 34).toFixed(1) + 'z" fill="' + B.ray + '"/>';
-    }
-    s += '<clipPath id="' + id + '"><path d="' + HEX + '"/></clipPath><path d="' + HEX + '" fill="' + B.volt + '"/>' +
-      '<g clip-path="url(#' + id + ')">' + rays + '</g>' + frame('none', B.black, 2.5) +
-      '<path d="m32 15 5.3 10.8 11.9 1.7-8.6 8.4 2 11.8L32 42.1l-10.6 5.6 2-11.8-8.6-8.4 11.9-1.7z" fill="' + B.black + '"/>';
-  } else {
-    s += frame(B.black, B.ember, 3.2) + inner +
-      '<path d="M18 42V24l7.5 6.5L32 18l6.5 12.5L46 24v18z" fill="' + B.ember + '"/><rect x="18" y="44.5" width="28" height="4.5" rx="1.5" fill="' + B.ember + '"/>' +
-      '<circle cx="32" cy="16.5" r="2.4" fill="' + B.volt + '"/><circle cx="18" cy="22.5" r="2" fill="' + B.volt + '"/><circle cx="46" cy="22.5" r="2" fill="' + B.volt + '"/>';
-  }
-  return s + '</svg>';
+  var n = Math.min(5, Math.max(1, Math.floor(Number(level)) || 1));
+  return '<img class="' + (cls || 'badge') + '" src="icons/rank-' + n + '.png" alt="">';
 }
 
 // The level-up badges (step 5): round medals of the same family, an Ember
@@ -848,6 +822,7 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch (e) { /* private mode or full quota: the session keeps working in memory */ }
   scheduleStatus();
+  scheduleLocalReminders();
 }
 
 /* ── the daily status (routine change loop brief, 3a) ──────────────────── */
@@ -2261,6 +2236,7 @@ function resetAll() {
   // The remembered link is the plan, tokens included, so erasing takes it too.
   try { localStorage.removeItem(KEY); localStorage.removeItem(LINK_KEY); } catch (e) {}
   state = null;
+  scheduleLocalReminders();
   tab = 'today';
   render();
 }
@@ -3128,14 +3104,43 @@ function intakeCard() {
     '</div>';
 }
 
-// The iPhone app (native app brief): Apple push, on first. Reminders for
-// due-by times move onto the phone itself next (local notifications); until
-// then this card turns notifications on and sends a test. Draft wording.
+// The iPhone app's reminders for due-by times. The phone schedules them
+// itself (local notifications): no server, and they arrive with the app
+// closed. iOS keeps 64 waiting per app, so the list is rebuilt, two weeks
+// ahead, a moment after every save, on every open and whenever the app comes
+// back to the front. A tick is a save, so a finished time loses its reminder.
+var LOCAL_DAYS = 14, LOCAL_MAX = 60, LOCAL_WAIT_MS = 800;
+var localTimer = null;
+function scheduleLocalReminders() {
+  if (!isNativeApp() || !BeastNative.setReminders || !BeastCore.localReminders) return;
+  clearTimeout(localTimer);
+  localTimer = setTimeout(function () { localTimer = null; sendLocalReminders(); }, LOCAL_WAIT_MS);
+}
+// With no plan on the phone (deleted, reset, or notifications never turned
+// on) the list is empty, which clears whatever was waiting.
+function sendLocalReminders() {
+  if (!isNativeApp() || !BeastNative.setReminders || !BeastCore.localReminders) return;
+  var on = !!(state && state.reminders && state.reminders.native);
+  var list = on ? BeastCore.localReminders(state.items || [], state.log || {}, { days: LOCAL_DAYS, max: LOCAL_MAX }) : [];
+  BeastNative.setReminders(list.map(function (r) { return { at: r.date + 'T' + r.slot, text: r.text }; }));
+}
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible') scheduleLocalReminders();
+  // Leaving the app: send the list now, before iOS pauses the timer, so a
+  // tick made a moment ago still cancels its reminder.
+  else if (localTimer) { clearTimeout(localTimer); localTimer = null; sendLocalReminders(); }
+});
+
+// The iPhone app (native app brief): Apple push for a shout from the coach,
+// and the phone's own reminders for due-by times. Draft wording.
 function nativeNotifyCard() {
   var on = !!(state.reminders && state.reminders.native);
+  var slots = BeastCore.reminderSlots(state.items || []);
   return '<div class="card"><h3>Notifications</h3>' +
     (on
-      ? '<p class="imeta" style="margin-bottom:10px">On for this phone.</p>' +
+      ? '<p class="imeta" style="margin-bottom:10px">On for this phone.' +
+          (slots.length ? ' Reminders at ' + slots.map(function (s) { return BeastCore.formatDueBy(s); }).join(', ') +
+            '. Only what is still outstanding gets a reminder.' : '') + '</p>' +
         '<button class="btn sec" onclick="testNativePush()">Send a test notification</button>'
       : '<p class="imeta" style="margin-bottom:10px">Get a shout from The Brofessor when it matters.</p>' +
         '<button class="btn" onclick="enableNativePush()">Turn on notifications</button>') +
@@ -3395,7 +3400,7 @@ function measureNav(root) {
   if (nav) document.documentElement.style.setProperty('--nav-h', nav.offsetHeight + 'px');
   // Every screen with the bar has been drawn: point the Play buttons at
   // their songs (Apple Music).
-  if (tab === 'coach') resolveSongLinks(root);
+  resolveSongLinks(root);
 }
 
 /* The plan link, kept so the install screen can hand it back on the
@@ -4248,6 +4253,25 @@ function itemCard(it, date) {
   var done = !!(e && e.done);
   var fields = BeastCore.usesMetric(it.kind) ? BeastCore.targetFields(it.detail.metric) : [];
   var meta = itemMeta(it);
+  // Words that change by week, such as Zone 2's minutes, lead the line.
+  var wk = BeastCore.weekTextOn ? BeastCore.weekTextOn(it, date, state.profile && state.profile.startDate) : '';
+  if (wk) meta = meta ? wk + ', ' + meta.charAt(0).toLowerCase() + meta.slice(1) : wk;
+  // A song in the notes gets a Play button, as in the coach's messages; the
+  // exercise's video gets Watch. Both sit under the row, outside the tick
+  // button, so a tap on one never ticks the item.
+  var noteSong = it.notes && BeastCore.songInNotes ? BeastCore.songInNotes(it.notes) : null;
+  var notes = noteSong ? noteSong.notes : it.notes;
+  var vurl = it.video && BeastCore.videoUrl ? BeastCore.videoUrl(it.video) : '';
+  var acts = '';
+  if (vurl) {
+    acts += '<a class="songbtn" target="_blank" rel="noopener" href="' + attr(vurl) + '" aria-label="Watch how to do ' + attr(it.name) + '">Watch</a>';
+  }
+  if (noteSong) {
+    var service = state.intakeAnswers ? state.intakeAnswers.musicService : '';
+    var found = service === 'Apple Music' ? songCache()[noteSong.song] : '';
+    acts += '<a class="songbtn" target="_blank" rel="noopener" data-song="' + attr(noteSong.song) + '" href="' +
+      attr(found || BeastCore.songSearchUrl(service, noteSong.song)) + '">Play song</a>';
+  }
 
   // Right-hand side: the finish time once done (or "Late"), else the due time.
   var right = '';
@@ -4305,8 +4329,10 @@ function itemCard(it, date) {
       '<span class="ibody"><span class="iname">' + esc(it.name) +
         (it.core ? '<span class="key" title="Keeps your streak alive"></span>' : '') + '</span>' +
         (meta ? '<div class="imeta2">' + esc(meta) + '</div>' : '') +
-        (it.notes ? '<div class="inotes">' + esc(it.notes) + '</div>' : '') +
-      '</span>' + right + '</button>' + values + '</div>';
+        (notes ? '<div class="inotes">' + esc(notes) + '</div>' : '') +
+        (noteSong ? '<div class="inotes">' + esc(noteSong.song.replace(/\s+-\s+/, ' \u2013 ')) + '</div>' : '') +
+      '</span>' + right + '</button>' +
+      (acts ? '<div class="iacts">' + acts + '</div>' : '') + values + '</div>';
 }
 
 function weekTab() {
@@ -4489,6 +4515,7 @@ async function deleteAccount() {
     mine.forEach(function (k) { localStorage.removeItem(k); });
   } catch (e) {}
   state = null; intake = null;
+  scheduleLocalReminders();
   tab = 'today';
   closeSheet();
   render();
@@ -4558,6 +4585,7 @@ function boot() {
   if (sharingOn()) sendStatus();
   // In the iPhone app a tapped link arrives here instead of in the address.
   if (isNativeApp()) BeastNative.onLink(openLinkText);
+  scheduleLocalReminders();
 }
 // The iPhone app first reads back what iOS kept (native.js); the web boots
 // at once.

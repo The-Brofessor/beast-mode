@@ -295,12 +295,12 @@ test('a recommit never moves a reached rank: its threshold stays, the ones above
   assert.deepStrictEqual(t.map(x => x.points), [0, 2400, 12000, 32000, 64000]);
   const bar = C.rankProgress(2500, next.week, 2, next.fixed);
   assert.strictEqual(bar.level.rank, 'Bro');
-  assert.strictEqual(bar.next.rank, 'Bro Bro');
+  assert.strictEqual(bar.next.rank, 'Big Bro');
   assert.ok(bar.pct >= 0 && bar.pct <= 100);
   // Even a client whose points sit under a raised tier reads their own rank, never "N to Bro".
   const odd = C.rankProgress(2000, 4000, 2, {});
   assert.strictEqual(odd.level.rank, 'Bro', 'the ratchet holds the rank');
-  assert.strictEqual(odd.next.rank, 'Bro Bro');
+  assert.strictEqual(odd.next.rank, 'Big Bro');
   assert.strictEqual(odd.pct, 0, 'clamped, never negative');
   assert.strictEqual(C.rankProgress(1e9, 100, 5, {}).next, null);
 });

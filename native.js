@@ -10,7 +10,8 @@
       The app keeps using localStorage as it always has.
    2. Links. A tapped plan or intake link opens the app instead of Safari;
       onLink hands the app the link, as if it had been pasted.
-   3. Nothing else yet: push arrives with the Apple account.
+   3. Notifications. Apple push (enablePush), and reminders the phone
+      schedules by itself for due-by times (setReminders).
 
    A classic script, like beast-core.js, so the app's inline handlers and
    boot code can see window.BeastNative. */
@@ -130,5 +131,43 @@
     });
   }
 
-  window.BeastNative = { isNative: isNative, ready: ready, onLink: onLink, enablePush: enablePush };
+  // Reminders the phone shows by itself (local notifications). The app
+  // hands over the whole list each time, [{ at: 'YYYY-MM-DDTHH:MM', text }]:
+  // everything waiting is cancelled and the list scheduled in its place, so
+  // a ticked item's reminder goes and a new plan's times take over. Calls
+  // run one after another, never across each other. Resolves with how many
+  // are waiting; never rejects. Without permission nothing is scheduled.
+  var Local = plugin('LocalNotifications');
+  var REMINDER_TITLE = 'Beast Mode';
+  var reminderQueue = Promise.resolve(0);
+  function localTime(at) {
+    var m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)$/.exec(String(at || ''));
+    return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], 0, 0) : null;
+  }
+  function setReminders(list) {
+    if (!Local) return Promise.resolve(0);
+    var wanted = (Array.isArray(list) ? list : []).map(function (r) {
+      return { when: localTime(r && r.at), text: String((r && r.text) || '') };
+    }).filter(function (r) { return r.when && r.text; });
+    reminderQueue = reminderQueue.then(function () {
+      // Read the clock here, not when the call was queued: iOS refuses the
+      // whole list if one time has already passed.
+      wanted = wanted.filter(function (r) { return r.when.getTime() > Date.now() + 5000; }).slice(0, 60);
+      return Local.getPending().then(function (p) {
+        var ids = ((p && p.notifications) || []).map(function (n) { return { id: n.id }; });
+        return ids.length ? Local.cancel({ notifications: ids }) : null;
+      }).then(function () {
+        if (!wanted.length) return 0;
+        return Local.checkPermissions().then(function (perm) {
+          if (!perm || perm.display !== 'granted') return 0;
+          return Local.schedule({ notifications: wanted.map(function (r, i) {
+            return { id: i + 1, title: REMINDER_TITLE, body: r.text, schedule: { at: r.when, allowWhileIdle: true } };
+          }) }).then(function () { return wanted.length; });
+        });
+      });
+    }).catch(function () { return 0; });
+    return reminderQueue;
+  }
+
+  window.BeastNative = { isNative: isNative, ready: ready, onLink: onLink, enablePush: enablePush, setReminders: setReminders };
 })();

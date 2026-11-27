@@ -4,7 +4,7 @@
    revalidation, so without a new cache name an installed app can sit on old
    files well past a push. The deploy checklist in CLAUDE.md names this step. */
 
-var CACHE = 'beast-mode-v2.21.0-a1';
+var CACHE = 'beast-mode-v2.22.0-a1';
 
 // Everything the checklist needs to open with no signal.
 var SHELL = [
@@ -21,7 +21,12 @@ var SHELL = [
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
   './icons/gorilla.png',
-  './icons/brofessor.png'
+  './icons/brofessor.png',
+  './icons/rank-1.png',
+  './icons/rank-2.png',
+  './icons/rank-3.png',
+  './icons/rank-4.png',
+  './icons/rank-5.png'
 ];
 
 self.addEventListener('install', function (e) {
