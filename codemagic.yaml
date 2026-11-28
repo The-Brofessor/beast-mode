@@ -37,8 +37,18 @@ workflows:
           if [ "$APP_STORE_APPLE_ID" = "0" ] || [ -z "$APP_STORE_APPLE_ID" ]; then
             echo "Set APP_STORE_APPLE_ID in codemagic.yaml to the app's Apple ID number first."; exit 1
           fi
-          # No build on TestFlight yet (the first one) is the only reason to start at 1.
-          LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null) || LATEST=0
+          # Builds 1 to 3 are on TestFlight, so a failed lookup is never "no
+          # builds yet": it means the key cannot see the app (an Apple
+          # agreement waiting to be accepted, or the key revoked). Stop here,
+          # before twenty minutes of building, rather than build number 1
+          # again and fail at the upload (2026-11-27).
+          if ! LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID"); then
+            echo "Could not read the latest build number from App Store Connect."
+            echo "Check for an agreement to accept at appstoreconnect.apple.com and developer.apple.com/account,"
+            echo "and that the API key named Beast Mode is still active."
+            exit 1
+          fi
+          case "$LATEST" in ''|*[!0-9]*) echo "Unexpected build number from App Store Connect: '$LATEST'"; exit 1;; esac
           cd native/ios/App && agvtool new-version -all $((LATEST + 1))
       - name: Build the app
         script: xcode-project build-ipa --project "native/ios/App/App.xcodeproj" --scheme "App"
