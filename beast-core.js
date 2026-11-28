@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.22.0';
+  var VERSION = '2.23.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -890,8 +890,14 @@ var BeastCore = (function () {
      Each is a badge kept for good, and each is worth one perfect day's
      points, a seventh of the plan's perfect week, so it is the same share of
      the ladder on any plan. Earned before a plan exists; the points count
-     once a plan does. `starts` is { install: iso, intake: iso }. */
-  var STARTS = ['install', 'intake'];
+     once a plan does. `starts` is { intake: iso, reminders: iso, coach: iso }.
+
+     2.23.0 (Chris, 2026-11-28): "Home screen" is gone. The iPhone app is
+     always on the home screen, so that badge rewarded nothing. In its place
+     are two things a client chooses to do: turning reminders on, and a first
+     message to The Brofessor. Unlike the intake, both can be earned after
+     the plan starts. An old `install` date left in a saved plan is ignored. */
+  var STARTS = ['intake', 'reminders', 'coach'];
 
   /* Badges held on the phone before a plan belong to one client, like the
      held welcome: they count only for a plan or a waiting phone carrying the
@@ -3313,15 +3319,22 @@ var BeastCore = (function () {
   // Brofessor's shout-out after his opener. No mention of points before a
   // plan. All Chris's wording, approved 2026-09-24.
   var STARTS_WORDING = {
-    install: { title: 'Home screen', text: 'Beast Mode on your home screen' },
     intake: { title: 'Intake done', text: 'The whole picture, handed over' },
+    // DRAFT wording, awaiting Chris (2026-11-28): the two new badges' names
+    // are his, their lines and `earned` are not yet approved.
+    reminders: { title: 'Reminders on', text: 'Your phone has your back' },
+    coach: { title: 'Met The Brofessor', text: 'First message sent' },
+    earned: 'Badge earned: ',
     heading: 'Badges',
     // Its own message from The Brofessor, after the opener. Chris's wording,
     // 2026-09-24.
     // Only for both badges: a client who never put the app on the home
     // screen gets the badge and no shout (Chris, 2026-09-24: the web app
     // outside the home screen does not work right; see the native app).
-    shout: 'BANG!! It looks like you already got the app on your home screen and finished your intake! ' +
+    // DRAFT, awaiting Chris (2026-11-28): the approved line named the home
+    // screen, which is no longer a badge. Now said to a client who finished
+    // the intake and turned reminders on.
+    shout: 'BANG!! It looks like you already finished your intake and turned your reminders on! ' +
       'WELL DONE!! Bonus points and a sick plan are yours.'
   };
 

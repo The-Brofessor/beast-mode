@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0B0D10">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -85,7 +85,14 @@
 
 /* ── base ────────────────────────────────────────────────────────────────── */
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html { background: var(--bg); }
+/* The page is exactly the screen, always (build 5, Chris 2026-11-28: on his
+   iPhone the app once sat about 9% too large, slid sideways and let the tab
+   bar drift until the app was restarted). touch-action stops the double-tap
+   zoom, which zooms a tapped card to the screen's width, and the app's shell
+   has no pinch to undo it. text-size-adjust stops iOS enlarging text on its
+   own. Nothing may scroll or bounce sideways. */
+html { background: var(--bg); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: manipulation; }
+html, body { width: 100%; max-width: 100%; overflow-x: hidden; overflow-x: clip; overscroll-behavior: none; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font: 15px/1.45 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
@@ -105,8 +112,11 @@ input:disabled { opacity: .6; }
 svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
 
 /* ── shell ─────────────────────────────────────────────────────────────── */
-.wrap { max-width: 520px; margin: 0 auto; padding: 0 16px 104px; }
+.wrap { max-width: 520px; margin: 0 auto; padding: 0 16px 124px; }
 header { background: var(--bg); }
+/* A screen with no header (the intake, the paste box, the waiting screens)
+   starts below the status bar and the notch, not under them (build 5). */
+#root > .wrap:first-child:not(.welcome) { padding-top: env(safe-area-inset-top); }
 /* The top inset keeps the header clear of the notch on a home-screen iPhone. */
 header .wrap { padding-top: calc(18px + env(safe-area-inset-top)); padding-bottom: 14px; }
 .hrow { display: flex; align-items: center; gap: 12px; }
@@ -133,10 +143,12 @@ nav button.active svg { color: var(--acc-ink); }
 /* The Brofessor's tab is his face (Chris, 2026-09-24), ringed in volt when open. */
 /* Home is the gorilla (a rounded tile), Profile the client's rank badge.
    Quieter when the tab is not open, ringed in volt when it is. */
-nav img.navpic { width: 26px; height: 26px; border-radius: 7px; object-fit: cover; box-shadow: 0 0 0 1.5px var(--line); opacity: .75; }
+nav img.navpic { width: 46px; height: 46px; border-radius: 12px; object-fit: cover; box-shadow: 0 0 0 1.5px var(--line); opacity: .75; }
 nav img.navbro { border-radius: 50%; }
 nav button.active img.navpic { box-shadow: 0 0 0 2px var(--acc); opacity: 1; }
-nav .navbadge { width: 28px; height: 28px; opacity: .75; }
+nav .navbadge { width: 48px; height: 48px; opacity: .75; }
+/* The one drawn icon (Week) sized to sit with the pictures (build 5). */
+nav svg.i { width: 38px; height: 38px; }
 nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--acc)); }
 
 /* ── summary ───────────────────────────────────────────────────────────── */
@@ -252,7 +264,7 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--acc)
 /* The mark is the app icon itself, a volt tile, so it reads on black and on
    light alike, and is the thing clients tap on their home screen. */
 .gmark { width: 96px; height: 96px; border-radius: 22px; display: block; }
-.gmark.sm { width: 42px; height: 42px; border-radius: 10px; }
+.gmark.sm { width: 68px; height: 68px; border-radius: 16px; }
 .empty h2 { color: var(--text); font-size: 22px; margin-bottom: 8px; }
 /* The condensed face, sized to the screen, wrapping to balanced lines
    where a heading is too long for one (the install screen's are). */
@@ -389,7 +401,7 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--acc)
 .ladder { display: grid; gap: 4px; margin-top: 16px; }
 .rung { display: flex; align-items: center; gap: 14px; padding: 8px 8px; border-radius: 12px; }
 .rung.cur { background: var(--surface2); }
-.rung .badge { width: 64px; height: 64px; }
+.rung .badge { width: 80px; height: 80px; }
 .rung b { font-weight: 600; display: block; }
 .rung span { font-size: 13px; color: var(--text2); }
 .rung.locked { opacity: .45; }
@@ -429,7 +441,7 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--acc)
 }
 .coachbar {
   position: fixed; left: 0; right: 0; z-index: 25;
-  bottom: var(--nav-h, 62px);   /* measured from the tab bar after each render */
+  bottom: var(--nav-h, 86px);   /* measured from the tab bar after each render */
   background: var(--bg);
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
@@ -441,7 +453,7 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--acc)
 .linkbtn { font-size: 13px; color: var(--text3); padding: 0 12px; min-height: 44px; }
 
 .toast {
-  position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translate(-50%, 8px);
+  position: fixed; left: 50%; bottom: calc(104px + env(safe-area-inset-bottom)); transform: translate(-50%, 8px);
   background: var(--text); color: var(--bg); font-weight: 600; font-size: 14px;
   padding: 10px 18px; border-radius: 999px; z-index: 70; opacity: 0;
   transition: opacity .2s, transform .2s; pointer-events: none;
@@ -521,7 +533,7 @@ header .wrap { padding-bottom: 16px; }
 header .hsub { color: rgba(255,255,255,.55); font-size: 11px; }
 header .hname { font: 700 30px/1 var(--display); text-transform: uppercase; letter-spacing: .01em; color: var(--band-text); margin-top: 2px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hrank .badge { width: 46px; height: 46px; }
+.hrank .badge { width: 72px; height: 72px; }
 
 /* The day's numbers: the display face, big. */
 .summary { margin-top: 16px; border-radius: 20px; }
@@ -574,8 +586,8 @@ header .hname { font: 700 30px/1 var(--display); text-transform: uppercase; lett
    his artwork, head and lab coat, ringed in the accent. */
 .crow { display: flex; gap: 8px; align-items: flex-end; align-self: flex-start; max-width: 92%; }
 .crow .bubble { max-width: none; min-width: 0; }
-.bro.sm { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--acc); flex: 0 0 auto; background: #0B0D10; }
-.coachhead .bro { width: 54px; height: 54px; border-radius: 50%; border: 2px solid var(--acc); flex: 0 0 auto; object-fit: cover; background: #0B0D10; }
+.bro.sm { width: 48px; height: 48px; border-radius: 50%; border: 1.5px solid var(--acc); flex: 0 0 auto; background: #0B0D10; }
+.coachhead .bro { width: 88px; height: 88px; border-radius: 50%; border: 2px solid var(--acc); flex: 0 0 auto; object-fit: cover; background: #0B0D10; }
 
 /* Your goals, the last screen before the plan: a band across the top, the
    logo centred, the goals ticked in volt. */
@@ -689,7 +701,7 @@ nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; }
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.22.0';
+var BUILT_AGAINST = '2.23.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -748,8 +760,12 @@ function badge(level, cls) {
 // phone or check inside a volt ring (Chris, 2026-09-24).
 function medal(kind) {
   var B = BADGE;
-  var inside = kind === 'install'
-    ? '<rect x="26" y="19" width="12" height="22" rx="3" fill="none" stroke="' + B.ember + '" stroke-width="3"/><path d="M30.5 36.5h3" stroke="' + B.ember + '" stroke-width="3" stroke-linecap="round"/>'
+  // Drawn stand-ins until Chris's badge artwork arrives (2026-11-28): a bell
+  // for reminders, a speech bubble for the first message, a tick for the intake.
+  var inside = kind === 'reminders'
+    ? '<path d="M24 38h16c-2-2.2-2.6-4.4-2.6-8.4a5.4 5.4 0 0 0-10.8 0c0 4-.6 6.2-2.6 8.4Z" fill="none" stroke="' + B.ember + '" stroke-width="3" stroke-linejoin="round"/><path d="M30 42.5h4" stroke="' + B.ember + '" stroke-width="3" stroke-linecap="round"/>'
+    : kind === 'coach'
+    ? '<path d="M22.5 23.5h19a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H32l-6 5v-5h-3.5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z" fill="none" stroke="' + B.ember + '" stroke-width="3" stroke-linejoin="round"/>'
     : '<path d="m23 32.5 6 6L41.5 26" fill="none" stroke="' + B.ember + '" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>';
   return '<svg class="medal" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="' + B.dark + '" stroke="' + B.volt + '" stroke-width="3"/>' +
     '<circle cx="32" cy="32" r="22" fill="none" stroke="' + B.volt + '" stroke-width="1.2" stroke-dasharray="2 3"/>' + inside + '</svg>';
@@ -1568,7 +1584,6 @@ async function postIntake(token) {
     // The level-up (step 5): the intake badge, and the home-screen one if
     // it was sent from there.
     earnStart('intake', intake.clientId);
-    if (isStandalone()) earnStart('install', intake.clientId);
     // The coach opened itself for them (first-client path, 4c).
     if (data && typeof data.coachToken === 'string' && data.coachToken) openCoachFromIntake(data.coachToken);
     intake.sent = true;
@@ -2284,7 +2299,7 @@ function confetti() {
    of that client takes them (applySetup), and each is worth one perfect
    day of it (BeastCore.startPoints). Someone else's plan on the phone
    takes nothing. */
-var STARTS_KEY = 'bm2.starts';   // { clientId, install: iso, intake: iso }
+var STARTS_KEY = 'bm2.starts';   // { clientId, intake: iso, reminders: iso, coach: iso }
 
 function heldStarts() {
   try { var h = JSON.parse(localStorage.getItem(STARTS_KEY) || 'null'); return h && typeof h === 'object' ? h : null; }
@@ -2295,8 +2310,20 @@ function heldStarts() {
 // already on a plan gets nothing from an intake link (its points could
 // never land), and badges nobody can be matched to are never held (CTO,
 // 2026-09-24).
-function earnStart(kind, clientId) {
-  if (!clientId || (state && !state.waiting)) return;
+// The two a client can earn at any time (core 2.23.0): on a plan they go
+// straight onto it, and their points count at once.
+var STARTS_ANYTIME = ['reminders', 'coach'];
+function earnStart(kind, clientId, quiet) {
+  if (state && !state.waiting) {
+    if (STARTS_ANYTIME.indexOf(kind) < 0 || (state.starts && state.starts[kind])) return;
+    state.starts = Object.assign({}, state.starts || {});
+    state.starts[kind] = new Date().toISOString();
+    save();
+    if (!quiet) toast(BeastCore.STARTS_WORDING.earned + BeastCore.STARTS_WORDING[kind].title);
+    return;
+  }
+  clientId = clientId || (state && state.clientId) || (intake && intake.clientId) || '';
+  if (!clientId) return;
   var h = heldStarts() || {};
   // A different client's badges on this phone are not carried over.
   if (h.clientId !== clientId) h = { clientId: clientId };
@@ -2345,6 +2372,14 @@ function startsRow(starts) {
 function waitingBadges() {
   var row = startsRow(currentStarts());
   return row ? '<div class="card"><h3>' + esc(BeastCore.STARTS_WORDING.heading) + '</h3>' + row + '</div>' : '';
+}
+
+// A client who turned reminders on or wrote to The Brofessor before these
+// were badges has them too. Quietly: nothing new just happened.
+function syncStarts() {
+  if (!state) return;
+  if (remindersOn() || (state.reminders && state.reminders.native)) earnStart('reminders', '', true);
+  if ((state.coachLog || []).some(function (m) { return m.role === 'user'; })) earnStart('coach', '', true);
 }
 
 function pickStarts(h) {
@@ -2686,6 +2721,7 @@ async function askCoach(preset) {
     if (data.reply) {
       state.coachLog.push({ role: 'assistant', content: data.reply, id: replyId });
       state.coachPrevConversation = null;
+      earnStart('coach', '', true);   // quiet: a toast would sit over his reply
     }
     if (data.usage) state.coachUsage = data.usage;
     // Something was flagged for a human (plan 5.5). The server sends the
@@ -2801,7 +2837,7 @@ function openerOnce() {
   // The level-up's shout-out: its own message, after the opener, for a
   // client who earned it (Chris, 2026-09-24).
   var st = currentStarts(), W = BeastCore.STARTS_WORDING;
-  var shout = st.intake && st.install ? W.shout : '';
+  var shout = st.intake && st.reminders ? W.shout : '';
   return coachNotice([learning ? BeastCore.COACH_OPENER.learning : BeastCore.COACH_OPENER.notLearning]) +
     (shout ? coachNotice([shout]) : '');
 }
@@ -3019,6 +3055,7 @@ async function enableReminders() {
     state.reminders.id = state.reminders.id || BeastCore.newId();
     state.reminders.quiet = state.reminders.quiet || { from: '22:00', to: '07:00' };
     save();
+    earnStart('reminders');
 
     await syncReminders(sub);
     await writeMirror();
@@ -3166,6 +3203,7 @@ async function enableNativePush() {
   state.reminders.native = true;
   save(); render();
   toast('Notifications on');
+  earnStart('reminders', '', true);
 }
 
 async function testNativePush() {
@@ -4109,6 +4147,40 @@ function finishLook() {
   toast('Locked in');
 }
 
+/* The size readout (build 5): five quick taps on the name in the header show
+   the page's real numbers, for the day the app sits too large on a phone and
+   a screenshot cannot say why (Chris's iPhone, 2026-11-28). Nothing is sent
+   anywhere; it is read off the screen. */
+var sizeTaps = [];
+function sizeReadout() {
+  var d = document.documentElement, vv = window.visualViewport || {}, nav = document.querySelector('nav');
+  var box = nav ? nav.getBoundingClientRect() : null;
+  var probe = document.createElement('div');
+  probe.style.cssText = 'position:absolute;visibility:hidden;font:16px/1 sans-serif;width:10em';
+  document.body.appendChild(probe);
+  var em = probe.offsetWidth / 10;
+  document.body.removeChild(probe);
+  return [
+    'Window ' + window.innerWidth + ' x ' + window.innerHeight,
+    'Page ' + d.clientWidth + ' wide, content ' + d.scrollWidth + ' wide',
+    'Screen ' + screen.width + ' x ' + screen.height + ', ratio ' + Math.round(window.devicePixelRatio * 100) / 100,
+    'View ' + Math.round(vv.width || 0) + ' x ' + Math.round(vv.height || 0) + ', scale ' + (vv.scale === undefined ? '?' : Math.round(vv.scale * 1000) / 1000) +
+      ', offset ' + Math.round(vv.offsetLeft || 0) + ', ' + Math.round(vv.offsetTop || 0),
+    'Scrolled ' + Math.round(window.scrollX) + ', ' + Math.round(window.scrollY),
+    'Tab bar ' + (box ? Math.round(box.left) + ' to ' + Math.round(box.right) + ', bottom ' + Math.round(box.bottom) : 'none'),
+    '16px text measures ' + em + 'px',
+    'Core ' + BeastCore.VERSION + (isNativeApp() ? ', iPhone app' : ', web')
+  ].join('\n');
+}
+function sizeTap() {
+  var now = Date.now();
+  sizeTaps = sizeTaps.filter(function (t) { return now - t < 3000; });
+  sizeTaps.push(now);
+  if (sizeTaps.length < 5) return;
+  sizeTaps = [];
+  alert(sizeReadout());
+}
+
 function header() {
   var p = state.profile;
   // No plan yet: no day count and no rank to open.
@@ -4124,7 +4196,7 @@ function header() {
   // The black band (design pass): the gorilla, the day and the name, and the
   // rank badge on the right, still the way into the ranks.
   return '<header><div class="wrap"><div class="hrow">' + mark('sm', '') +
-    '<div class="hwho"><div class="hsub">' + esc(when) + ' · Day ' + day + '</div>' +
+    '<div class="hwho" onclick="sizeTap()"><div class="hsub">' + esc(when) + ' · Day ' + day + '</div>' +
     '<div class="hname">' + esc(p.name || 'Beast Mode') + '</div></div>' +
     '<button class="hrank" onclick="openRanks()" aria-label="' + attr('Your rank: ' + progress().level.rank) + '">' + badge(progress().level.level) + '</button>' +
     '</div></div></header>';
@@ -4581,6 +4653,7 @@ function boot() {
   // plan, that form has done its job. A form from an intake link, or the
   // routine asked again, carries on beside the plan.
   if (state && intake && !intake.token && !intake.routineOnly && !intake.update && !intake.sent) clearIntakeSilently();
+  syncStarts();   // badges for reminders or a chat from before they were badges
   if (!handleImport()) render();
   if (sharingOn()) sendStatus();
   // In the iPhone app a tapped link arrives here instead of in the address.
