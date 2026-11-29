@@ -2439,7 +2439,7 @@ function openSendDay() {
     '<div class="field" style="margin-top:14px"><label>One thing you are grateful for today</label>' +
       '<input id="gratitude" value="' + attr((state.gratitude || {})[today] || '') +
       '" placeholder="Keep it short"></div>' +
-    '<button class="btn" onclick="sendDay()">Make the report</button>' +
+    '<button class="btn" onclick="sendDay()">' + (canSendToCoach() ? SEND_WORDING.send : 'Make the report') + '</button>' +
     '<button class="btn sec" onclick="closeSheet()">Not yet</button>'
   );
 }
@@ -2460,6 +2460,10 @@ function sendDay() {
     report.stats.done + '/' + report.stats.scheduled + ' done, ' +
     p.streak + ' day streak' + (g.trim() ? '\nGrateful for: ' + g.trim() : '') + '\n\n' + code;
 
+  // A client with a client token sends the day itself (build 5): no code,
+  // no text message, nothing to paste.
+  if (canSendToCoach()) { save(); postDay(report, code); return; }
+
   state.sentDays = state.sentDays || {};
   state.sentDays[today] = new Date().toISOString();
   save();
@@ -2473,6 +2477,56 @@ function sendDay() {
     '<button class="btn sec" onclick="copyDay(' + jsq(code) + ')">Copy the code</button>' +
     '<button class="btn sec" onclick="closeSheet()">Done</button>'
   );
+}
+
+/* The day goes from the phone to the coach's server under the client token
+   (worker: src/report.js), and shows in the dashboard with nothing pasted.
+   The day is marked sent only when the server says it has it.
+   DRAFT wording, awaiting Chris (2026-11-28). */
+var SEND_WORDING = {
+  send: 'Send to your coach',
+  sending: 'Sending...',
+  sentTitle: 'Sent',
+  sentText: 'Your coach has your day.',
+  failTitle: 'It did not send',
+  failText: 'Your phone could not reach your coach. Check your signal and try again.',
+  again: 'Try again',
+  copy: 'Copy the code instead'
+};
+var pendingDay = null;
+
+function canSendToCoach() { return !!(COACH_URL && state && state.clientToken); }
+
+async function postDay(report, code) {
+  var W = SEND_WORDING;
+  pendingDay = { report: report, code: code };
+  showSheet('<h2 style="font-size:20px;margin-bottom:4px">' + W.sending + '</h2>');
+  var ok = false;
+  try {
+    var res = await fetch(COACH_URL + '/report', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: state.clientToken, report: report })
+    });
+    ok = res.ok;
+  } catch (e) { ok = false; }
+
+  if (ok) {
+    pendingDay = null;
+    state.sentDays = state.sentDays || {};
+    state.sentDays[report.date] = new Date().toISOString();
+    save();
+    showSheet(
+      '<h2 style="font-size:20px;margin-bottom:4px">' + W.sentTitle + '</h2>' +
+      '<p class="imeta">' + W.sentText + '</p>' +
+      '<button class="btn" onclick="closeSheet()">Done</button>');
+    return;
+  }
+  showSheet(
+    '<h2 style="font-size:20px;margin-bottom:4px">' + W.failTitle + '</h2>' +
+    '<p class="imeta">' + W.failText + '</p>' +
+    '<button class="btn" onclick="postDay(pendingDay.report, pendingDay.code)">' + W.again + '</button>' +
+    '<button class="btn sec" onclick="copyDay(pendingDay.code)">' + W.copy + '</button>' +
+    '<button class="btn sec" onclick="closeSheet()">Done</button>');
 }
 
 function shareDay(msg) {
