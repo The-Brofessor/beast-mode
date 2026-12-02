@@ -273,6 +273,7 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 }
 .values .acts { display: flex; gap: 8px; margin-top: 12px; }
 .values .acts .pbtn { flex: 1; }
+.values.weigh .fields { grid-template-columns: minmax(0, 170px); }
 .legend { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text3); margin: 14px 2px 0; }
 .legend .key { margin: 0; vertical-align: 0; }
 .legend { flex-wrap: wrap; text-align: left; }
@@ -738,7 +739,7 @@ nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; box-shadow: 0 
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.24.0';
+var BUILT_AGAINST = '2.25.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -855,6 +856,7 @@ var state = null;
 var tab = 'today';
 var pickedDay = null;     // week tab, mobile day picker
 var weekAt = null;        // week tab: a day in the week shown; null is this week
+var openWeight = {};      // date -> true while a saved weight is being changed
 var openValues = {};      // itemId -> true while its value inputs are showing
 
 /* ── storage ───────────────────────────────────────────────────────────── */
@@ -2215,6 +2217,35 @@ function saveProfile() {
   render();
 }
 
+// The weigh-in's number (Chris, 2026-12-02). Saving it is weighing in, so it
+// ticks the item too. The tick alone still works, for a day with no scale.
+// DRAFT wording, awaiting Chris.
+var WEIGH_WORDING = { label: 'Your weight (lb)', change: 'Change', bad: 'Enter your weight in pounds.',
+  ask: 'You have not entered your weight today. What did the scale say?' };
+
+function editWeight(date) { openWeight[date] = !openWeight[date]; render(); }
+
+function saveWeight(id, date) {
+  var it = findItem(id), inp = document.getElementById('w-' + date);
+  if (!it || !inp || !canTick(date)) return;
+  var lb = BeastCore.validWeight(inp.value);
+  if (lb === null) {
+    var err = document.getElementById('werr-' + date);
+    if (err) err.textContent = WEIGH_WORDING.bad;
+    return;
+  }
+  state.weightLog = state.weightLog || {};
+  state.weightLog[date] = lb;
+  if (date === BeastCore.todayLocal()) state.profile.weight = lb;
+  if (!BeastCore.isDone(state.log, id, date)) BeastCore.markDone(state.log, it, date, true);
+  openWeight[date] = false;
+  save();
+  if (remindersOn()) writeMirror();
+  checkMilestones();
+  toast('Saved');
+  render();
+}
+
 // Nothing is written until the client chooses: "Did it as planned" records
 // the target and marks the entry, Save records what they typed, Cancel leaves
 // the entry alone. asPlanned sits beside values, not inside them, so nothing
@@ -2558,14 +2589,28 @@ function checkMilestones() {
 
 /* ── send my day ───────────────────────────────────────────────────────── */
 
+// The weigh-in on today's list with no weight saved for today, or null.
+function weighInMissing(today) {
+  if (BeastCore.validWeight((state.weightLog || {})[today]) !== null) return null;
+  return state.items.filter(function (it) { return BeastCore.isWeighIn(it) && BeastCore.isAvailable(it, today); })[0] || null;
+}
+
 function openSendDay() {
   var today = BeastCore.todayLocal();
   var d = BeastCore.dayResult(state.items, state.log, today);
   var prev = (state.sentDays || {})[today];
+  // No weight yet today: ask for it here, before the day goes (Chris,
+  // 2026-12-02). Left blank, the day still sends.
+  var askWeight = weighInMissing(today)
+    ? '<div class="field" style="margin-top:14px"><label>' + esc(WEIGH_WORDING.ask) + '</label>' +
+      '<input id="send-weight" type="number" inputmode="decimal" step="0.1" placeholder="' + attr(WEIGH_WORDING.label) + '">' +
+      '<div class="needmsg" id="send-weight-err"></div></div>'
+    : '';
   showSheet(
     '<h2 style="font-size:20px;margin-bottom:4px">Send your day</h2>' +
     '<p class="imeta">' + d.completed + ' done, ' + dayPct(today) + '% of what was due.' +
       (prev ? ' Already sent once today; this replaces it.' : '') + '</p>' +
+    askWeight +
     '<div class="field" style="margin-top:14px"><label>One thing you are grateful for today</label>' +
       '<input id="gratitude" value="' + attr((state.gratitude || {})[today] || '') +
       '" placeholder="Keep it short"></div>' +
@@ -2577,6 +2622,17 @@ function openSendDay() {
 function sendDay() {
   var today = BeastCore.todayLocal();
   var g = (document.getElementById('gratitude') || {}).value || '';
+  // A weight typed on the way out is saved as the weigh-in's; a slip is
+  // caught before anything is sent.
+  var wi = document.getElementById('send-weight'), wItem = weighInMissing(today);
+  if (wi && wi.value.trim() !== '' && wItem) {
+    var lb = BeastCore.validWeight(wi.value);
+    if (lb === null) { document.getElementById('send-weight-err').textContent = WEIGH_WORDING.bad; return; }
+    state.weightLog = state.weightLog || {};
+    state.weightLog[today] = lb;
+    state.profile.weight = lb;
+    if (!BeastCore.isDone(state.log, wItem.id, today)) BeastCore.markDone(state.log, wItem, today, true);
+  }
   state.gratitude = state.gratitude || {};
   state.gratitude[today] = g.trim();
 
@@ -2659,6 +2715,49 @@ async function postDay(report, code) {
     '<button class="btn sec" onclick="closeSheet()">Done</button>');
 }
 
+/* A plan sent from the dashboard with no link (2026-12-02). The phone asks,
+   under its client token, for the plan held for it, and says which one it
+   has. A changed plan is applied the way a plan link is; the same plan again
+   changes nothing and says nothing. Any failure is quiet: the next open
+   asks again. DRAFT wording, awaiting Chris. */
+var PLAN_WORDING = { updated: 'Your coach updated your plan' };
+var planAskedAt = 0, planAsking = false;
+
+function planShape() {
+  return JSON.stringify([state.items, state.goals, state.budget || null, state.block || null]);
+}
+
+async function checkForPlan() {
+  if (!canSendToCoach() || planAsking) return;
+  if (Date.now() - planAskedAt < 60000) return;      // at most once a minute
+  planAsking = true;
+  planAskedAt = Date.now();
+  try {
+    var res = await fetch(COACH_URL + '/plan', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: state.clientToken, have: state.planSentAt || '' })
+    });
+    var got = res.ok ? await res.json() : null;
+    var plan = got && got.plan;
+    if (!plan || typeof plan.code !== 'string' || typeof plan.sentAt !== 'string') return;
+    var decoded = BeastCore.decodePayload(plan.code);
+    if (!decoded.ok || (decoded.kind !== 'plan' && decoded.kind !== 'setup')) return;
+    // Never pull the screen from under someone typing or reading a sheet;
+    // the next open asks again.
+    var el = document.activeElement;
+    if ((el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) || document.getElementById('sheet').innerHTML) { planAskedAt = 0; return; }
+    if (!state || !state.clientToken) return;
+    if (state.waiting) { importCode(decoded, plan.code); state.planSentAt = plan.sentAt; save(); return; }
+    var before = planShape();
+    applyPlanUpdate(decoded.data);
+    state.planSentAt = plan.sentAt;
+    save();
+    if (planShape() !== before) { render(); toast(PLAN_WORDING.updated); }
+  } catch (e) {
+    /* offline or the server is down: nothing to say */
+  } finally { planAsking = false; }
+}
+
 function shareDay(msg) {
   if (navigator.share) navigator.share({ text: msg }).catch(function () {});
   else copyDay(msg);
@@ -2729,6 +2828,8 @@ function coachState() {
     goals: state.goals.filter(function (g) { return !g.completed; }).map(function (g) { return g.text; }),
     doneToday: done, openToday: open, missedWeek: missed,
     songs: BeastCore.songVoteLists(state.songVotes),
+    // The weigh-ins, so the coach works from the trend (Chris, 2026-12-02).
+    weight: BeastCore.weightSummary(state.weightLog, today),
     // Where day-one points come from, so the coach never guesses (step 5).
     startPoints: BeastCore.startPoints(state.starts, state.perfectWeek || BeastCore.perfectWeek(state.items)),
     // The new day, so the coach can talk it through (Chris, 2026-09-25).
@@ -3347,7 +3448,7 @@ function sendLocalReminders() {
   BeastNative.setReminders(list.map(function (r) { return { at: r.date + 'T' + r.slot, text: r.text }; }));
 }
 document.addEventListener('visibilitychange', function () {
-  if (document.visibilityState === 'visible') scheduleLocalReminders();
+  if (document.visibilityState === 'visible') { scheduleLocalReminders(); checkForPlan(); }
   // Leaving the app: send the list now, before iOS pauses the timer, so a
   // tick made a moment ago still cancels its reminder.
   else if (localTimer) { clearTimeout(localTimer); localTimer = null; sendLocalReminders(); }
@@ -4623,6 +4724,25 @@ function itemCard(it, date, section) {
     }
   }
 
+  // The weigh-in asks for the number: a box until one is saved, then the
+  // number with a way to change it. A prior week shows it and no more.
+  if (BeastCore.isWeighIn(it) && date <= BeastCore.todayLocal()) {
+    var lbv = BeastCore.validWeight((state.weightLog || {})[date]);
+    var wargs = '\'' + attr(it.id) + '\',\'' + attr(date) + '\'';
+    if (locked) {
+      if (lbv !== null) values = '<div class="imeta" style="margin:-8px 0 12px 54px">' + lbv + ' lb</div>';
+    } else if (lbv !== null && !openWeight[date]) {
+      values = '<button class="logbtn" onclick="editWeight(\'' + attr(date) + '\')">' + lbv + ' lb. ' + esc(WEIGH_WORDING.change) + '</button>';
+    } else {
+      values = '<div class="values weigh"><div class="fields"><label>' + esc(WEIGH_WORDING.label) +
+        '<input type="number" inputmode="decimal" step="0.1" id="w-' + attr(date) + '" value="' + attr(lbv === null ? '' : lbv) + '"></label></div>' +
+        '<div class="field-err imeta" id="werr-' + attr(date) + '" style="color:var(--bad);margin-top:6px"></div>' +
+        '<div class="acts"><button class="pbtn" style="margin:0;flex:1;min-height:44px;padding:0 16px" onclick="saveWeight(' + wargs + ')">Save</button>' +
+        (lbv !== null ? '<button class="gbtn" style="min-height:44px" onclick="editWeight(\'' + attr(date) + '\')">Cancel</button>' : '') +
+        '</div></div>';
+    }
+  }
+
   var tap = 'toggleItem(\'' + attr(it.id) + '\',\'' + attr(date) + '\')';
   return '<div class="item' + (done ? ' done' : '') + '">' +
     '<button class="irow"' + (locked ? ' disabled' : ' onclick="' + tap + '"') + ' aria-label="' + (locked ? '' : done ? 'Undo ' : 'Complete ') + attr(it.name) + '">' +
@@ -4895,6 +5015,7 @@ function boot() {
   syncStarts();   // badges for reminders or a chat from before they were badges
   if (!handleImport()) render();
   if (sharingOn()) sendStatus();
+  checkForPlan();
   // In the iPhone app a tapped link arrives here instead of in the address.
   if (isNativeApp()) BeastNative.onLink(openLinkText);
   scheduleLocalReminders();

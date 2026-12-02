@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.24.0';
+  var VERSION = '2.25.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -2171,6 +2171,47 @@ var BeastCore = (function () {
     return out;
   }
 
+  // ── the weigh-in's number (2.25.0) ─────────────────────────────────────────
+  // Chris, 2026-12-02: "A client needs to be able to enter their weight at
+  // the daily weigh in. The Brofessor should track the weight." The number
+  // goes in weightLog, which the goal steps already read.
+  var WEIGHT_MIN = 50, WEIGHT_MAX = 700;   // lb: outside this is a typing slip
+
+  function isWeighIn(it) {
+    return !!it && /^weigh[\s-]?in\b/i.test(String(it.name || ''));
+  }
+
+  // A weight in pounds to one decimal, or null when it is not one.
+  function validWeight(v) {
+    if (v === null || v === undefined || String(v).trim() === '') return null;
+    var n = Number(v);
+    if (!isFinite(n) || n < WEIGHT_MIN || n > WEIGHT_MAX) return null;
+    return Math.round(n * 10) / 10;
+  }
+
+  // What the coach is told: the latest weigh-in, the last 14, and the average
+  // of the last 7 days beside the 7 before. A day's reading moves with water,
+  // so the averages are what a change is judged on. Null with no weigh-ins.
+  function weightSummary(weightLog, today) {
+    var wl = weightLog || {};
+    var days = Object.keys(wl).filter(function (d) {
+      return /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today && validWeight(wl[d]) !== null;
+    }).sort().reverse();
+    if (!days.length) return null;
+    var avg = function (from, to) {
+      var got = days.filter(function (d) { return d >= from && d <= to; }).map(function (d) { return validWeight(wl[d]); });
+      if (!got.length) return null;
+      return Math.round(got.reduce(function (a, b) { return a + b; }, 0) / got.length * 10) / 10;
+    };
+    return {
+      unit: WEIGHT_UNIT,
+      latest: { date: days[0], lb: validWeight(wl[days[0]]) },
+      week: avg(addDays(today, -6), today),
+      weekBefore: avg(addDays(today, -13), addDays(today, -7)),
+      days: days.slice(0, 14).map(function (d) { return { date: d, lb: validWeight(wl[d]) }; })
+    };
+  }
+
   // The search for a song in the client's service, by the intake's answer.
   // No answer, "something else" or no music: YouTube Music, which plays in
   // any browser without an account.
@@ -3122,11 +3163,46 @@ var BeastCore = (function () {
   // `opts.planStart`: the client's plan start, when the caller knows it.
   // `opts.cutPace`: the intake's answer, 'aggressive' or 'slow', which moves
   // the loss limit one row of the deficit table.
+  // The plan block inside whatever was pasted: The Brofessor's whole reply,
+  // a whole plan file, or the block alone (Chris, 2026-11-28: he pasted the
+  // whole file and it was refused). The first piece of JSON that is an object
+  // with an "items" list wins; with none, the text goes back as it came, so
+  // the usual message says what is wrong with it.
+  function extractDraft(text) {
+    var t = String(text || '');
+    var isDraft = function (s) {
+      try { var p = JSON.parse(s); return !!p && typeof p === 'object' && Array.isArray(p.items); }
+      catch (e) { return false; }
+    };
+    if (isDraft(t)) return t;
+    // Walk the text for balanced { ... } runs, minding strings, outermost first.
+    for (var i = 0; i < t.length; i++) {
+      if (t[i] !== '{') continue;
+      var depth = 0, inStr = false, esc = false, end = -1;
+      for (var j = i; j < t.length; j++) {
+        var ch = t[j];
+        if (inStr) {
+          if (esc) esc = false;
+          else if (ch === '\\') esc = true;
+          else if (ch === '"') inStr = false;
+        } else if (ch === '"') inStr = true;
+        else if (ch === '{') depth++;
+        else if (ch === '}') { depth--; if (depth === 0) { end = j; break; } }
+      }
+      if (end === -1) continue;
+      var piece = t.slice(i, end + 1);
+      if (isDraft(piece)) return piece;
+      // Not the plan: look inside it and after it, never past a later brace.
+    }
+    return t;
+  }
+
   function validateDraft(raw, opts) {
     var errors = [];
     var parsed = raw;
 
     if (typeof raw === 'string') {
+      raw = extractDraft(raw);
       try { parsed = JSON.parse(raw); }
       catch (e) { return { ok: false, errors: ['That is not valid JSON. Check for a missing comma or bracket.'], items: [], goals: [] }; }
     }
@@ -3657,6 +3733,7 @@ var BeastCore = (function () {
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
+    extractDraft: extractDraft, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     buildReport: buildReport, reportSummary: reportSummary,
     INTAKE_VERSION: INTAKE_VERSION, INTAKE_LEGACY: INTAKE_LEGACY, INTAKE_SECTIONS: INTAKE_SECTIONS, intakeFields: intakeFields,
     routineSections: routineSections, visibleSections: visibleSections, visibleFields: visibleFields, intakeVersionOf: intakeVersionOf, routineBaseline: routineBaseline,

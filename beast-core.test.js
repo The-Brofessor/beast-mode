@@ -2029,3 +2029,44 @@ test('a song in notes opens a line or follows a sentence, and Windows line ends 
   assert.deepStrictEqual(C.songInNotes('Go hard!  Song: A - B'), { song: 'A - B', notes: 'Go hard!' });
   assert.strictEqual(C.songInNotes('Song: x\n' + 'a'.repeat(3000)), null, 'notes far past any real length are left alone');
 });
+
+// ── the weigh-in's number (2.25.0) ─────────────────────────────────────────
+test('weigh-in: the number is checked, and the coach gets the latest and two week averages', () => {
+  assert.ok(C.isWeighIn({ name: 'Weigh-in' }));
+  assert.ok(C.isWeighIn({ name: 'Weigh in, days off' }));
+  assert.ok(!C.isWeighIn({ name: 'Protein shake' }));
+  assert.strictEqual(C.validWeight('196.44'), 196.4);
+  assert.strictEqual(C.validWeight(210), 210);
+  for (const bad of ['', '  ', null, undefined, 'abc', 0, 20, 900, -5]) assert.strictEqual(C.validWeight(bad), null);
+  assert.strictEqual(C.weightSummary({}, '2026-12-02'), null);
+  assert.strictEqual(C.weightSummary(undefined, '2026-12-02'), null);
+  const log = { '2026-12-02': 196, '2026-12-01': 197, '2026-11-30': 198, '2026-11-24': 200, '2026-11-23': 202,
+    '2026-12-05': 150, '2026-11-29': 9999, 'junk': 190 };
+  const s = C.weightSummary(log, '2026-12-02');
+  assert.strictEqual(s.unit, 'lb');
+  assert.deepStrictEqual(s.latest, { date: '2026-12-02', lb: 196 }, 'a day to come is left out');
+  assert.strictEqual(s.week, 197, 'Nov 26 to Dec 2');
+  assert.strictEqual(s.weekBefore, 201, 'Nov 19 to Nov 25');
+  assert.deepStrictEqual(s.days.map(d => d.date), ['2026-12-02', '2026-12-01', '2026-11-30', '2026-11-24', '2026-11-23']);
+  assert.strictEqual(C.weightSummary({ '2026-12-02': 196 }, '2026-12-02').weekBefore, null);
+  const many = {};
+  for (let i = 0; i < 30; i++) many[C.addDays('2026-12-02', -i)] = 200;
+  assert.strictEqual(C.weightSummary(many, '2026-12-02').days.length, 14);
+});
+
+// ── the draft box finds the plan block (2.25.0) ────────────────────────────
+test('a draft pasted with words round it: the plan block is found', () => {
+  const plan = { block: 1, items: [{ name: 'Walk {easy} "pace"', kind: 'habit', notes: 'Braces } in { a note.' }] };
+  const block = JSON.stringify(plan, null, 2);
+  assert.strictEqual(C.extractDraft(block), block, 'the block alone is left as it is');
+  const reply = 'Yo Chris. Here is the draft.\n\nNotes: {not json}\n\n```json\n' + block + '\n```\n\nHeads up: check the {swaps}.';
+  assert.deepStrictEqual(JSON.parse(C.extractDraft(reply)), plan);
+  const other = 'Settings: {"theme": "dark"} then the plan ' + block;
+  assert.deepStrictEqual(JSON.parse(C.extractDraft(other)), plan, 'JSON that is not a plan is passed over');
+  assert.strictEqual(C.extractDraft('no plan here {at all'), 'no plan here {at all');
+  assert.strictEqual(C.extractDraft(''), '');
+  const res = C.validateDraft(reply);
+  assert.ok(res.ok, res.errors.join(' '));
+  assert.strictEqual(res.items[0].name, 'Walk {easy} "pace"');
+  assert.match(C.validateDraft('Just words, no plan.').errors[0], /not valid JSON/);
+});
