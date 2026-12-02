@@ -82,6 +82,13 @@
 :root[data-theme="light"], :root[data-theme="light"][data-accent="volt"] { --acc-ink: #4F6B00; }
 :root[data-theme="light"][data-accent="ember"]  { --acc-ink: #C2410C; }
 :root[data-theme="light"][data-accent="arctic"] { --acc-ink: #0E7490; }
+/* The selected tab in the bottom bar takes a colour that is not the accent,
+   so it stands out from the accent-coloured artwork (Chris, 2026-12-01): red
+   under the yellow accent, yellow under the red or the blue. */
+:root, :root[data-accent="volt"] { --nav-on: #FF5A1F; }
+:root[data-accent="ember"], :root[data-accent="arctic"] { --nav-on: #C8F03C; }
+:root[data-theme="light"], :root[data-theme="light"][data-accent="volt"] { --nav-on: #C2410C; }
+:root[data-theme="light"][data-accent="ember"], :root[data-theme="light"][data-accent="arctic"] { --nav-on: #4F6B00; }
 
 /* ── base ────────────────────────────────────────────────────────────────── */
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -145,11 +152,11 @@ nav button.active svg { color: var(--acc-ink); }
    Quieter when the tab is not open, ringed in volt when it is. */
 nav img.navpic { width: 46px; height: 46px; border-radius: 12px; object-fit: cover; box-shadow: 0 0 0 1.5px var(--line); opacity: .75; }
 nav img.navbro { border-radius: 50%; }
-nav button.active img.navpic { box-shadow: 0 0 0 2px var(--acc); opacity: 1; }
+nav button.active img.navpic { box-shadow: 0 0 0 3px var(--nav-on); opacity: 1; }
 nav .navbadge { width: 48px; height: 48px; opacity: .75; }
 /* The one drawn icon (Week) sized to sit with the pictures (build 5). */
 nav svg.i { width: 38px; height: 38px; }
-nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--acc)); }
+nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-on)) drop-shadow(0 0 1px var(--nav-on)); }
 
 /* ── summary ───────────────────────────────────────────────────────────── */
 .summary {
@@ -190,6 +197,16 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--acc)
 /* Under an item's row, outside its tick button: Watch (the exercise's
    video) and Play song. Lined up with the item's name. */
 .iacts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 14px 58px; margin-top: -6px; }
+.iacts .vote { width: 36px; height: 36px; border-radius: 999px; border: 1.5px solid var(--line, rgba(255,255,255,.18)); color: var(--text2, var(--text)); display: inline-flex; align-items: center; justify-content: center; position: relative; }
+.iacts .vote::after { content: ""; position: absolute; inset: -5px; }
+.iacts .vote .i { width: 18px; height: 18px; }
+.iacts .vote.on { background: var(--acc); border-color: var(--acc); color: var(--on-acc); }
+.iacts .songnote { flex-basis: 100%; font-size: 13px; color: var(--text3); }
+.weekbar { display: flex; align-items: center; gap: 6px; margin: 14px 0 6px; }
+.weekbar .wk { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; white-space: nowrap; font: 700 19px/1.2 "Barlow Condensed", Inter, sans-serif; letter-spacing: .04em; text-transform: uppercase; }
+.weekbar .wk small { display: block; font: 600 12px/1.4 Inter, sans-serif; letter-spacing: 0; text-transform: none; color: var(--acc-ink); }
+.weekbar .arrow { width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; color: var(--text); }
+.weekbar .arrow[disabled] { opacity: .25; }
 .iacts .songbtn { margin-left: 0; padding: 7px 16px; font-size: 14px; background: transparent; color: var(--text); border: 1.5px solid var(--acc); }
 
 .prompt {
@@ -534,6 +551,19 @@ header .hsub { color: rgba(255,255,255,.55); font-size: 11px; }
 header .hname { font: 700 30px/1 var(--display); text-transform: uppercase; letter-spacing: .01em; color: var(--band-text); margin-top: 2px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hrank .badge { width: 72px; height: 72px; }
+.fig .num .of { font-size: .45em; font-weight: 700; opacity: .55; margin-left: 5px; text-transform: uppercase; letter-spacing: .04em; }
+/* The band's right side: the streak as a flame, and the week as seven dots
+   under the name (Chris, 2026-12-01). */
+.hflame { flex: 0 0 auto; min-width: 56px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--band-text); }
+.hflame .fl { display: flex; align-items: center; gap: 2px; font: 700 34px/1 var(--display); }
+.hflame svg { width: 30px; height: 30px; fill: var(--acc); stroke: none; }
+.hflame small { font: 600 10px/1.3 Inter, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,.55); }
+.hflame.cold svg { fill: rgba(255,255,255,.28); }
+.hdots { display: flex; gap: 6px; margin-top: 8px; }
+.hdots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.16); }
+.hdots i.closed { background: var(--acc); }
+.hdots i.broken { background: var(--bad); }
+.hdots i.now { background: transparent; box-shadow: inset 0 0 0 2px var(--band-text); }
 
 /* The day's numbers: the display face, big. */
 .summary { margin-top: 16px; border-radius: 20px; }
@@ -679,8 +709,10 @@ header .hname { font: 700 30px/1 var(--display); text-transform: uppercase; lett
 
 /* The tab bar: the active tab carries the volt. */
 nav button { font-size: 11px; font-weight: 600; }
-nav button.active { color: var(--text); }
-nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; }
+nav button { position: relative; }
+nav button.active { color: var(--nav-on); font-weight: 700; }
+nav button.active::before { content: ""; position: absolute; top: 0; left: 22%; right: 22%; height: 3px; border-radius: 0 0 3px 3px; background: var(--nav-on); }
+nav button.active svg { color: var(--nav-on); stroke-width: 2.6; }
 </style>
 </head>
 <body>
@@ -701,7 +733,7 @@ nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; }
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.23.0';
+var BUILT_AGAINST = '2.24.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -715,6 +747,10 @@ var ICONS = {
   coach:   '<path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.6A8 8 0 1 1 21 12Z"/>',
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   check:   '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  prev:    '<path d="m15 5-7 7 7 7"/>',
+  next:    '<path d="m9 5 7 7-7 7"/>',
+  up:      '<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>',
+  down:    '<path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>',
   bell:    '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   phone:   '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
   x:       '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -813,6 +849,7 @@ if (window.matchMedia) {
 var state = null;
 var tab = 'today';
 var pickedDay = null;     // week tab, mobile day picker
+var weekAt = null;        // week tab: a day in the week shown; null is this week
 var openValues = {};      // itemId -> true while its value inputs are showing
 
 /* ── storage ───────────────────────────────────────────────────────────── */
@@ -2122,9 +2159,16 @@ function findItem(id) {
   return null;
 }
 
+// Only this week can be ticked: a past week is for looking back (Chris,
+// 2026-12-01: "Read-only"), and a day to come has not happened.
+function canTick(date) {
+  var today = BeastCore.todayLocal();
+  return date <= today && date >= BeastCore.getWeekDates(today)[0];
+}
+
 function toggleItem(id, date) {
   var it = findItem(id);
-  if (!it || date > BeastCore.todayLocal()) return;
+  if (!it || !canTick(date)) return;
   var was = BeastCore.isDone(state.log, id, date);
   var prev = BeastCore.entryFor(state.log, id, date);
   BeastCore.markDone(state.log, it, date, !was, prev && prev.values);
@@ -2135,6 +2179,17 @@ function toggleItem(id, date) {
 }
 
 function toggleValues(id) { openValues[id] = !openValues[id]; render(); }
+
+// DRAFT wording, awaiting Chris (2026-12-01).
+var LATE_WORDING = { claim: 'I did it on time', onTime: 'On time' };
+
+function claimOnTime(id, date) {
+  var it = findItem(id);
+  if (!it || !BeastCore.claimOnTime(state.log, it, date)) return;
+  save();
+  checkMilestones();
+  render();
+}
 
 function toggleGoal(id) {
   state.goals = state.goals.map(function (g) {
@@ -2257,6 +2312,7 @@ function resetAll() {
 }
 
 function go(t) {
+  if (t === 'week' && tab !== 'week') { weekAt = null; pickedDay = null; }
   tab = t;
   window.scrollTo(0, 0);
   render();
@@ -2264,6 +2320,75 @@ function go(t) {
   if (t === 'coach' || t === 'profile') refreshCoachStatus();
 }
 function pickDay(d) { pickedDay = d; render(); }
+
+// The Week tab's week (Chris, 2026-12-01: "client should be able to swipe to
+// the next week or previous week"). Back as far as the week the plan
+// started, forward a year. The picked weekday carries over.
+var WEEKS_AHEAD = 52;
+function weekBounds() {
+  var today = BeastCore.todayLocal();
+  var first = BeastCore.getWeekDates(state.profile.startDate && state.profile.startDate < today ? state.profile.startDate : today)[0];
+  return { first: first, last: BeastCore.addDays(BeastCore.getWeekDates(today)[0], 7 * WEEKS_AHEAD) };
+}
+function shiftWeek(n) {
+  var today = BeastCore.todayLocal();
+  var now = BeastCore.getWeekDates(weekAt || today);
+  var to = BeastCore.addDays(now[0], 7 * n), b = weekBounds();
+  if (to < b.first || to > b.last) return;
+  var i = Math.max(0, now.indexOf(pickedDay || today));
+  var week = BeastCore.getWeekDates(to);
+  var thisWeek = week.indexOf(today) !== -1;
+  weekAt = thisWeek ? null : to;
+  pickedDay = thisWeek ? today : week[i];
+  render();
+}
+function thisWeek() { weekAt = null; pickedDay = null; render(); }
+
+// A sideways swipe on the Week tab turns the week. Mostly sideways and at
+// least 60 px, so scrolling the day never turns it.
+(function () {
+  var x0 = null, y0 = 0;
+  document.addEventListener('touchstart', function (e) {
+    x0 = null;
+    if (tab !== 'week' || e.touches.length !== 1 || !document.querySelector('.weekbar')) return;
+    if (e.target.closest && e.target.closest('input, textarea, select')) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (x0 === null) return;
+    var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    shiftWeek(dx < 0 ? 1 : -1);
+  }, { passive: true });
+})();
+
+// Like or dislike a song (Chris, 2026-12-01). A second tap takes it back. A
+// disliked song is never played again; the coach is told both lists.
+function voteSong(btn, v) {
+  var song = btn.getAttribute('data-song');
+  if (!song) return;
+  var votes = state.songVotes || {};
+  var was = votes[song];
+  delete votes[song];               // re-added last, so the newest vote is last
+  if (was !== v) votes[song] = v;
+  state.songVotes = votes;
+  save();
+  render();
+}
+function songsBack(btn) {
+  var votes = state.songVotes || {};
+  String(btn.getAttribute('data-songs') || '').split('\n').forEach(function (x) { if (votes[x] === 'down') delete votes[x]; });
+  state.songVotes = votes;
+  save();
+  render();
+}
+// DRAFT wording, awaiting Chris (2026-12-01).
+var SONG_WORDING = {
+  like: 'Like this song', dislike: 'Not this song',
+  none: 'No song today. The Brofessor has been told.', back: 'Bring them back',
+  thisWeek: 'Back to this week', pastWeek: 'Prior week. For review only.'
+};
 
 /* ── feedback ──────────────────────────────────────────────────────────── */
 
@@ -2598,6 +2723,7 @@ function coachState() {
     streak: p.streak, points: p.points, rank: p.level.rank,
     goals: state.goals.filter(function (g) { return !g.completed; }).map(function (g) { return g.text; }),
     doneToday: done, openToday: open, missedWeek: missed,
+    songs: BeastCore.songVoteLists(state.songVotes),
     // Where day-one points come from, so the coach never guesses (step 5).
     startPoints: BeastCore.startPoints(state.starts, state.perfectWeek || BeastCore.perfectWeek(state.items)),
     // The new day, so the coach can talk it through (Chris, 2026-09-25).
@@ -4235,6 +4361,36 @@ function sizeTap() {
   alert(sizeReadout());
 }
 
+// Seven dots, Monday first: a day closed, a day missed, today as a ring,
+// days to come and days before the plan started left dim.
+function weekDots(today) {
+  var start = state.profile.startDate || today;
+  var words = [];
+  var dots = BeastCore.getWeekDates(today).map(function (d, i) {
+    var cls = d === today ? 'now' : (d > today || d < start) ? '' : BeastCore.dayResult(state.items, state.log, d).gate;
+    if (cls === 'closed' || cls === 'broken') words.push(BeastCore.DAYS[i] + (cls === 'closed' ? ' done' : ' missed'));
+    return '<i class="' + cls + '"></i>';
+  }).join('');
+  return '<div class="hdots" role="img" aria-label="' + attr('This week: ' + (words.join(', ') || 'no days finished yet')) + '">' + dots + '</div>';
+}
+
+// Which week of the four-week block today is in, 1 to 4. The Today card
+// shows it where the streak was, now that the streak is in the band (Chris,
+// 2026-12-01: "Swap it"). A block that has run past four weeks stays at 4.
+function blockWeek() {
+  var today = BeastCore.todayLocal();
+  var from = BeastCore.blockStartOf(state.profile.startDate || today, state.block || 1);
+  return Math.min(4, Math.max(1, Math.floor(BeastCore.daysBetween(from, today) / 7) + 1));
+}
+
+// The streak, on the band's right. Opens the Week tab.
+var FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>';
+function streakFlame() {
+  var n = progress().streak || 0;
+  return '<button class="hflame' + (n ? '' : ' cold') + '" onclick="go(\'week\')" aria-label="' + attr(n + ' day streak. Open your week') + '">' +
+    '<span class="fl">' + FLAME + n + '</span><small>Streak</small></button>';
+}
+
 function header() {
   var p = state.profile;
   // No plan yet: no day count and no rank to open.
@@ -4247,12 +4403,14 @@ function header() {
   var today = BeastCore.todayLocal();
   var day = BeastCore.daysBetween(p.startDate || today, today) + 1;
   var when = BeastCore.localToDate(today).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-  // The black band (design pass): the gorilla, the day and the name, and the
-  // rank badge on the right, still the way into the ranks.
-  return '<header><div class="wrap"><div class="hrow">' + mark('sm', '') +
-    '<div class="hwho" onclick="sizeTap()"><div class="hsub">' + esc(when) + ' · Day ' + day + '</div>' +
-    '<div class="hname">' + esc(p.name || 'Beast Mode') + '</div></div>' +
+  // The black band: the client's rank badge, then the day and the name
+  // (Chris, 2026-11-29: the badge sits left of the name, where the gorilla
+  // was). The badge is still the way into the ranks.
+  return '<header><div class="wrap"><div class="hrow">' +
     '<button class="hrank" onclick="openRanks()" aria-label="' + attr('Your rank: ' + progress().level.rank) + '">' + badge(progress().level.level) + '</button>' +
+    '<div class="hwho" onclick="sizeTap()"><div class="hsub">' + esc(when) + ' · Day ' + day + '</div>' +
+    '<div class="hname">' + esc(p.name || 'Beast Mode') + '</div>' + weekDots(today) + '</div>' +
+    streakFlame() +
     '</div></div></header>';
 }
 
@@ -4306,7 +4464,7 @@ function todayTab() {
         '<div class="pct"><div><b class="num">' + dp + '%</b><span>Today</span></div></div></div>' +
       '<div class="figs">' +
         '<div class="fig"><b class="num">' + p.points.toLocaleString() + '</b><span>points</span></div>' +
-        '<div class="fig"><b class="num">' + p.streak + '</b><span>day streak</span></div>' +
+        '<div class="fig"><b class="num">' + blockWeek() + '<small class="of">of 4</small></b><span>week</span></div>' +
       '</div>' +
       '<button class="rankline" onclick="openRanks()"><div class="rankrow"><b>' + esc(p.level.rank) + '</b><span>' +
         (next ? (next.points - p.points).toLocaleString() + ' to ' + esc(next.rank) : 'Top rank') +
@@ -4342,13 +4500,10 @@ function itemList(date) {
   if (!due.length) {
     return '<div class="empty"><div class="big">' + icon('moon') + '</div><p>Nothing on the list for this day.</p></div>';
   }
-  // Groups follow plan order, so a push day reads top to bottom.
-  var groups = [];
-  due.forEach(function (it) {
-    var g = groups.filter(function (x) { return x.name === it.group; })[0];
-    if (!g) { g = { name: it.group, items: [] }; groups.push(g); }
-    g.items.push(it);
-  });
+  // The day in the order it is ticked off (core 2.24.0, dayLayout): the
+  // workout is one section, supplements and Rx have their own, and what is
+  // ticked at the end of the day sits last, above Send my day.
+  var groups = BeastCore.dayLayout(state.items, date, { supplements: (state.intakeAnswers || {}).supplementsWhen });
 
   var anyKey = due.some(function (it) { return it.core; });
   return groups.map(function (g) {
@@ -4356,7 +4511,7 @@ function itemList(date) {
     return (g.name
       ? '<div class="group-label"><b>' + esc(g.name) + '</b><span>' + d + ' of ' + g.items.length + '</span></div>'
       : '<div style="height:16px"></div>') +
-      '<div class="list">' + g.items.map(function (it) { return itemCard(it, date); }).join('') + '</div>';
+      '<div class="list">' + g.items.map(function (it) { return itemCard(it, date, g.kind); }).join('') + '</div>';
   }).join('') +
   (anyKey ? '<button class="legend" onclick="openRanks()"><span class="key"></span>Key item: keeps your streak alive.' +
     '<u>How scoring works</u></button>' : '');
@@ -4364,8 +4519,8 @@ function itemList(date) {
 
 // What a client reads under an item. The wording lives in BeastCore; the
 // fallback covers a phone briefly paired with a cached older core.
-function itemMeta(it) {
-  return BeastCore.itemSummary ? BeastCore.itemSummary(it) : BeastCore.detailLine(it);
+function itemMeta(it, section) {
+  return BeastCore.itemSummary ? BeastCore.itemSummary(it, { batched: section === 'supplements' }) : BeastCore.detailLine(it);
 }
 
 function clockOf(iso) {
@@ -4374,37 +4529,50 @@ function clockOf(iso) {
   return (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? 'am' : 'pm');
 }
 
-function itemCard(it, date) {
+function itemCard(it, date, section) {
   var e = BeastCore.entryFor(state.log, it.id, date);
   var done = !!(e && e.done);
   var fields = BeastCore.usesMetric(it.kind) ? BeastCore.targetFields(it.detail.metric) : [];
-  var meta = itemMeta(it);
+  var meta = itemMeta(it, section);
   // Words that change by week, such as Zone 2's minutes, lead the line.
   var wk = BeastCore.weekTextOn ? BeastCore.weekTextOn(it, date, state.profile && state.profile.startDate) : '';
   if (wk) meta = meta ? wk + ', ' + meta.charAt(0).toLowerCase() + meta.slice(1) : wk;
   // A song in the notes gets a Play button, as in the coach's messages; the
   // exercise's video gets Watch. Both sit under the row, outside the tick
   // button, so a tap on one never ticks the item.
-  var noteSong = it.notes && BeastCore.songInNotes ? BeastCore.songInNotes(it.notes) : null;
+  var noteSong = it.notes && BeastCore.songsInNotes ? BeastCore.songsInNotes(it.notes) : null;
   var notes = noteSong ? noteSong.notes : it.notes;
+  var song = noteSong ? BeastCore.songForDay(noteSong.songs, date, state.songVotes) : null;
   var vurl = it.video && BeastCore.videoUrl ? BeastCore.videoUrl(it.video) : '';
   var acts = '';
   if (vurl) {
     acts += '<a class="songbtn" target="_blank" rel="noopener" href="' + attr(vurl) + '" aria-label="Watch how to do ' + attr(it.name) + '">Watch</a>';
   }
-  if (noteSong) {
+  if (song) {
     var service = state.intakeAnswers ? state.intakeAnswers.musicService : '';
-    var found = service === 'Apple Music' ? songCache()[noteSong.song] : '';
-    acts += '<a class="songbtn" target="_blank" rel="noopener" data-song="' + attr(noteSong.song) + '" href="' +
-      attr(found || BeastCore.songSearchUrl(service, noteSong.song)) + '">Play song</a>';
+    var found = service === 'Apple Music' ? songCache()[song] : '';
+    var vote = (state.songVotes || {})[song];
+    acts += '<a class="songbtn" target="_blank" rel="noopener" data-song="' + attr(song) + '" href="' +
+      attr(found || BeastCore.songSearchUrl(service, song)) + '">Play song</a>' +
+      '<button class="vote' + (vote === 'up' ? ' on' : '') + '" data-song="' + attr(song) + '" onclick="voteSong(this,\'up\')" aria-pressed="' + (vote === 'up') + '" aria-label="' + attr(SONG_WORDING.like) + '">' + icon('up') + '</button>' +
+      '<button class="vote" data-song="' + attr(song) + '" onclick="voteSong(this,\'down\')" aria-label="' + attr(SONG_WORDING.dislike) + '">' + icon('down') + '</button>';
+  } else if (noteSong) {
+    // Every song on the item is disliked: say so, and offer them back.
+    acts += '<span class="songnote">' + esc(SONG_WORDING.none) + '</span>' +
+      '<button class="songbtn" data-songs="' + attr(noteSong.songs.join('\n')) + '" onclick="songsBack(this)">' + esc(SONG_WORDING.back) + '</button>';
   }
 
   // Right-hand side: the finish time once done (or "Late"), else the due time.
-  var right = '';
+  var right = '', lateFix = '';
   if (done) {
     right = BeastCore.isOnTime(it, e, date)
-      ? '<span class="iright stamp">' + esc(clockOf(e.completedAt)) + '</span>'
+      ? '<span class="iright stamp">' + esc(e.onTime ? LATE_WORDING.onTime : clockOf(e.completedAt)) + '</span>'
       : '<span class="iright late">Late</span>';
+    // A late tick the client did on time: one tap says so (only on the day
+    // the tick was made). DRAFT wording, awaiting Chris (2026-12-01).
+    if (!BeastCore.isOnTime(it, e, date) && BeastCore.isSameDay(e, date)) {
+      lateFix = '<button class="logbtn" onclick="claimOnTime(\'' + attr(it.id) + '\',\'' + attr(date) + '\')">' + LATE_WORDING.claim + '</button>';
+    }
   } else if (BeastCore.dueByOn(it, date)) {
     // The time in force that day: a moving target's step once it has started.
     var dueOn = BeastCore.dueByOn(it, date);
@@ -4414,8 +4582,10 @@ function itemCard(it, date) {
     right = '<span class="iright num' + (soon ? ' soon' : '') + '">' + esc(BeastCore.formatDueBy(dueOn)) + '</span>';
   }
 
+  var locked = date < BeastCore.getWeekDates(BeastCore.todayLocal())[0];
+  if (locked) lateFix = '';
   var values = '';
-  if (done && fields.length) {
+  if (done && fields.length && !locked) {
     var logged = e.values && Object.keys(e.values).length;
     var planLine = BeastCore.formatTarget(it.detail, true);
     var args = '\'' + attr(it.id) + '\',\'' + attr(date) + '\'';
@@ -4450,21 +4620,29 @@ function itemCard(it, date) {
 
   var tap = 'toggleItem(\'' + attr(it.id) + '\',\'' + attr(date) + '\')';
   return '<div class="item' + (done ? ' done' : '') + '">' +
-    '<button class="irow" onclick="' + tap + '" aria-label="' + (done ? 'Undo ' : 'Complete ') + attr(it.name) + '">' +
+    '<button class="irow"' + (locked ? ' disabled' : ' onclick="' + tap + '"') + ' aria-label="' + (locked ? '' : done ? 'Undo ' : 'Complete ') + attr(it.name) + '">' +
       '<span class="tick">' + icon('check') + '</span>' +
       '<span class="ibody"><span class="iname">' + esc(it.name) +
         (it.core ? '<span class="key" title="Keeps your streak alive"></span>' : '') + '</span>' +
         (meta ? '<div class="imeta2">' + esc(meta) + '</div>' : '') +
         (notes ? '<div class="inotes">' + esc(notes) + '</div>' : '') +
-        (noteSong ? '<div class="inotes">' + esc(noteSong.song.replace(/\s+-\s+/, ' \u2013 ')) + '</div>' : '') +
+        (song ? '<div class="inotes">' + esc(song.replace(/\s+-\s+/, ' \u2013 ')) + '</div>' : '') +
       '</span>' + right + '</button>' +
-      (acts ? '<div class="iacts">' + acts + '</div>' : '') + values + '</div>';
+      (acts ? '<div class="iacts">' + acts + '</div>' : '') + lateFix + values + '</div>';
 }
 
 function weekTab() {
   var today = BeastCore.todayLocal();
-  var week = BeastCore.getWeekDates(today);
-  var sel = (pickedDay && week.indexOf(pickedDay) !== -1) ? pickedDay : today;
+  var week = BeastCore.getWeekDates(weekAt || today);
+  var here = week.indexOf(today) !== -1;
+  var sel = (pickedDay && week.indexOf(pickedDay) !== -1) ? pickedDay : here ? today : week[0];
+  var b = weekBounds();
+  var md = function (d) { return BeastCore.localToDate(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+  var bar = '<div class="weekbar">' +
+    '<button class="arrow" onclick="shiftWeek(-1)" aria-label="Previous week"' + (week[0] <= b.first ? ' disabled' : '') + '>' + icon('prev') + '</button>' +
+    '<div class="wk">' + esc(md(week[0]) + ' to ' + md(week[6])) +
+      (here ? '' : '<small><button onclick="thisWeek()">' + esc(SONG_WORDING.thisWeek) + '</button></small>') + '</div>' +
+    '<button class="arrow" onclick="shiftWeek(1)" aria-label="Next week"' + (week[0] >= b.last ? ' disabled' : '') + '>' + icon('next') + '</button></div>';
 
   var picker = '<div class="daypick">' + week.map(function (d, i) {
     // Today is still open, so it gets no verdict dot until it is over.
@@ -4478,6 +4656,7 @@ function weekTab() {
       if (!BeastCore.isAvailable(it, d)) return '<td><div class="cell off"></div></td>';
       if (d > today) return '<td><div class="cell future"></div></td>';
       var done = BeastCore.isDone(state.log, it.id, d);
+      if (!canTick(d)) return '<td><div class="cell' + (done ? ' done' : '') + '">' + icon('check') + '</div></td>';
       return '<td><div class="cell' + (done ? ' done' : '') + '" onclick="toggleItem(\'' +
         attr(it.id) + '\',\'' + attr(d) + '\')">' + icon('check') + '</div></td>';
     }).join('');
@@ -4489,7 +4668,8 @@ function weekTab() {
     week.map(function (d, i) { return '<th>' + BeastCore.DAYS[i] + '<br>' + Number(d.slice(8)) + '</th>'; }).join('') +
     '</tr></thead><tbody>' + rows + '</tbody></table>';
 
-  return picker + grid + itemList(sel);
+  var past = week[6] < today ? '<p class="imeta" style="text-align:center;margin:2px 0 10px">' + esc(SONG_WORDING.pastWeek) + '</p>' : '';
+  return bar + picker + past + grid + itemList(sel);
 }
 
 // Consent 2 can be changed here any time (its wording promises so), and

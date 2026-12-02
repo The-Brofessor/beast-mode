@@ -110,7 +110,7 @@ test('a target moving earlier never turns a past on-time tick late, so points ne
   const [it] = C.scheduleSwaps([lightsOut()], { planStart: P, today: P });
   const log = {};
   tick(log, it, day(2), 22, 15);              // on time against 10:30 pm
-  tick(log, it, day(8), 22, 15);              // late against 10:00 pm
+  tick(log, it, day(8), 22, 45);              // late against 10:00 pm, past the 30 minute window
   const e2 = C.entryFor(log, 'lo', day(2)), e8 = C.entryFor(log, 'lo', day(8));
   assert.strictEqual(C.isOnTime(it, e2, day(2)), true);
   assert.strictEqual(C.isOnTime(it, e8, day(8)), false);

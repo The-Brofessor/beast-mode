@@ -221,7 +221,151 @@ test('an item with no dueBy is never late', () => {
 test('on-time compares against that date dueBy', () => {
   const it = item({ dueBy: '08:00' });
   assert.strictEqual(C.isOnTime(it, { done: true, completedAt: at('2026-09-14', 7, 30) }, '2026-09-14'), true);
-  assert.strictEqual(C.isOnTime(it, { done: true, completedAt: at('2026-09-14', 8, 30) }, '2026-09-14'), false);
+  // 2.24.0: 30 minutes after the time still counts (Chris: awake at 5:00am,
+  // in the app at 5:02am).
+  assert.strictEqual(C.isOnTime(it, { done: true, completedAt: at('2026-09-14', 8, 2) }, '2026-09-14'), true);
+  assert.strictEqual(C.isOnTime(it, { done: true, completedAt: at('2026-09-14', 8, 30) }, '2026-09-14'), true);
+  assert.strictEqual(C.isOnTime(it, { done: true, completedAt: at('2026-09-14', 8, 31) }, '2026-09-14'), false);
+});
+
+test('a late tick can be claimed as done on time, on its own day only, and the points follow', () => {
+  const it = item({ dueBy: '06:45' });
+  const log = {};
+  log[C.logKey(it.id, '2026-09-14')] = { done: true, completedAt: at('2026-09-14', 7, 40), values: {} };
+  const before = C.totalPoints([it], log, '2026-09-14');
+  assert.strictEqual(C.isOnTime(it, C.entryFor(log, it.id, '2026-09-14'), '2026-09-14'), false);
+  assert.strictEqual(C.claimOnTime(log, it, '2026-09-14'), true);
+  assert.strictEqual(C.isOnTime(it, C.entryFor(log, it.id, '2026-09-14'), '2026-09-14'), true);
+  assert.strictEqual(C.totalPoints([it], log, '2026-09-14') - before, C.POINTS.onTime);
+  // Unticking and ticking again starts clean.
+  C.markDone(log, it, '2026-09-14', false);
+  assert.strictEqual(C.claimOnTime(log, it, '2026-09-14'), false, 'nothing to claim on an unticked item');
+  // A tick made on Friday for Tuesday is never on time, claimed or not.
+  log[C.logKey(it.id, '2026-09-15')] = { done: true, completedAt: at('2026-09-18', 6, 0), values: {} };
+  assert.strictEqual(C.claimOnTime(log, it, '2026-09-15'), false);
+  log[C.logKey(it.id, '2026-09-15')].onTime = true;
+  assert.strictEqual(C.isOnTime(it, C.entryFor(log, it.id, '2026-09-15'), '2026-09-15'), false);
+});
+
+// ── the order of the day (2.24.0) ──────────────────────────────────────────
+
+function plan() {
+  const wk = d => ({ freq: 'weekly', days: d });
+  const raw = [
+    { name: 'Wake up', kind: 'habit', group: 'Morning', dueBy: '05:00' },
+    { name: 'Weigh-in', kind: 'habit', group: 'Morning', dueBy: '06:30' },
+    { name: 'Zone 2, fasted', kind: 'habit', group: 'Morning', dueBy: '06:45' },
+    { name: 'Floss', kind: 'habit', group: 'Morning' },
+    { name: 'Protein shake', kind: 'habit', group: 'Breakfast', dueBy: '08:30' },
+    Object.assign({ name: 'Protein shake, post-workout', kind: 'habit', group: 'Training', dueBy: '17:30' }, wk([0, 1, 2, 3, 4])),
+    { name: 'Steps', kind: 'habit', group: 'Daily' },
+    { name: 'Calories logged', kind: 'habit', group: 'Nutrition' },
+    { name: 'Lights out', kind: 'habit', group: 'Evening', dueBy: '21:30' },
+    Object.assign({ name: 'Weekend drink cap', kind: 'habit', group: 'Weekend' }, wk([4, 5])),
+    Object.assign({ name: 'Band warm-up', kind: 'exercise', group: 'Training' }, wk([0, 1, 2, 3, 4])),
+    Object.assign({ name: 'Core between sets', kind: 'habit', group: 'Training' }, wk([0, 1, 2, 3, 4])),
+    Object.assign({ name: 'Slant board squats', kind: 'exercise', group: 'Lower Days' }, wk([0, 3])),
+    Object.assign({ name: 'Leg press', kind: 'exercise', group: 'Legs Day' }, wk([0])),
+    Object.assign({ name: 'Leg curl', kind: 'exercise', group: 'Legs Day' }, wk([0])),
+    Object.assign({ name: 'Bench press', kind: 'exercise', group: 'Push Day' }, wk([1])),
+    { name: 'Magnesium', kind: 'supplement', group: 'Evening', detail: { dosage: '400 mg', timing: 'evening' } },
+    Object.assign({ name: 'Pre-workout', kind: 'supplement', group: 'Training', detail: { dosage: '1 scoop', timing: 'pre-workout' } }, wk([0, 1, 2, 3, 4])),
+    { name: 'Creatine', kind: 'supplement', group: 'Morning', detail: { dosage: '10 g', timing: 'morning' } },
+    { name: 'Fiber gummies', kind: 'supplement', group: 'Daily', detail: { dosage: '2 gummies', timing: 'with-meals' } },
+    { name: 'Testosterone', kind: 'ancillary', group: 'Rx', detail: { dose: '200 mg a week, injected daily' } }
+  ];
+  return raw.map((r, i) => C.normalizeItem(Object.assign({ id: 'p' + i, freq: 'daily', addedAt: '2026-09-01' }, r)));
+}
+const shape = (items, ymd) => C.dayLayout(items, ymd).map(s => s.name + ': ' + s.items.map(i => i.name).join(' | '));
+
+test('the day is laid out in the order it is ticked off, the workout as one section named for the day', () => {
+  // 2026-09-14 is a Monday.
+  assert.deepStrictEqual(shape(plan(), '2026-09-14'), [
+    'First thing: Wake up | Weigh-in',
+    'Supplements: Creatine | Fiber gummies | Magnesium',
+    'Rx: Testosterone',
+    'Morning: Zone 2, fasted | Floss',
+    'Breakfast: Protein shake',
+    'Legs Day: Pre-workout | Band warm-up | Slant board squats | Leg press | Leg curl | Core between sets | Protein shake, post-workout',
+    'Evening: Lights out',
+    'All day: Steps | Calories logged'
+  ]);
+  // Tuesday: another day's name, and no slant board squats.
+  assert.strictEqual(shape(plan(), '2026-09-15')[5],
+    'Push Day: Pre-workout | Band warm-up | Bench press | Core between sets | Protein shake, post-workout');
+});
+
+test('a day with no workout has no workout section, and an unknown section keeps its name after Evening', () => {
+  // Saturday: no training, the weekend item is on.
+  assert.deepStrictEqual(shape(plan(), '2026-09-19'), [
+    'First thing: Wake up | Weigh-in',
+    'Supplements: Creatine | Fiber gummies | Magnesium',
+    'Rx: Testosterone',
+    'Morning: Zone 2, fasted | Floss',
+    'Breakfast: Protein shake',
+    'Evening: Lights out',
+    'Weekend: Weekend drink cap',
+    'All day: Steps | Calories logged'
+  ]);
+  // A client who takes supplements at night: just before Evening. Rx stays.
+  assert.deepStrictEqual(C.dayLayout(plan(), '2026-09-19', { supplements: 'night' }).map(s => s.name),
+    ['First thing', 'Rx', 'Morning', 'Breakfast', 'Supplements', 'Evening', 'Weekend', 'All day']);
+  // No wake-up or weigh-in at the head of Morning: supplements lead the day.
+  const bare = plan().filter(i => !/^(Wake up|Weigh-in)$/.test(i.name));
+  assert.deepStrictEqual(C.dayLayout(bare, '2026-09-19').map(s => s.name).slice(0, 3), ['Supplements', 'Rx', 'Morning']);
+  // Only the head of Morning moves: nothing but a wake-up leaves no Morning.
+  const only = plan().filter(i => i.group !== 'Morning' || i.name === 'Wake up');
+  assert.deepStrictEqual(C.dayLayout(only, '2026-09-19').map(s => s.name).slice(0, 3), ['First thing', 'Supplements', 'Rx']);
+  assert.ok(C.intakeFields().some(f => f.key === 'supplementsWhen' && f.options.join() === 'morning,night'));
+  assert.deepStrictEqual(C.dayLayout([], '2026-09-19'), []);
+});
+
+test('supplements taken together carry no time of day; one timed to the workout sits in the workout', () => {
+  const sup = (name, timing, over) => C.normalizeItem(Object.assign({ id: name, name, kind: 'supplement', freq: 'daily',
+    addedAt: '2026-09-01', detail: { dosage: '1 scoop', timing } }, over));
+  const mag = sup('Magnesium', 'evening');
+  assert.strictEqual(C.itemSummary(mag), '1 scoop, in the evening', 'unchanged anywhere else');
+  assert.strictEqual(C.itemSummary(mag, { batched: true }), '1 scoop');
+  assert.strictEqual(C.itemSummary(sup('Creatine', 'morning'), { batched: true }), '1 scoop');
+  assert.strictEqual(C.itemSummary(sup('Fiber', 'with-meals'), { batched: true }), '1 scoop, with a meal');
+  // The morning pre-workout is timed `morning` and listed first by the plan;
+  // the optional later one is timed `pre-workout` and leads the workout.
+  const items = [sup('Pre-workout', 'morning'), sup('Creatine', 'morning'), mag,
+    sup('Pre-workout, second', 'pre-workout', { freq: 'weekly', days: [0] }),
+    C.normalizeItem({ id: 'sq', name: 'Squat', kind: 'exercise', group: 'Legs Day', freq: 'weekly', days: [0], addedAt: '2026-09-01' })];
+  assert.deepStrictEqual(shape(items, '2026-09-14'), [
+    'Supplements: Pre-workout | Creatine | Magnesium', 'Legs Day: Pre-workout, second | Squat']);
+  // A workout-timed supplement on a day with no workout stays with the rest.
+  const rest = items.slice(0, 3).concat(sup('BCAA', 'intra-workout'));
+  assert.deepStrictEqual(shape(rest, '2026-09-15'), ['Supplements: Pre-workout | Creatine | BCAA | Magnesium']);
+});
+
+test('every item of the day appears exactly once in the layout', () => {
+  const items = plan();
+  ['2026-09-14', '2026-09-17', '2026-09-18', '2026-09-20'].forEach(ymd => {
+    const laid = C.dayLayout(items, ymd).reduce((all, s) => all.concat(s.items.map(i => i.id)), []).sort();
+    const due = items.filter(i => C.isAvailable(i, ymd)).map(i => i.id).sort();
+    assert.deepStrictEqual(laid, due);
+  });
+});
+
+// ── a weekly dose, split (2.24.0) ──────────────────────────────────────────
+
+test('a weekly dose reads as what goes in each time, by the item own schedule', () => {
+  const rx = over => C.normalizeItem(Object.assign({ id: 'r', name: 'Rx', kind: 'ancillary', addedAt: '2026-09-01' }, over));
+  assert.strictEqual(C.itemSummary(rx({ freq: 'daily', detail: { dose: '200 mg a week, injected daily' } })),
+    'About 28.6 mg each day (200 mg a week)');
+  assert.strictEqual(C.itemSummary(rx({ freq: 'weekly', days: [0, 3], detail: { dose: '5 mg a week, injected twice a week' } })),
+    '2.5 mg each time, Mon and Thu (5 mg a week)');
+  assert.strictEqual(C.itemSummary(rx({ freq: 'flexible', timesPerWeek: 2, detail: { dose: '6 mg a week, injected twice a week' } })),
+    '3 mg each time, twice a week (6 mg a week)');
+  assert.strictEqual(C.itemSummary(rx({ freq: 'weekly', days: [0, 2, 4], detail: { dose: '1 mg a week' } })),
+    'About 0.33 mg each time, Mon, Wed and Fri (1 mg a week)');
+  // Once a week, or not written as a weekly amount: shown as written.
+  assert.strictEqual(C.itemSummary(rx({ freq: 'weekly', days: [0], detail: { dose: '2.5 mg a week, injected once a week' } })),
+    '2.5 mg a week, injected once a week');
+  assert.strictEqual(C.itemSummary(rx({ freq: 'daily', detail: { dose: '50 mcg, one pill' } })), '50 mcg, one pill');
+  assert.strictEqual(C.doseEach(rx({ freq: 'daily', detail: { dose: '' } })), null);
 });
 
 test('a back-filled tick is never on time, even before the due hour', () => {
@@ -760,7 +904,7 @@ test('the intake asks the routine for a work day and a day off, keyed by pass, w
   }
   const rx = C.INTAKE_SECTIONS.find(s => s.title === 'Your prescription');
   // Any number of medications, each with its own questions (Chris, 2026-09-24).
-  const test = ['rxTestForm', 'rxTestDose', 'rxTestUnit', 'rxTestOften', 'rxTestSince', 'rxTestSide'];
+  const test = ['rxTestForm', 'rxTestDose', 'rxTestUnit', 'rxTestOften', 'rxTestTime', 'rxTestSince', 'rxTestSide'];
   assert.deepStrictEqual(ks(rx, {}), ['rxMeds']);
   assert.deepStrictEqual(ks(rx, { rxMeds: 'testosterone' }), ['rxMeds', ...test]);
   assert.deepStrictEqual(ks(rx, { rxMeds: 'testosterone', rxTestSide: 'yes' }), ['rxMeds', ...test, 'rxTestSideWhat']);
@@ -777,6 +921,15 @@ test('the intake asks the routine for a work day and a day off, keyed by pass, w
   assert.strictEqual(rx.fields.find(f => f.key === 'rxTestWeek').label, 'Testosterone: total a week');
   assert.strictEqual(rx.fields.find(f => f.key === 'rxThyDose').label, 'Thyroid: each dose');
   assert.ok(rx.fields.find(f => f.key === 'rxTestOften').options.includes('every other day'));
+  // The client picks the days, where there are days to pick, and the time of
+  // day (Chris, 2026-12-01).
+  const glp = a => ks(rx, Object.assign({ rxMeds: 'GLP-1', rxGlpForm: 'injection' }, a));
+  assert.ok(glp({ rxGlpOften: 'twice a week' }).includes('rxGlpDays') && glp({ rxGlpOften: 'weekly' }).includes('rxGlpDays'));
+  assert.ok(!glp({ rxGlpOften: 'daily' }).includes('rxGlpDays') && !glp({}).includes('rxGlpDays'), 'no days to pick for a daily one');
+  assert.ok(!ks(rx, { rxMeds: 'testosterone', rxGlpOften: 'weekly' }).includes('rxGlpDays'), 'only under a med that is picked');
+  assert.deepStrictEqual(rx.fields.find(f => f.key === 'rxGlpDays').options, ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+  assert.ok(glp({}).includes('rxGlpTime'));
+  assert.match(rx.fields.find(f => f.key === 'rxGlpTime').hint, /morning, before fasted cardio, with your supplements/);
   assert.ok(!C.intakeFields().some(f => /prescriber|prescribes|follow-up|appointment/i.test(f.label)), 'no prescriber or next appointment (Chris, 2026-09-24)');
   // Health's follow-ups.
   const health = C.INTAKE_SECTIONS.find(s => s.title === 'Health');
@@ -1760,6 +1913,23 @@ test('a song inside the notes of an item is found, and the notes read without it
   assert.strictEqual(C.songInNotes('A birdsong: lovely'), null, '"song:" inside a word is not a song');
   assert.strictEqual(C.songInNotes(''), null);
   assert.strictEqual(C.songInNotes(null), null);
+});
+
+test('several songs on one item: one a day, a disliked song never plays', () => {
+  const got = C.songsInNotes('Hands off the rails. Song: Daft Punk - Around the World | Justice - D.A.N.C.E. | Dr. Dre - Still D.R.E.');
+  assert.deepStrictEqual(got, { songs: ['Daft Punk - Around the World', 'Justice - D.A.N.C.E.', 'Dr. Dre - Still D.R.E.'], notes: 'Hands off the rails.' });
+  assert.deepStrictEqual(C.songsInNotes('Song: Metallica - Fuel'), { songs: ['Metallica - Fuel'], notes: '' });
+  assert.strictEqual(C.songsInNotes('Hands off the rails.'), null);
+  // Three days running give three different songs, and a day repeats itself.
+  const days = ['2026-12-01', '2026-12-02', '2026-12-03'].map(d => C.songForDay(got.songs, d, {}));
+  assert.strictEqual(new Set(days).size, 3);
+  assert.strictEqual(C.songForDay(got.songs, '2026-12-01', {}), days[0]);
+  const votes = { [days[0]]: 'down', [days[1]]: 'up' };
+  for (let i = 1; i < 15; i++) assert.notStrictEqual(C.songForDay(got.songs, '2026-12-' + String(i).padStart(2, '0'), votes), days[0]);
+  assert.strictEqual(C.songForDay(['A - B'], '2026-12-01', { 'A - B': 'down' }), null);
+  assert.strictEqual(C.songForDay(['A - B'], '2026-12-01', { 'A - B': 'up' }), 'A - B');
+  assert.deepStrictEqual(C.songVoteLists(votes), { liked: [days[1]], disliked: [days[0]] });
+  assert.deepStrictEqual(C.songVoteLists(undefined), { liked: [], disliked: [] });
 });
 
 test('phone reminders: one per due time with something outstanding, from now on', () => {

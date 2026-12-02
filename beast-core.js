@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.23.0';
+  var VERSION = '2.24.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -138,7 +138,7 @@ var BeastCore = (function () {
 
   var POINTS = {
     base: 10,          // every completed item
-    onTime: 10,        // completed on its own date, at or before dueBy
+    onTime: 10,        // completed on its own date, within ON_TIME_GRACE of dueBy
     perfectDay: 10     // multiplied by the day's scheduled core count
   };
 
@@ -280,12 +280,52 @@ var BeastCore = (function () {
 
   // The line a client reads under an item: how much, then when. Never the
   // item kind. "3 × 10 at 35 lb" / "5g, in the morning" / "Before bed".
-  function itemSummary(it) {
+  // A weekly amount, split into what goes in each time (Chris, 2026-12-01):
+  // "200 mg a week", taken daily, reads "About 28.6 mg each day (200 mg a
+  // week)"; "5 mg a week" on Monday and Thursday reads "2.5 mg each time, Mon
+  // and Thu (5 mg a week)". The dose is the prescriber's and stays as
+  // recorded: this only divides it by the item's own schedule. Anything not
+  // written as "<amount> <unit> a week" is shown as it was written.
+  var WEEKLY_DOSE = /^\s*(\d+(?:\.\d+)?)\s*(mg|mcg|ml|iu|units?)\s+(?:a|per)\s+week\b/i;
+  var TIMES_WORDS = { 2: 'twice a week', 3: '3 times a week', 4: '4 times a week', 5: '5 times a week', 6: '6 times a week' };
+
+  function doseEach(it) {
+    var m = WEEKLY_DOSE.exec(String((it && it.detail && it.detail.dose) || ''));
+    if (!m) return null;
+    var n = it.freq === 'daily' ? 7 : it.freq === 'weekly' ? (it.days || []).length
+      : it.freq === 'flexible' ? Number(it.timesPerWeek) || 0 : 0;
+    var weekly = Number(m[1]);
+    if (!(n >= 1) || !(weekly > 0)) return null;
+    var each = weekly / n;
+    var shown = Number(each.toFixed(each >= 10 ? 1 : 2));
+    return { each: shown, exact: Math.abs(shown - each) < 1e-9, unit: m[2], weekly: weekly, times: n };
+  }
+
+  function doseLine(it) {
+    var d = doseEach(it);
+    if (!d || d.times === 1) return '';
+    var amount = (d.exact ? '' : 'About ') + d.each + ' ' + d.unit;
+    var week = ' (' + d.weekly + ' ' + d.unit + ' a week)';
+    if (it.freq === 'daily') return amount + ' each day' + week;
+    var when = it.freq === 'weekly'
+      ? it.days.map(function (i) { return DAYS[i]; }).join(', ').replace(/, ([^,]*)$/, ' and $1')
+      : (TIMES_WORDS[d.times] || d.times + ' times a week');
+    return amount + ' each time, ' + when + week;
+  }
+
+  // `opts.batched`: the item is shown in the phone's Supplements section,
+  // where the supplements are taken together (2.24.0). The section says when,
+  // so a time of day is left off: magnesium there must not read "in the
+  // evening" (Chris, 2026-12-01). "With a meal" and "when you need it" are
+  // not times of day and stay.
+  var KEPT_WHEN_BATCHED = ['with-meals', 'as-needed'];
+
+  function itemSummary(it, opts) {
     var d = (it && it.detail) || {};
     var parts = [];
-    var amount = usesMetric(it.kind) ? formatTarget(d, true) : detailLine(it);
+    var amount = usesMetric(it.kind) ? formatTarget(d, true) : (doseLine(it) || detailLine(it));
     if (amount) parts.push(amount);
-    if (d.timing) parts.push(timingLabel(d.timing));
+    if (d.timing && !(opts && opts.batched && KEPT_WHEN_BATCHED.indexOf(d.timing) === -1)) parts.push(timingLabel(d.timing));
     var s = parts.join(', ');
     return s.charAt(0).toUpperCase() + s.slice(1);
   }
@@ -697,6 +737,128 @@ var BeastCore = (function () {
     return scheduledOn(items, ymd).filter(function (it) { return it.core; });
   }
 
+  // ── The order of the day ──────────────────────────────────────────────────
+  // Chris, 2026-12-01: "The entire day should be laid out in the order that
+  // you click things off." Until 2.24.0 the screen kept the plan's order, so
+  // a day read Morning, Training, Daily, Legs Day, Evening. Now the day is
+  // laid out here, from what each item is, so a plan already on a phone reads
+  // correctly with nothing re-made:
+  //   1. First thing: the wake-up and the weigh-in at the head of Morning;
+  //   2. Supplements, in the order they are taken (all but one timed to the
+  //      workout, which sits in the workout on a day that has one: the
+  //      optional second pre-workout, later in the day), then
+  //      Rx, everything prescribed (Chris, 2026-12-01: "in the morning before
+  //      fasted cardio with the rest of the supplements so you get it done
+  //      and don't forget"). A client who said at intake that they take
+  //      their supplements at night gets Supplements just before Evening;
+  //   3. Morning, the rest of it (Zone 2 and on), then the plan's other
+  //      sections by time of day (Breakfast, Lunch, ...);
+  //   4. the workout as ONE section named for the day: every section holding
+  //      an exercise that day is folded in (the every-workout items could not
+  //      sit in "Legs Day", since an item has one group). Exercises in plan
+  //      order, then the workout's habits, a timed one (the post-workout
+  //      shake) last;
+  //   5. Evening;
+  //   6. All day: what is ticked at the end, just above Send my day.
+  // A section name this does not know keeps its name and sits after Evening.
+  var FIRST_AT = 8, SUPPLEMENTS_AT = 10, RX_AT = 12, MORNING_AT = 14, WORKOUT_AT = 40, SUPPLEMENTS_NIGHT_AT = 59,
+    UNKNOWN_AT = 65, ALL_DAY_AT = 90;
+  var SECTION_ORDER = {
+    'morning': MORNING_AT, 'wake up': FIRST_AT, 'breakfast': 20, 'lunch': 30, 'midday': 30, 'afternoon': 35,
+    'dinner': 50, 'evening': 60, 'night': 62, 'bed': 62, 'bedtime': 62
+  };
+  var ALL_DAY_NAMES = ['daily', 'all day', 'nutrition', 'anytime', 'every day'];
+  var SECTION_WORDS = { first: 'First thing', supplements: 'Supplements', rx: 'Rx', allDay: 'All day', workout: 'Workout' };
+  // Done before anything is swallowed, so they stay above Supplements.
+  var FIRST_THING = /^(wake[\s-]?up|weigh[\s-]?in)\b/i;
+
+  var WORKOUT_TIMINGS = ['pre-workout', 'intra-workout', 'post-workout'];
+
+  // The order supplements are taken in across a day.
+  var TAKEN_ORDER = ['morning', 'with-meals', 'pre-workout', 'intra-workout', 'post-workout', 'evening', 'before-bed', 'as-needed'];
+
+  function stableSort(list, cmp) {
+    return list.map(function (v, i) { return { v: v, i: i }; })
+      .sort(function (a, b) { return cmp(a.v, b.v) || a.i - b.i; })
+      .map(function (x) { return x.v; });
+  }
+
+  function daysAWeek(it) {
+    return it.freq === 'daily' ? 7 : it.freq === 'weekly' ? it.days.length : 8;
+  }
+
+  // [{ name, kind, items }] for the items a client can tick on a date.
+  // kind: 'plan' | 'first' | 'workout' | 'supplements' | 'rx' | 'allDay'.
+  // opts.supplements: 'night' when the client takes them at night (the
+  // intake's supplementsWhen); anything else is the morning.
+  function dayLayout(items, ymd, opts) {
+    var supAt = opts && opts.supplements === 'night' ? SUPPLEMENTS_NIGHT_AT : SUPPLEMENTS_AT;
+    var due = (items || []).filter(function (it) { return isAvailable(it, ymd); });
+    var workoutGroups = {}, training = false;
+    due.forEach(function (it) { if (it.kind === 'exercise') { workoutGroups[it.group] = true; training = true; } });
+
+    var sections = [], byKey = {};
+    function put(key, name, kind, at, it) {
+      if (!byKey[key]) { byKey[key] = { name: name, kind: kind, at: at, items: [] }; sections.push(byKey[key]); }
+      byKey[key].items.push(it);
+    }
+    due.forEach(function (it) {
+      var g = String(it.group || '').trim(), low = g.toLowerCase();
+      if (it.kind === 'supplement') {
+        if (training && WORKOUT_TIMINGS.indexOf(it.detail.timing) !== -1) return put('#workout', SECTION_WORDS.workout, 'workout', WORKOUT_AT, it);
+        return put('#sup', SECTION_WORDS.supplements, 'supplements', supAt, it);
+      }
+      if (it.kind === 'ancillary') return put('#rx', SECTION_WORDS.rx, 'rx', RX_AT, it);
+      if (workoutGroups[it.group]) return put('#workout', SECTION_WORDS.workout, 'workout', WORKOUT_AT, it);
+      if (ALL_DAY_NAMES.indexOf(low) !== -1) return put('#all', SECTION_WORDS.allDay, 'allDay', ALL_DAY_AT, it);
+      put('g:' + low, g, 'plan', SECTION_ORDER[low] || UNKNOWN_AT, it);
+    });
+
+    // The head of Morning (wake up, weigh-in) becomes First thing, so the
+    // supplements and Rx land between it and the fasted cardio.
+    var am = byKey['g:morning'];
+    if (am) {
+      var head = 0;
+      while (head < am.items.length && FIRST_THING.test(am.items[head].name)) head++;
+      if (head) {
+        sections.push({ name: SECTION_WORDS.first, kind: 'first', at: FIRST_AT, items: am.items.slice(0, head) });
+        am.items = am.items.slice(head);
+        if (!am.items.length) sections.splice(sections.indexOf(am), 1);
+      }
+    }
+
+    var w = byKey['#workout'];
+    if (w) {
+      // Named for the day: the section of the exercise done on the fewest
+      // days ("Legs Day", one day, over "Training", five).
+      var lead = null;
+      w.items.forEach(function (it) {
+        if (it.kind === 'exercise' && it.group && (!lead || daysAWeek(it) < daysAWeek(lead))) lead = it;
+      });
+      if (lead) w.name = lead.group;
+      var due2 = function (it) { return minutesOfDay(dueByOn(it, ymd)); };
+      // Pre-workout leads, the lifts, then the workout's habits and anything
+      // taken during it, a timed habit (the post-workout shake), then
+      // anything taken after.
+      var rank = function (it) {
+        if (it.kind === 'supplement') return it.detail.timing === 'pre-workout' ? -1 : it.detail.timing === 'post-workout' ? 3 : 1;
+        return it.kind === 'exercise' ? 0 : due2(it) === null ? 1 : 2;
+      };
+      w.items = stableSort(w.items, function (a, b) {
+        return rank(a) - rank(b) || (rank(a) === 2 ? due2(a) - due2(b) : 0);
+      });
+    }
+    var s = byKey['#sup'];
+    if (s) {
+      s.items = stableSort(s.items, function (a, b) {
+        return TAKEN_ORDER.indexOf(a.detail.timing) - TAKEN_ORDER.indexOf(b.detail.timing);
+      });
+    }
+    return stableSort(sections, function (a, b) { return a.at - b.at; }).map(function (x) {
+      return { name: x.name, kind: x.kind, items: x.items };
+    });
+  }
+
   // ── Completion ────────────────────────────────────────────────────────────
 
   function entryFor(log, itemId, ymd) {
@@ -727,12 +889,28 @@ var BeastCore = (function () {
     return best ? best.dueBy : ((item && item.dueBy) || '');
   }
 
+  // A tick is on time up to 30 minutes after the due time (Chris, 2026-12-01:
+  // awake at 5:00am, in the app at 5:02am, must not read Late). The app only
+  // knows when the tick was made, not when the thing was done, so the client
+  // can also say a late tick was done on time (claimOnTime): ticks are on
+  // their honour already. Neither reaches a tick made on another day.
+  var ON_TIME_GRACE = 30;
+
   function isOnTime(item, entry, ymd) {
     if (!isSameDay(entry, ymd)) return false;
     var due = minutesOfDay(dueByOn(item, ymd));
     if (due === null) return true;          // no dueBy means it can never be late
+    if (entry.onTime === true) return true;
     var d = new Date(entry.completedAt);
-    return (d.getHours() * 60 + d.getMinutes()) <= due;
+    return (d.getHours() * 60 + d.getMinutes()) <= due + ON_TIME_GRACE;
+  }
+
+  // "I did it on time". Sits beside the entry's values, as asPlanned does.
+  function claimOnTime(log, item, ymd) {
+    var e = log[logKey(item.id, ymd)];
+    if (!isSameDay(e, ymd)) return false;
+    e.onTime = true;
+    return true;
   }
 
   function markDone(log, item, ymd, done, values) {
@@ -1955,6 +2133,44 @@ var BeastCore = (function () {
     return { song: m[2], notes: rest };
   }
 
+  // Several songs for one item (2.24.0; Chris, 2026-12-01: "The song
+  // selection has been the same everyday"): the plan writes them after one
+  // "Song:", split by " | ". Returns { songs, notes } or null.
+  function songsInNotes(notes) {
+    var text = String(notes == null ? '' : notes).replace(/\r\n?/g, '\n');
+    if (text.length > 2000) return null;
+    var m = /(^|\n|[.!?][ \t]+)song:[ \t]*(\S[^\n]*?)[ \t]*(?=\n|$)(?![\s\S]*(?:\n|[.!?][ \t]+)song:)/i.exec(text);
+    if (!m) return null;
+    var songs = [];
+    m[2].split(/\s+\|\s+/).forEach(function (x) {
+      x = x.trim();
+      if (x && x.length <= 200 && songs.indexOf(x) === -1) songs.push(x);
+    });
+    if (!songs.length) return null;
+    var rest = (text.slice(0, m.index + m[1].length) + text.slice(m.index + m[0].length)).replace(/[ \t]+\n/g, '\n').replace(/\n{2,}/g, '\n').trim();
+    return { songs: songs, notes: rest };
+  }
+
+  // The song for a day: the list turns one a day, and a song the client
+  // disliked (votes[song] === 'down') is never played. null when every song
+  // is disliked. The same day always gives the same song.
+  function songForDay(songs, ymd, votes) {
+    var ok = (songs || []).filter(function (x) { return !(votes && votes[x] === 'down'); });
+    if (!ok.length) return null;
+    var n = daysBetween('2026-01-05', ymd);
+    return ok[((n % ok.length) + ok.length) % ok.length];
+  }
+
+  // What the coach is told: liked and disliked, newest first, 20 each.
+  function songVoteLists(votes) {
+    var out = { liked: [], disliked: [] };
+    Object.keys(votes || {}).reverse().forEach(function (k) {
+      var to = votes[k] === 'up' ? out.liked : votes[k] === 'down' ? out.disliked : null;
+      if (to && to.length < 20) to.push(k.slice(0, 200));
+    });
+    return out;
+  }
+
   // The search for a song in the client's service, by the intake's answer.
   // No answer, "something else" or no music: YouTube Music, which plays in
   // any browser without an account.
@@ -2189,6 +2405,9 @@ var BeastCore = (function () {
     { name: 'antidepressant', key: 'Ad' }, { name: 'other', key: 'Other' }
   ];
 
+  var RX_PICKS_DAYS = ['3 times a week', 'twice a week', 'weekly'];
+  var RX_TIME_NOTE = 'The Brofessor likes the morning, before fasted cardio, with your supplements. Done early, never forgotten.';
+
   function rxFields(m) {
     var p = 'rx' + m.key, show = { key: 'rxMeds', picked: [m.name] };
     var title = m.name === 'GLP-1' ? 'GLP-1' : m.name.charAt(0).toUpperCase() + m.name.slice(1);
@@ -2209,6 +2428,14 @@ var BeastCore = (function () {
       { key: p + 'Often', label: title + ': how often', shortLabel: 'How often', type: 'choice',
         // "twice a day": metformin morning and evening (Chris, 2026-09-24).
         options: ['twice a day', 'daily', 'every other day', '3 times a week', 'twice a week', 'weekly', 'every 2 weeks', 'monthly'] },
+      // The client picks the days and the time of day (Chris, 2026-12-01), so
+      // the plan can say "2.5 mg, Mon and Thu". Days are asked only where
+      // there are days to pick. The note under the time is The Brofessor's
+      // own preference. DRAFT wording, awaiting Chris.
+      { key: p + 'Days', label: title + ': which days', shortLabel: 'Which days work for you?', type: 'multi', asIs: true,
+        options: DAYS.slice(), when: { key: p + 'Often', picked: RX_PICKS_DAYS } },
+      { key: p + 'Time', label: title + ': time of day', shortLabel: 'What time of day?', type: 'choice',
+        options: ['morning', 'midday', 'evening', 'before bed'], hint: RX_TIME_NOTE },
       { key: p + 'Since', label: title + ': on it for', shortLabel: 'On it for', type: 'choice', options: ['under 3 months', '3 to 12 months', '1 to 5 years', '5+ years'] },
       { key: p + 'Side', label: title + ': any side effects?', shortLabel: 'Any side effects?', type: 'yesno' },
       { key: p + 'SideWhat', label: title + ': what are they?', shortLabel: 'What are they?', type: 'textarea', when: { key: p + 'Side', is: 'yes' } }
@@ -2401,6 +2628,10 @@ var BeastCore = (function () {
         options: ['none', 'protein powder', 'creatine', 'multivitamin', 'fish oil', 'vitamin D', 'magnesium', 'pre-workout'] },
       { key: 'creatineDose', label: 'Creatine a day', type: 'choice', options: ['3 g', '5 g', '10 g', 'not sure'],
         when: { key: 'supplements', picked: ['creatine'] } },
+      // Morning unless they say night (Chris, 2026-12-01); it moves the
+      // Supplements section on the phone (dayLayout). DRAFT wording.
+      { key: 'supplementsWhen', label: 'When do you want to take your supplements?', type: 'choice', options: ['morning', 'night'],
+        hint: 'The Brofessor likes the morning, before fasted cardio. Done early, never forgotten.' },
       { key: 'sleepHours', label: 'Hours of sleep a night', type: 'choice', options: ['under 5', '5 to 6', '6 to 7', '7 to 8', '8+'] },
       { key: 'sleepHow', label: 'How you sleep', type: 'multi',
         options: ['sleep well', 'trouble falling asleep', 'wake up at night', 'wake up tired', 'snore'] },
@@ -3401,7 +3632,8 @@ var BeastCore = (function () {
     scheduledOn: scheduledOn, scheduledCoreOn: scheduledCoreOn,
 
     entryFor: entryFor, isDone: isDone, isSameDay: isSameDay, isOnTime: isOnTime,
-    markDone: markDone,
+    markDone: markDone, ON_TIME_GRACE: ON_TIME_GRACE, claimOnTime: claimOnTime,
+    dayLayout: dayLayout, doseEach: doseEach, doseLine: doseLine,
 
     GATES: GATES, dayResult: dayResult, programStart: programStart,
     STATUS_VERSION: STATUS_VERSION, statusPayload: statusPayload, validateStatus: validateStatus, todayIn: todayIn,
@@ -3424,7 +3656,7 @@ var BeastCore = (function () {
     reminderSlots: reminderSlots, dueAtSlot: dueAtSlot,
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
-    normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes,
+    normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
     buildReport: buildReport, reportSummary: reportSummary,
     INTAKE_VERSION: INTAKE_VERSION, INTAKE_LEGACY: INTAKE_LEGACY, INTAKE_SECTIONS: INTAKE_SECTIONS, intakeFields: intakeFields,
     routineSections: routineSections, visibleSections: visibleSections, visibleFields: visibleFields, intakeVersionOf: intakeVersionOf, routineBaseline: routineBaseline,
