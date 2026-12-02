@@ -570,6 +570,8 @@ header .hname { font: 700 30px/1 var(--display); text-transform: uppercase; lett
 .ring { width: 92px; height: 92px; }
 .ring .pct b, .fig b { font-family: var(--display); font-weight: 700; letter-spacing: 0; }
 .ring .pct b { font-size: 36px; }
+/* Four characters do not fit the ring at 36px (build 6, on the phone). */
+.ring .pct b.full { font-size: 27px; }
 .fig b { font-size: 44px; }
 .fig span, .ring .pct span { text-transform: uppercase; letter-spacing: .08em; font-size: 11px; font-weight: 600; color: var(--text2); }
 .rankrow b { font: 700 20px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
@@ -4461,7 +4463,7 @@ function todayTab() {
         '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--acc-line)" stroke-width="8" stroke-linecap="round" ' +
           'stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - dp / 100)).toFixed(1) + '"' +
           (dp ? '' : ' opacity="0"') + '/></svg>' +
-        '<div class="pct"><div><b class="num">' + dp + '%</b><span>Today</span></div></div></div>' +
+        '<div class="pct"><div><b class="num' + (dp >= 100 ? ' full' : '') + '">' + dp + '%</b><span>Today</span></div></div></div>' +
       '<div class="figs">' +
         '<div class="fig"><b class="num">' + p.points.toLocaleString() + '</b><span>points</span></div>' +
         '<div class="fig"><b class="num">' + blockWeek() + '<small class="of">of 4</small></b><span>week</span></div>' +
