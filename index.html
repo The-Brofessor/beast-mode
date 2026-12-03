@@ -612,6 +612,19 @@ header .hname { font: 700 30px/1 var(--display); text-transform: uppercase; lett
 .group-label b { font: 700 22px/1 var(--display); letter-spacing: .02em; color: var(--text); padding-left: 12px; position: relative; }
 .group-label b::before { content: ""; position: absolute; left: 0; top: 1px; bottom: 1px; width: 4px; border-radius: 2px; background: var(--acc-line); }
 .group-label span { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+/* A section opens and shuts on a tap of its header (Chris, 2026-12-03). */
+button.group-label { width: calc(100% - 4px); background: none; border: 0; padding: 8px 0; margin: 20px 2px 2px; color: inherit; text-align: left; cursor: pointer; align-items: center; -webkit-tap-highlight-color: transparent; }
+button.group-label span { margin-left: auto; }
+button.group-label svg { width: 20px; height: 20px; margin-left: 10px; color: var(--text2); flex: none; transition: transform .15s; }
+button.group-label.shut svg { transform: rotate(-90deg); }
+button.group-label.shut { border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+/* A finished section wears the selected tab's red (Chris, 2026-12-03: "I
+   want to use more of that color to make the app really pop"). */
+button.group-label span.complete { color: var(--nav-on); display: inline-flex; align-items: center; gap: 5px; }
+button.group-label.complete b { color: var(--nav-on); }
+button.group-label.complete b::before { background: var(--nav-on); }
+button.group-label.complete svg { color: var(--nav-on); }
+button.group-label span.complete svg { width: 14px; height: 14px; margin: 0; color: inherit; transform: none; }
 
 /* The checklist: bigger ticks, heavier names. */
 .tick { width: 30px; height: 30px; border-width: 2.5px; }
@@ -762,7 +775,7 @@ nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; box-shadow: 0 
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.25.0';
+var BUILT_AGAINST = '2.25.1';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -4657,6 +4670,31 @@ function dayPct(date) {
   return Math.round((done / due.length) * 100);
 }
 
+// Sections the client has shut, by name, kept on the phone with the other
+// preferences: shut "Lower Day" on Monday and it is shut on Thursday too.
+function shutSections() {
+  var s = readPrefs().shut;
+  return s && typeof s === 'object' ? s : {};
+}
+// A section with everything ticked shuts by itself and says so (Chris,
+// 2026-12-03: "Auto shut with a 'section complete' note"). A tap still opens
+// it: that is kept for the day in `openedDone`, and not among the
+// preferences, so tomorrow's finished section shuts again. DRAFT wording.
+var SECTION_WORDING = { complete: 'Section complete' };
+var openedDone = {};   // 'date|section' -> true: a finished section opened by hand
+
+function toggleSection(key, date, complete) {
+  if (complete) {
+    var k = date + '|' + key;
+    if (openedDone[k]) delete openedDone[k]; else openedDone[k] = true;
+    render();
+    return;
+  }
+  var s = shutSections();
+  if (s[key]) delete s[key]; else s[key] = true;
+  setPref('shut', s);
+}
+
 function itemList(date) {
   var due = state.items.filter(function (it) { return BeastCore.isAvailable(it, date); });
   if (!due.length) {
@@ -4668,12 +4706,22 @@ function itemList(date) {
   var groups = BeastCore.dayLayout(state.items, date, { supplements: (state.intakeAnswers || {}).supplementsWhen });
 
   var anyKey = due.some(function (it) { return it.core; });
+  var shut = shutSections();
   return groups.map(function (g) {
     var d = g.items.filter(function (it) { return BeastCore.isDone(state.log, it.id, date); }).length;
+    // A section with no name has no header to tap, so it is always open.
+    var key = String(g.name || '').toLowerCase();
+    var complete = !!g.name && d === g.items.length;
+    var isShut = !!g.name && (complete ? !openedDone[date + '|' + key] : !!shut[key]);
     return (g.name
-      ? '<div class="group-label"><b>' + esc(g.name) + '</b><span>' + d + ' of ' + g.items.length + '</span></div>'
+      ? '<button class="group-label' + (isShut ? ' shut' : '') + (complete ? ' complete' : '') + '" aria-expanded="' + (isShut ? 'false' : 'true') +
+        '" onclick="toggleSection(\'' + attr(key) + '\',\'' + attr(date) + '\',' + complete + ')"><b>' + esc(g.name) + '</b>' +
+        (complete
+          ? '<span class="complete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>' + esc(SECTION_WORDING.complete) + '</span>'
+          : '<span>' + d + ' of ' + g.items.length + '</span>') +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>'
       : '<div style="height:16px"></div>') +
-      '<div class="list">' + g.items.map(function (it) { return itemCard(it, date, g.kind); }).join('') + '</div>';
+      (isShut ? '' : '<div class="list">' + g.items.map(function (it) { return itemCard(it, date, g.kind); }).join('') + '</div>');
   }).join('') +
   (anyKey ? '<button class="legend" onclick="openRanks()"><span class="key"></span>Key item: keeps your streak alive.' +
     '<u>How scoring works</u></button>' : '');

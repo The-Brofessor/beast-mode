@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.25.0';
+  var VERSION = '2.25.1';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -774,6 +774,28 @@ var BeastCore = (function () {
 
   var WORKOUT_TIMINGS = ['pre-workout', 'intra-workout', 'post-workout'];
 
+  // Core work done between the exercises of a workout (2.25.1; Chris,
+  // 2026-12-03: "list the core work in between each exercise", "a tick
+  // each"). The plan writes each as its own item named "Core: <movement>" in
+  // the day's workout section, and the day shows them between the lifts.
+  function isCoreWork(it) {
+    return !!it && it.kind !== 'exercise' && it.kind !== 'supplement' && /^core:\s*\S/i.test(String(it.name || ''));
+  }
+
+  // The lifts with the core work between them. The core items fill the last
+  // gaps, one each, in plan order: three of them on a day of a warm-up and
+  // four lifts sit between the lifts, and the gap after the warm-up is left.
+  // More core items than gaps: the rest follow the last lift.
+  function weaveCore(lifts, cores) {
+    if (!cores.length || lifts.length < 2) return lifts.concat(cores);
+    var gaps = lifts.length - 1, first = Math.max(0, gaps - cores.length), out = [], k = 0;
+    lifts.forEach(function (it, i) {
+      out.push(it);
+      if (i < gaps && i >= first && k < cores.length) out.push(cores[k++]);
+    });
+    return out.concat(cores.slice(k));
+  }
+
   // The order supplements are taken in across a day.
   var TAKEN_ORDER = ['morning', 'with-meals', 'pre-workout', 'intra-workout', 'post-workout', 'evening', 'before-bed', 'as-needed'];
 
@@ -844,9 +866,18 @@ var BeastCore = (function () {
         if (it.kind === 'supplement') return it.detail.timing === 'pre-workout' ? -1 : it.detail.timing === 'post-workout' ? 3 : 1;
         return it.kind === 'exercise' ? 0 : due2(it) === null ? 1 : 2;
       };
-      w.items = stableSort(w.items, function (a, b) {
+      var cores = w.items.filter(isCoreWork);
+      w.items = stableSort(w.items.filter(function (it) { return !isCoreWork(it); }), function (a, b) {
         return rank(a) - rank(b) || (rank(a) === 2 ? due2(a) - due2(b) : 0);
       });
+      if (cores.length) {
+        var lifts = w.items.filter(function (it) { return it.kind === 'exercise'; });
+        var at = w.items.indexOf(lifts[0]);
+        var rest = w.items.filter(function (it) { return it.kind !== 'exercise'; });
+        var woven = weaveCore(lifts, cores);
+        // Whatever led the lifts (pre-workout) still leads; the rest follows.
+        w.items = at > 0 ? rest.slice(0, at).concat(woven, rest.slice(at)) : woven.concat(rest);
+      }
     }
     var s = byKey['#sup'];
     if (s) {
@@ -1435,7 +1466,7 @@ var BeastCore = (function () {
       starts: state && state.starts, stepLog: state && state.stepLog, ladder: state && state.ladder });
     var due = scheduledOn(items, today);
     var core = scheduledCoreOn(items, today);
-    var doneOf = function (list) { return list.filter(function (it) { return isDone(log, it.id, today); }).length; };
+    var doneOf = function (list, d) { return list.filter(function (it) { return isDone(log, it.id, d || today); }).length; };
     var y = addDays(today, -1);
     var yr = dayResult(items, log, y);
     var tr = dayResult(items, log, today);
@@ -1456,7 +1487,12 @@ var BeastCore = (function () {
       doneCore: doneOf(core),
       gate: tr.gate,
       yesterday: start && y >= start
-        ? { date: y, gate: yr.gate, done: yr.completed, scheduled: yr.scheduled, points: yr.points }
+        // Done out of what was scheduled, as today's `done` is. dayResult's
+        // `completed` also counts a flexible item ticked that day, which put
+        // done above scheduled on a full day, and the server refused every
+        // status that carried it (2.25.1; Chris's roster stood still from
+        // 2026-11-30).
+        ? { date: y, gate: yr.gate, done: doneOf(scheduledOn(items, y), y), scheduled: yr.scheduled, points: yr.points }
         : null,
       startDate: start || null,
       day: start ? daysBetween(start, today) + 1 : null,
@@ -1584,10 +1620,13 @@ var BeastCore = (function () {
     if (raw.yesterday) {
       var yv = raw.yesterday;
       if (typeof yv !== 'object' || yv.date !== addDays(out.date, -1) || !GATES[yv.gate] ||
-          !whole(yv.done, STATUS_MAX_COUNT) || !whole(yv.scheduled, STATUS_MAX_COUNT) || !whole(yv.points, STATUS_MAX_POINTS) || yv.done > yv.scheduled) {
+          !whole(yv.done, STATUS_MAX_COUNT) || !whole(yv.scheduled, STATUS_MAX_COUNT) || !whole(yv.points, STATUS_MAX_POINTS)) {
         return { error: 'Bad yesterday.' };
       }
-      out.yesterday = { date: yv.date, gate: yv.gate, done: yv.done, scheduled: yv.scheduled, points: yv.points };
+      // An app from before 2.25.1 counts a flexible item in yesterday's done,
+      // so it can stand one or two above scheduled. Read as a full day, not
+      // refused: refusing it dropped the whole status, today's numbers too.
+      out.yesterday = { date: yv.date, gate: yv.gate, done: Math.min(yv.done, yv.scheduled), scheduled: yv.scheduled, points: yv.points };
     } else out.yesterday = null;
     out.pushId = typeof raw.pushId === 'string' && isValidId(raw.pushId) && raw.pushId.length <= 64 ? raw.pushId : null;
     out.standalone = raw.standalone === true ? true : raw.standalone === false ? false : null;
@@ -3733,7 +3772,7 @@ var BeastCore = (function () {
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
-    extractDraft: extractDraft, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
+    extractDraft: extractDraft, isCoreWork: isCoreWork, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     buildReport: buildReport, reportSummary: reportSummary,
     INTAKE_VERSION: INTAKE_VERSION, INTAKE_LEGACY: INTAKE_LEGACY, INTAKE_SECTIONS: INTAKE_SECTIONS, intakeFields: intakeFields,
     routineSections: routineSections, visibleSections: visibleSections, visibleFields: visibleFields, intakeVersionOf: intakeVersionOf, routineBaseline: routineBaseline,

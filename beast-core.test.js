@@ -2070,3 +2070,38 @@ test('a draft pasted with words round it: the plan block is found', () => {
   assert.strictEqual(res.items[0].name, 'Walk {easy} "pace"');
   assert.match(C.validateDraft('Just words, no plan.').errors[0], /not valid JSON/);
 });
+
+// ── a flexible item ticked on a full day (2.25.1) ──────────────────────────
+test('status: a flexible item ticked on a full day does not get the status refused', () => {
+  const st = statusState();
+  st.items = st.items.concat([item({ id: 'f1', name: 'GLP-1', kind: 'ancillary', freq: 'flexible', core: false })]);
+  st.log[C.logKey('f1', '2026-09-20')] = { done: true, completedAt: at('2026-09-20', 10, 0) };
+  const p = C.statusPayload(st, { today: '2026-09-21', tz: 'America/Los_Angeles' });
+  assert.strictEqual(p.yesterday.scheduled, 2);
+  assert.strictEqual(p.yesterday.done, 2, 'done is out of what was scheduled');
+  assert.strictEqual(C.validateStatus(p).ok, true);
+  // What an app from before 2.25.1 sends: one above scheduled. Read as full.
+  const old = C.validateStatus({ ...p, yesterday: { ...p.yesterday, done: 3 } });
+  assert.strictEqual(old.ok, true);
+  assert.strictEqual(old.status.yesterday.done, 2);
+  assert.strictEqual(old.status.streak, p.streak, 'today\'s numbers arrive');
+});
+
+// ── core work between the exercises (2.25.1) ───────────────────────────────
+test('dayLayout: core work sits between the lifts, one in each of the last gaps', () => {
+  const lift = (id, name, group) => item({ id, name, kind: 'exercise', group, freq: 'daily', core: false, detail: { metric: 'sets_reps', target: { sets: 2, reps: 8 } } });
+  const core = (id, name) => item({ id, name, kind: 'habit', group: 'Legs Day', freq: 'daily', core: false });
+  const items = [
+    lift('w', 'Band warm-up', 'Training'), lift('a', 'Leg press', 'Legs Day'), lift('b', 'Leg curl', 'Legs Day'), lift('c', 'Calf raise', 'Legs Day'),
+    core('k1', 'Core: crunches, set 1'), core('k2', 'Core: side plank, set 1'),
+    item({ id: 'h', name: 'Protein shake', kind: 'habit', group: 'Training', freq: 'daily', core: false })
+  ];
+  assert.ok(C.isCoreWork(items[4]));
+  assert.ok(!C.isCoreWork(items[1]), 'a lift is never core work');
+  assert.ok(!C.isCoreWork(item({ name: 'Core strength check' })), 'the name needs "Core:"');
+  const ids = list => C.dayLayout(list, '2026-09-21').filter(s => s.kind === 'workout')[0].items.map(i => i.id);
+  assert.deepStrictEqual(ids(items), ['w', 'a', 'k1', 'b', 'k2', 'c', 'h'], 'the gap after the warm-up is left');
+  assert.deepStrictEqual(ids(items.concat([core('k3', 'Core: crunches, set 2'), core('k4', 'Core: hollow hold')])),
+    ['w', 'k1', 'a', 'k2', 'b', 'k3', 'c', 'k4', 'h'], 'more core than gaps: the rest follow the last lift');
+  assert.deepStrictEqual(ids(items.filter(i => !/^k/.test(i.id))), ['w', 'a', 'b', 'c', 'h'], 'no core work: as before');
+});
