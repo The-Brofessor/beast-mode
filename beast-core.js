@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.25.1';
+  var VERSION = '2.26.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -32,7 +32,9 @@ var BeastCore = (function () {
   // 'ancillary' is appended rather than inserted: the wire format encodes kind
   // as an index into this list, so reordering it would silently rewrite every
   // item in a payload.
-  var KINDS = ['exercise', 'supplement', 'habit', 'ancillary'];
+  // 'meal' (2.26.0) is appended for the same reason. A phone on an older core
+  // reads its index as a habit: a tick with the meal's name and no food.
+  var KINDS = ['exercise', 'supplement', 'habit', 'ancillary', 'meal'];
   var FREQS = ['daily', 'weekly', 'flexible', 'monthly'];
 
   // These names are the ones brofessor-methods.md already tells the coach to
@@ -263,10 +265,63 @@ var BeastCore = (function () {
       { key: 'prescriber', label: 'Prescriber', type: 'text' },
       { key: 'followUp', label: 'Next follow-up', type: 'text', hint: 'YYYY-MM-DD' }
     ],
-    habit: []
+    habit: [],
+    // A meal (2.26.0; Chris, 2026-12-03: "Adding meals throughout the day").
+    // The item's name is the dish, its group the meal of the day, its dueBy
+    // the time. Calories and protein are the two numbers a client is held to
+    // (methods section 3), so those are the two a meal carries.
+    meal: [
+      { key: 'food', label: 'Food and portions', type: 'text', hint: '5 oz cooked chicken breast, 2 cups cooked white rice' },
+      { key: 'calories', label: 'Calories', type: 'text', hint: '700' },
+      { key: 'protein', label: 'Protein, g', type: 'text', hint: '56' },
+      { key: 'swap1', label: 'Swap 1', type: 'text' },
+      { key: 'swap2', label: 'Swap 2', type: 'text' }
+    ]
   };
+  var MAX_MEAL_TEXT = 600, MAX_MEAL_CALORIES = 5000, MAX_MEAL_PROTEIN = 400;
 
   function detailFields(kind) { return DETAIL_FIELDS[kind] || []; }
+
+  function isMeal(it) { return !!it && it.kind === 'meal'; }
+  // A whole number in range, or 0 for "not given".
+  function mealNumber(v, max) {
+    var n = Math.round(Number(v));
+    return isFinite(n) && n > 0 && n <= max ? n : 0;
+  }
+  // "760 calories, 46 g protein". Every number carries its unit.
+  function mealLine(it) {
+    var d = (it && it.detail) || {}, parts = [];
+    if (d.calories) parts.push(d.calories + ' calories');
+    if (d.protein) parts.push(d.protein + ' g protein');
+    return parts.join(', ');
+  }
+  function mealSwaps(it) {
+    var d = (it && it.detail) || {};
+    return [d.swap1, d.swap2].filter(function (s) { return s && String(s).trim(); });
+  }
+  // The whole meal plan in plain lines, for the coach: every meal, when it is
+  // eaten, what is in it and what it can be swapped for.
+  function mealLines(items) {
+    return (items || []).filter(isMeal).map(function (it) {
+      var when = it.freq === 'daily' ? 'every day'
+        : it.freq === 'weekly' ? it.days.map(function (d) { return DAYS[d]; }).join(' ')
+        : it.freq;
+      var swaps = mealSwaps(it);
+      return (it.group ? it.group + ', ' : '') + when + (it.dueBy ? ', by ' + formatDueBy(it.dueBy) : '') + ': ' + it.name +
+        (it.detail.food ? '. ' + it.detail.food : '') + (mealLine(it) ? ' (' + mealLine(it) + ')' : '') +
+        (swaps.length ? '. Swaps: ' + swaps.map(function (s, i) { return (i + 1) + ') ' + s; }).join(' ') : '');
+    });
+  }
+  // What a day's meals add up to, and how much of it is ticked.
+  function mealTotals(items, log, ymd) {
+    var t = { meals: 0, eaten: 0, calories: 0, protein: 0, caloriesEaten: 0, proteinEaten: 0 };
+    (items || []).forEach(function (it) {
+      if (!isMeal(it) || !isAvailable(it, ymd)) return;
+      t.meals++; t.calories += it.detail.calories; t.protein += it.detail.protein;
+      if (isDone(log, it.id, ymd)) { t.eaten++; t.caloriesEaten += it.detail.calories; t.proteinEaten += it.detail.protein; }
+    });
+    return t;
+  }
   function usesMetric(kind) { return kind === KINDS[0]; }   // exercise
 
   // What an item shows under its name, by kind. Keeps every app out of the
@@ -274,6 +329,7 @@ var BeastCore = (function () {
   function detailLine(it) {
     var d = it.detail || {};
     if (usesMetric(it.kind)) return formatTarget(d);
+    if (isMeal(it)) return mealLine(it);
     var first = detailFields(it.kind)[0];
     return (first && d[first.key]) ? String(d[first.key]) : '';
   }
@@ -373,7 +429,8 @@ var BeastCore = (function () {
     exercise: false,
     supplement: false,
     habit: true,
-    ancillary: false
+    ancillary: false,
+    meal: false
   };
 
   function normalizeItem(raw, opts) {
@@ -418,6 +475,15 @@ var BeastCore = (function () {
         dose: detail.dose == null ? '' : String(detail.dose),
         prescriber: detail.prescriber == null ? '' : String(detail.prescriber),
         followUp: detail.followUp == null ? '' : String(detail.followUp)
+      };
+    } else if (kind === 'meal') {
+      var mealText = function (v) { return v == null ? '' : String(v).trim().slice(0, MAX_MEAL_TEXT); };
+      detail = {
+        food: mealText(detail.food),
+        calories: mealNumber(detail.calories, MAX_MEAL_CALORIES),
+        protein: mealNumber(detail.protein, MAX_MEAL_PROTEIN),
+        swap1: mealText(detail.swap1),
+        swap2: mealText(detail.swap2)
       };
     } else {
       detail = {};
@@ -765,7 +831,12 @@ var BeastCore = (function () {
     UNKNOWN_AT = 65, ALL_DAY_AT = 90;
   var SECTION_ORDER = {
     'morning': MORNING_AT, 'wake up': FIRST_AT, 'breakfast': 20, 'lunch': 30, 'midday': 30, 'afternoon': 35,
-    'dinner': 50, 'evening': 60, 'night': 62, 'bed': 62, 'bedtime': 62
+    'dinner': 50, 'evening': 60, 'night': 62, 'bed': 62, 'bedtime': 62,
+    // Straight after the workout and before dinner (Chris, 2026-12-03: the
+    // post-workout shake sits outside the workout).
+    'after the workout': 42, 'after training': 42, 'post-workout': 42,
+    // The meal before training, and a snack: after lunch, before the workout.
+    'pre-workout meal': 36, 'before the workout': 36, 'snack': 35
   };
   var ALL_DAY_NAMES = ['daily', 'all day', 'nutrition', 'anytime', 'every day'];
   var SECTION_WORDS = { first: 'First thing', supplements: 'Supplements', rx: 'Rx', allDay: 'All day', workout: 'Workout' };
@@ -3282,6 +3353,16 @@ var BeastCore = (function () {
       if (it.kind === 'ancillary' && d.followUp && !/^\d{4}-\d{2}-\d{2}$/.test(String(d.followUp))) {
         errors.push(who + ': followUp "' + d.followUp + '" is not a YYYY-MM-DD date.');
       }
+      if (it.kind === 'meal') {
+        if (!d.food || !String(d.food).trim()) errors.push(who + ': a meal needs its food and portions in detail.food.');
+        if (!mealNumber(d.calories, MAX_MEAL_CALORIES)) errors.push(who + ': a meal needs detail.calories, a number from 1 to ' + MAX_MEAL_CALORIES + '.');
+        if (!mealNumber(d.protein, MAX_MEAL_PROTEIN)) errors.push(who + ': a meal needs detail.protein in grams, a number from 1 to ' + MAX_MEAL_PROTEIN + '.');
+        ['food', 'swap1', 'swap2'].forEach(function (k) {
+          if (d[k] !== undefined && (typeof d[k] !== 'string' || d[k].length > MAX_MEAL_TEXT)) {
+            errors.push(who + ': detail.' + k + ' must be text under ' + MAX_MEAL_TEXT + ' characters.');
+          }
+        });
+      }
       if (it.swap !== undefined && !(posInt(it.swap) && posInt(it.swap) === it.swap)) {
         errors.push(who + ': swap "' + it.swap + '" is not a whole number from 1.');
       }
@@ -3772,7 +3853,7 @@ var BeastCore = (function () {
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
-    extractDraft: extractDraft, isCoreWork: isCoreWork, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
+    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     buildReport: buildReport, reportSummary: reportSummary,
     INTAKE_VERSION: INTAKE_VERSION, INTAKE_LEGACY: INTAKE_LEGACY, INTAKE_SECTIONS: INTAKE_SECTIONS, intakeFields: intakeFields,
     routineSections: routineSections, visibleSections: visibleSections, visibleFields: visibleFields, intakeVersionOf: intakeVersionOf, routineBaseline: routineBaseline,

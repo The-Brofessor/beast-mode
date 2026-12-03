@@ -2105,3 +2105,72 @@ test('dayLayout: core work sits between the lifts, one in each of the last gaps'
     ['w', 'k1', 'a', 'k2', 'b', 'k3', 'c', 'k4', 'h'], 'more core than gaps: the rest follow the last lift');
   assert.deepStrictEqual(ids(items.filter(i => !/^k/.test(i.id))), ['w', 'a', 'b', 'c', 'h'], 'no core work: as before');
 });
+
+// ── the post-workout shake outside the workout (Chris, 2026-12-03) ─────────
+test('dayLayout: "After the workout" is its own section, straight after the workout and before dinner', () => {
+  const items = [
+    item({ id: 'd', name: 'Dinner', kind: 'habit', group: 'Dinner', freq: 'daily', core: false }),
+    item({ id: 's', name: 'Protein shake, post-workout', kind: 'habit', group: 'After the workout', freq: 'daily', core: true }),
+    item({ id: 'a', name: 'Leg press', kind: 'exercise', group: 'Legs Day', freq: 'daily', core: false, detail: { metric: 'sets_reps', target: { sets: 2, reps: 8 } } }),
+    item({ id: 'l', name: 'Lunch', kind: 'habit', group: 'Lunch', freq: 'daily', core: false })
+  ];
+  const day = C.dayLayout(items, '2026-09-21');
+  assert.deepStrictEqual(day.map(s => s.name), ['Lunch', 'Legs Day', 'After the workout', 'Dinner']);
+  assert.deepStrictEqual(day[1].items.map(i => i.id), ['a'], 'the shake is not in the workout');
+});
+
+// ── meals (2.26.0) ─────────────────────────────────────────────────────────
+test('a meal carries its food, calories, protein and two swaps, through a link and back', () => {
+  const m = C.normalizeItem({ id: 'm', name: 'Chicken and rice', kind: 'meal', group: 'Lunch', dueBy: '11:00',
+    detail: { food: ' 5 oz cooked chicken breast, 2 cups cooked white rice ', calories: '700', protein: 56.4, swap1: 'Shrimp and rice', swap2: '', junk: 1 } });
+  assert.strictEqual(m.kind, 'meal');
+  assert.strictEqual(m.core, false, 'a meal is not a key item unless the plan says so');
+  assert.deepStrictEqual(m.detail, { food: '5 oz cooked chicken breast, 2 cups cooked white rice', calories: 700, protein: 56, swap1: 'Shrimp and rice', swap2: '' });
+  assert.strictEqual(C.mealLine(m), '700 calories, 56 g protein');
+  assert.strictEqual(C.detailLine(m), '700 calories, 56 g protein');
+  assert.strictEqual(C.itemSummary(m), '700 calories, 56 g protein');
+  assert.deepStrictEqual(C.mealSwaps(m), ['Shrimp and rice']);
+  assert.strictEqual(C.normalizeItem({ name: 'x', kind: 'meal', detail: { calories: -5, protein: 'lots' } }).detail.calories, 0);
+  const back = C.decodePayload(C.encodePayload('plan', { items: [m], goals: [] }));
+  assert.ok(back.ok);
+  assert.deepStrictEqual(back.data.items[0].detail, m.detail);
+  assert.strictEqual(back.data.items[0].kind, 'meal');
+  assert.strictEqual(C.KINDS.indexOf('meal'), 4, 'appended: the wire format stores the index');
+  assert.ok(C.detailFields('meal').some(f => f.key === 'swap2'), 'the dashboard builds its form from these');
+});
+
+test('a draft meal needs its food, calories and protein', () => {
+  const ok = C.validateDraft({ items: [{ name: 'Chicken and rice', kind: 'meal', group: 'Lunch', detail: { food: '5 oz chicken', calories: 700, protein: 56 } }] });
+  assert.ok(ok.ok, ok.errors.join(' '));
+  const bad = C.validateDraft({ items: [{ name: 'Chicken and rice', kind: 'meal', detail: { calories: 'some' } }] });
+  assert.ok(!bad.ok);
+  assert.strictEqual(bad.errors.length, 3);
+  assert.match(bad.errors.join(' '), /detail\.food/);
+  assert.match(bad.errors.join(' '), /detail\.calories/);
+  assert.match(bad.errors.join(' '), /detail\.protein/);
+});
+
+test('meals sit in their sections through the day, add up, and are told to the coach in plain lines', () => {
+  const meal = (id, name, group, dueBy, cal, p, extra) => item(Object.assign({ id, name, kind: 'meal', group, dueBy, freq: 'daily', core: false,
+    detail: { food: name + ' food', calories: cal, protein: p } }, extra || {}));
+  const items = [
+    meal('d', 'Steak and potato', 'Dinner', '19:00', 600, 55),
+    meal('s', 'Shake and an apple', 'After the workout', '17:15', 300, 34),
+    meal('p', 'Yogurt and a bagel', 'Pre-workout meal', '14:00', 580, 35),
+    meal('l', 'Chicken and rice', 'Lunch', '11:00', 700, 56, { freq: 'weekly', days: [0, 1], detail: { food: '5 oz chicken', calories: 700, protein: 56, swap1: 'Shrimp', swap2: 'Burrito bowl' } }),
+    meal('b', 'Eggs and oats', 'Breakfast', '07:00', 760, 46),
+    item({ id: 'a', name: 'Leg press', kind: 'exercise', group: 'Legs Day', freq: 'daily', core: false, detail: { metric: 'sets_reps', target: { sets: 2, reps: 8 } } })
+  ];
+  assert.deepStrictEqual(C.dayLayout(items, '2026-09-21').map(s => s.name),
+    ['Breakfast', 'Lunch', 'Pre-workout meal', 'Legs Day', 'After the workout', 'Dinner']);
+  let log = {};
+  assert.deepStrictEqual(C.mealTotals(items, log, '2026-09-21'), { meals: 5, eaten: 0, calories: 2940, protein: 226, caloriesEaten: 0, proteinEaten: 0 });
+  log = C.markDone(log, items[4], '2026-09-21', true);
+  const t = C.mealTotals(items, log, '2026-09-21');
+  assert.deepStrictEqual([t.eaten, t.caloriesEaten, t.proteinEaten], [1, 760, 46]);
+  assert.strictEqual(C.mealTotals(items, log, '2026-09-23').meals, 4, 'lunch is Monday and Tuesday only');
+  const lines = C.mealLines(items);
+  assert.strictEqual(lines.length, 5);
+  assert.strictEqual(lines[3], 'Lunch, Mon Tue, by 11am: Chicken and rice. 5 oz chicken (700 calories, 56 g protein). Swaps: 1) Shrimp 2) Burrito bowl');
+  assert.strictEqual(lines[4], 'Breakfast, every day, by 7am: Eggs and oats. Eggs and oats food (760 calories, 46 g protein)');
+});

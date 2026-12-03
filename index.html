@@ -197,6 +197,11 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .card h3 { font-size: 13px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 12px; }
 .imeta { font-size: 13px; color: var(--text2); }
 .inotes { font-size: 13px; color: var(--text3); margin-top: 4px; white-space: pre-line; }
+/* A meal's food and portions, and its swaps once opened (2.26.0). */
+.ifood { font-size: 14px; color: var(--text2); margin-top: 5px; line-height: 1.4; }
+.swaps { margin: -4px 0 12px 54px; padding: 0 12px 0 0; }
+.swaps div { font-size: 14px; color: var(--text2); line-height: 1.4; margin-bottom: 8px; }
+.swaps b { display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin-bottom: 2px; }
 /* Under an item's row, outside its tick button: Watch (the exercise's
    video) and Play song. Lined up with the item's name. */
 .iacts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 14px 58px; margin-top: -6px; }
@@ -775,7 +780,7 @@ nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; box-shadow: 0 
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.25.1';
+var BUILT_AGAINST = '2.26.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -2899,6 +2904,8 @@ function coachState() {
     songs: BeastCore.songVoteLists(state.songVotes),
     // The weigh-ins, so the coach works from the trend (Chris, 2026-12-02).
     weight: BeastCore.weightSummary(state.weightLog, today),
+    // The meal plan, so the coach can always talk about it (methods 4b).
+    meals: BeastCore.mealLines ? BeastCore.mealLines(state.items) : [],
     // Where day-one points come from, so the coach never guesses (step 5).
     startPoints: BeastCore.startPoints(state.starts, state.perfectWeek || BeastCore.perfectWeek(state.items)),
     // The new day, so the coach can talk it through (Chris, 2026-09-25).
@@ -4739,6 +4746,14 @@ function clockOf(iso) {
   return (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? 'am' : 'pm');
 }
 
+// A meal's swaps open under it on a tap (2.26.0). DRAFT wording.
+var MEAL_WORDING = { show: 'See swaps', hide: 'Hide swaps', swap: 'Swap ' };
+var openSwaps = {};   // item id -> true
+function toggleSwaps(id) {
+  if (openSwaps[id]) delete openSwaps[id]; else openSwaps[id] = true;
+  render();
+}
+
 function itemCard(it, date, section) {
   var e = BeastCore.entryFor(state.log, it.id, date);
   var done = !!(e && e.done);
@@ -4847,6 +4862,19 @@ function itemCard(it, date, section) {
     }
   }
 
+  var meal = BeastCore.isMeal && BeastCore.isMeal(it);
+  var food = meal ? it.detail.food : '';
+  var swapList = meal ? BeastCore.mealSwaps(it) : [];
+  if (swapList.length) {
+    values += '<button class="logbtn" aria-expanded="' + (openSwaps[it.id] ? 'true' : 'false') + '" onclick="toggleSwaps(\'' + attr(it.id) + '\')">' +
+      esc(openSwaps[it.id] ? MEAL_WORDING.hide : MEAL_WORDING.show) + '</button>';
+    if (openSwaps[it.id]) {
+      values += '<div class="swaps">' + swapList.map(function (s, i) {
+        return '<div><b>' + esc(MEAL_WORDING.swap + (i + 1)) + '</b>' + esc(s) + '</div>';
+      }).join('') + '</div>';
+    }
+  }
+
   var tap = 'toggleItem(\'' + attr(it.id) + '\',\'' + attr(date) + '\')';
   return '<div class="item' + (done ? ' done' : '') + '">' +
     '<button class="irow"' + (locked ? ' disabled' : ' onclick="' + tap + '"') + ' aria-label="' + (locked ? '' : done ? 'Undo ' : 'Complete ') + attr(it.name) + '">' +
@@ -4854,6 +4882,7 @@ function itemCard(it, date, section) {
       '<span class="ibody"><span class="iname">' + esc(it.name) +
         (it.core ? '<span class="key" title="Keeps your streak alive"></span>' : '') + '</span>' +
         (meta ? '<div class="imeta2">' + esc(meta) + '</div>' : '') +
+        (food ? '<div class="ifood">' + esc(food) + '</div>' : '') +
         (notes ? '<div class="inotes">' + esc(notes) + '</div>' : '') +
         (song ? '<div class="inotes">' + esc(song.replace(/\s+-\s+/, ' \u2013 ')) + '</div>' : '') +
       '</span>' + right + '</button>' +
