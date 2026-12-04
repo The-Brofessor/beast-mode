@@ -78,6 +78,29 @@
 :root[data-accent="ember"]  { --acc: #FF5A1F; --on-acc: #0B0D10; --acc-ink: #FF6A33; --acc-soft: #FF5A1F24; }
 :root[data-accent="arctic"] { --acc: #3DD6F5; --on-acc: #0B0D10; --acc-ink: #3DD6F5; --acc-soft: #3DD6F524; }
 :root { --acc-line: var(--acc); }
+/* The send button on a complete day (Chris, 2026-12-03: "The send button
+   should turn red"). The app's red; a deeper one where red is the accent. */
+:root { --complete: #FF5A1F; }
+/* The top of the screen on a complete day (Chris, 2026-12-03: "everything
+   that's yellow on the top of the screen to turn red after the complete day
+   is sent as well"): the band, the Today card and the goal line take the
+   complete colour wherever they took the accent. Ink and line darken in
+   light mode, as the accent's do. */
+/* The three colours take turns (Chris, 2026-12-03): whichever is the main
+   colour, a second is the complete day and the third is a missed day.
+     main yellow: complete red,    missed blue
+     main red:    complete yellow, missed blue
+     main blue:   complete red,    missed yellow
+   A missed day keeps its colour on a complete day ("it won't change").
+   The -ink forms are for a white page, as the accent's are; the band is
+   always dark, so its dots take the bright form. */
+:root { --complete-ink: var(--complete); --complete-soft: #FF5A1F24; --missed: #3DD6F5; --missed-ink: var(--missed); }
+:root[data-accent="ember"]  { --complete: #C8F03C; --complete-soft: #C8F03C1F; }
+:root[data-accent="arctic"] { --missed: #C8F03C; }
+:root[data-theme="light"] { --complete-ink: #C2410C; --missed-ink: #0E7490; }
+:root[data-theme="light"][data-accent="ember"]  { --complete-ink: #4F6B00; }
+:root[data-theme="light"][data-accent="arctic"] { --missed-ink: #4F6B00; }
+header.dayup, .summary.dayup, .toward.dayup { --acc: var(--complete); --acc-ink: var(--complete-ink); --acc-line: var(--complete-ink); --acc-soft: var(--complete-soft); }
 :root[data-theme="light"] { --acc-line: var(--acc-ink); }
 :root[data-theme="light"], :root[data-theme="light"][data-accent="volt"] { --acc-ink: #4F6B00; }
 :root[data-theme="light"][data-accent="ember"]  { --acc-ink: #C2410C; }
@@ -321,7 +344,7 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
   content: ''; position: absolute; left: 50%; bottom: 5px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%;
 }
 .daypick button.closed::after { background: var(--acc-line); }
-.daypick button.broken::after { background: var(--bad); }
+.daypick button.broken::after { background: var(--missed-ink); }
 .daypick button.future { opacity: .45; }
 
 .weekgrid { width: 100%; border-collapse: collapse; font-size: 14px; margin: 4px 0 18px; background: var(--surface); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
@@ -508,6 +531,12 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .rankup .pts { font-size: 17px; font-weight: 600; }
 .rankup .next { font-size: 15px; color: #A7AFBA; margin-top: 6px; }
 .rankup .btn { max-width: 300px; margin-top: 34px; font-size: 17px; }
+/* The complete day: The Brofessor, full screen (2.27.0). */
+.btn.complete { background: var(--complete); color: #0B0D10; }
+.rankup.dayup h1 { font-size: 64px; margin-bottom: 12px; }
+.rankup.dayup .shout { font: 700 30px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; color: var(--acc); }
+.rankup.dayup .art::before { background: var(--complete); opacity: .4; }
+.rankup.dayup .art img { box-shadow: 0 0 0 4px var(--complete); }
 @keyframes rankfade { from { opacity: 0; } }
 @keyframes rankpop { from { transform: scale(.3) rotate(-14deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .rankup, .rankup .art img { animation: none; } }
@@ -591,7 +620,7 @@ header .hname { font: 700 30px/1 var(--display); text-transform: uppercase; lett
 .hdots { display: flex; gap: 6px; margin-top: 8px; }
 .hdots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.16); }
 .hdots i.closed { background: var(--acc); }
-.hdots i.broken { background: var(--bad); }
+.hdots i.broken { background: var(--missed); }
 .hdots i.now { background: transparent; box-shadow: inset 0 0 0 2px var(--band-text); }
 
 /* The day's numbers: the display face, big. */
@@ -780,7 +809,7 @@ nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; box-shadow: 0 
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.26.0';
+var BUILT_AGAINST = '2.27.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -2641,6 +2670,48 @@ function closeRankUp() {
   if (box) box.remove();
 }
 
+// A complete day: every item owed today is ticked, and that day has been
+// sent (Chris, 2026-12-03). The Brofessor takes the screen once for the day,
+// and the send button turns red. Chris's wording for the two lines; "Done"
+// and the button's words are DRAFT.
+var COMPLETE_WORDING = { title: 'COMPLETE DAY!!', shout: 'NICE WORK BROSEPH!!', done: 'Done', button: 'Complete day. Sent.' };
+
+function dayIsComplete(date) {
+  return !!(BeastCore.dayComplete && BeastCore.dayComplete(state.items, state.log, date) && (state.sentComplete || {})[date]);
+}
+// Called when a day has gone: it was complete as sent, or it was not.
+function markSent(date) {
+  state.sentDays = state.sentDays || {};
+  state.sentDays[date] = new Date().toISOString();
+  state.sentComplete = {};
+  if (BeastCore.dayComplete && BeastCore.dayComplete(state.items, state.log, date)) state.sentComplete[date] = true;
+}
+function maybeCompleteDay() {
+  if (!state || !state.items) return;
+  var today = BeastCore.todayLocal();
+  if (!dayIsComplete(today) || state.completeShown === today) return;
+  state.completeShown = today;
+  save();
+  showCompleteDay();
+}
+function showCompleteDay() {
+  closeRankUp();
+  var W = COMPLETE_WORDING;
+  var box = document.createElement('div');
+  box.id = 'rankup';
+  box.className = 'rankup dayup';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', W.title + ' ' + W.shout);
+  box.innerHTML =
+    '<div class="art"><img src="icons/brofessor.png" alt="The Brofessor"></div>' +
+    '<h1>' + esc(W.title) + '</h1>' +
+    '<div class="shout">' + esc(W.shout) + '</div>' +
+    '<button class="btn" onclick="closeRankUp()">' + esc(W.done) + '</button>';
+  document.body.appendChild(box);
+  confetti(110);
+  setTimeout(function () { if (document.getElementById('rankup')) confetti(70); }, 900);
+}
+
 function checkMilestones() {
   var p = progress();
   // 'rank' and not the old 'lvl': a client already past Lil Bro when this
@@ -2724,8 +2795,7 @@ function sendDay() {
   // no text message, nothing to paste.
   if (canSendToCoach()) { save(); postDay(report, code); return; }
 
-  state.sentDays = state.sentDays || {};
-  state.sentDays[today] = new Date().toISOString();
+  markSent(today);
   save();
 
   showSheet(
@@ -2772,9 +2842,10 @@ async function postDay(report, code) {
 
   if (ok) {
     pendingDay = null;
-    state.sentDays = state.sentDays || {};
-    state.sentDays[report.date] = new Date().toISOString();
+    markSent(report.date);
     save();
+    // A complete day: The Brofessor says so in place of the Sent sheet.
+    if (dayIsComplete(report.date) && state.completeShown !== report.date) { closeSheet(); return; }
     showSheet(
       '<h2 style="font-size:20px;margin-bottom:4px">' + W.sentTitle + '</h2>' +
       '<p class="imeta">' + W.sentText + '</p>' +
@@ -2850,6 +2921,7 @@ function showSheet(html) {
 function closeSheet() {
   document.getElementById('sheet').innerHTML = '';
   render();
+  maybeCompleteDay();
 }
 
 /* ── the coach ─────────────────────────────────────────────────────────── */
@@ -4588,7 +4660,7 @@ function header() {
   // The black band: the client's rank badge, then the day and the name
   // (Chris, 2026-11-29: the badge sits left of the name, where the gorilla
   // was). The badge is still the way into the ranks.
-  return '<header><div class="wrap"><div class="hrow">' +
+  return '<header' + (dayIsComplete(today) ? ' class="dayup"' : '') + '><div class="wrap"><div class="hrow">' +
     '<button class="hrank" onclick="openRanks()" aria-label="' + attr('Your rank: ' + progress().level.rank) + '">' + badge(progress().level.level) + '</button>' +
     '<div class="hwho" onclick="sizeTap()"><div class="hsub">' + esc(when) + ' · Day ' + day + '</div>' +
     '<div class="hname">' + esc(p.name || 'Beast Mode') + '</div>' + weekDots(today) + '</div>' +
@@ -4636,8 +4708,9 @@ function todayTab() {
   var dp = dayPct(today);
   var C = 226.2;   // circumference of the r=36 ring
 
+  var up = dayIsComplete(today) ? ' dayup' : '';
   var html = installCard() +
-    '<div class="summary">' +
+    '<div class="summary' + up + '">' +
       '<div class="ring"><svg viewBox="0 0 84 84">' +
         '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--surface2)" stroke-width="8"/>' +
         '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--acc-line)" stroke-width="8" stroke-linecap="round" ' +
@@ -4655,7 +4728,7 @@ function todayTab() {
 
   var open = state.goals.filter(function (g) { return !g.completed; });
   if (open.length) {
-    html += '<button class="toward" onclick="go(\'profile\')"><span class="lbl">Goal</span>' +
+    html += '<button class="toward' + up + '" onclick="go(\'profile\')"><span class="lbl">Goal</span>' +
       '<span class="g">' + esc(open[0].text) + '</span>' +
       (open.length > 1 ? '<span class="more">+' + (open.length - 1) + '</span>' : '') + '</button>';
   }
@@ -4665,8 +4738,9 @@ function todayTab() {
 
   // The send button sits under the list: the day is reviewed before it is sent.
   var sentAt = (state.sentDays || {})[today];
-  html += '<button class="btn' + (sentAt ? ' sec' : '') + '" style="margin-top:22px" onclick="openSendDay()">' +
-    (sentAt ? 'Sent today. Send again?' : 'Send my day') + '</button>';
+  var complete = dayIsComplete(today);
+  html += '<button class="btn' + (complete ? ' complete' : sentAt ? ' sec' : '') + '" style="margin-top:22px" onclick="openSendDay()">' +
+    (complete ? esc(COMPLETE_WORDING.button) : sentAt ? 'Sent today. Send again?' : 'Send my day') + '</button>';
   return html;
 }
 
@@ -4715,17 +4789,20 @@ function itemList(date) {
   var anyKey = due.some(function (it) { return it.core; });
   var shut = shutSections();
   return groups.map(function (g) {
-    var d = g.items.filter(function (it) { return BeastCore.isDone(state.log, it.id, date); }).length;
+    // An optional item is not counted (2.27.0): the section is complete without it.
+    var owed = g.items.filter(function (it) { return !it.optional; });
+    if (!owed.length) owed = g.items;
+    var d = owed.filter(function (it) { return BeastCore.isDone(state.log, it.id, date); }).length;
     // A section with no name has no header to tap, so it is always open.
     var key = String(g.name || '').toLowerCase();
-    var complete = !!g.name && d === g.items.length;
+    var complete = !!g.name && d === owed.length;
     var isShut = !!g.name && (complete ? !openedDone[date + '|' + key] : !!shut[key]);
     return (g.name
       ? '<button class="group-label' + (isShut ? ' shut' : '') + (complete ? ' complete' : '') + '" aria-expanded="' + (isShut ? 'false' : 'true') +
         '" onclick="toggleSection(\'' + attr(key) + '\',\'' + attr(date) + '\',' + complete + ')"><b>' + esc(g.name) + '</b>' +
         (complete
           ? '<span class="complete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>' + esc(SECTION_WORDING.complete) + '</span>'
-          : '<span>' + d + ' of ' + g.items.length + '</span>') +
+          : '<span>' + d + ' of ' + owed.length + '</span>') +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>'
       : '<div style="height:16px"></div>') +
       (isShut ? '' : '<div class="list">' + g.items.map(function (it) { return itemCard(it, date, g.kind); }).join('') + '</div>');
@@ -4747,6 +4824,7 @@ function clockOf(iso) {
 }
 
 // A meal's swaps open under it on a tap (2.26.0). DRAFT wording.
+var OPTIONAL_WORDING = 'Optional';
 var MEAL_WORDING = { show: 'See swaps', hide: 'Hide swaps', swap: 'Swap ' };
 var openSwaps = {};   // item id -> true
 function toggleSwaps(id) {
@@ -4762,6 +4840,8 @@ function itemCard(it, date, section) {
   // Words that change by week, such as Zone 2's minutes, lead the line.
   var wk = BeastCore.weekTextOn ? BeastCore.weekTextOn(it, date, state.profile && state.profile.startDate) : '';
   if (wk) meta = meta ? wk + ', ' + meta.charAt(0).toLowerCase() + meta.slice(1) : wk;
+  // An optional item says so (2.27.0). DRAFT wording.
+  if (it.optional) meta = meta ? OPTIONAL_WORDING + ' \u00B7 ' + meta : OPTIONAL_WORDING;
   // A song in the notes gets a Play button, as in the coach's messages; the
   // exercise's video gets Watch. Both sit under the row, outside the tick
   // button, so a tap on one never ticks the item.

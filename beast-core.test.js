@@ -2174,3 +2174,42 @@ test('meals sit in their sections through the day, add up, and are told to the c
   assert.strictEqual(lines[3], 'Lunch, Mon Tue, by 11am: Chicken and rice. 5 oz chicken (700 calories, 56 g protein). Swaps: 1) Shrimp 2) Burrito bowl');
   assert.strictEqual(lines[4], 'Breakfast, every day, by 7am: Eggs and oats. Eggs and oats food (760 calories, 46 g protein)');
 });
+
+// ── optional items and the complete day (2.27.0; Chris, 2026-12-03) ────────
+test('an optional item is on the day, earns points, and is never owed', () => {
+  const pre = C.normalizeItem({ id: 'p', name: 'Second pre-workout', kind: 'habit', group: 'Pre-workout meal', freq: 'weekly', days: [0, 1, 2, 3, 4], optional: true, core: true, addedAt: '2026-09-01' });
+  const lunch = C.normalizeItem({ id: 'l', name: 'Lunch', kind: 'habit', group: 'Lunch', freq: 'daily', core: true, addedAt: '2026-09-01' });
+  assert.strictEqual(pre.optional, true);
+  assert.strictEqual(pre.core, false, 'optional is never core');
+  assert.strictEqual(lunch.optional, false);
+  const mon = '2026-09-21', sat = '2026-09-26';
+  assert.strictEqual(C.isScheduled(pre, mon), false);
+  assert.strictEqual(C.isAvailable(pre, mon), true);
+  assert.strictEqual(C.isAvailable(pre, sat), false, 'only on its days');
+  assert.deepStrictEqual(C.dayLayout([lunch, pre], mon).map(s => s.name), ['Lunch', 'Pre-workout meal']);
+  assert.strictEqual(C.perfectWeek([lunch, pre]), C.perfectWeek([lunch]), 'not in the perfect week');
+
+  const log = {};
+  assert.strictEqual(C.dayComplete([lunch, pre], log, mon), false);
+  C.markDone(log, lunch, mon, true);
+  assert.strictEqual(C.dayComplete([lunch, pre], log, mon), true, 'complete with the optional item left');
+  assert.strictEqual(C.dayResult([lunch, pre], log, mon).scheduled, 1);
+  const before = C.dayResult([lunch, pre], log, mon).points;
+  C.markDone(log, pre, mon, true);
+  assert.ok(C.dayResult([lunch, pre], log, mon).points > before, 'ticking it still earns points');
+  assert.strictEqual(C.dayComplete([pre], log, mon), false, 'a day that owes nothing is not a complete day');
+
+  // It survives the trip to the phone, and a draft may say it.
+  const round = C.decodePayload(C.encodePayload('plan', { items: [lunch, pre], goals: [] }));
+  assert.strictEqual(round.ok, true);
+  assert.deepStrictEqual(round.data.items.map(i => !!C.normalizeItem(i).optional), [false, true]);
+  const good = C.validateDraft({ items: [{ name: 'Second pre-workout', kind: 'habit', freq: 'daily', optional: true, core: false }] });
+  assert.strictEqual(good.ok, true);
+  assert.strictEqual(good.items[0].optional, true);
+  const bad = C.validateDraft({ items: [{ name: 'X', kind: 'habit', freq: 'daily', optional: true, core: true }, { name: 'Y', kind: 'habit', freq: 'daily', optional: 'yes' }] });
+  assert.ok(bad.errors.some(e => /optional item cannot be core/.test(e)));
+  assert.ok(bad.errors.some(e => /optional must be true or false/.test(e)));
+  // Turning it on for an item the client has counts as a change.
+  const m = C.mergeDraft([lunch], [{ name: 'Lunch', kind: 'habit', group: 'Lunch', freq: 'daily', core: false, optional: true }], mon);
+  assert.deepStrictEqual(m.changed, ['Lunch']);
+});

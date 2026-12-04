@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.26.0';
+  var VERSION = '2.27.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -455,6 +455,12 @@ var BeastCore = (function () {
     // Flexible and monthly items land on no particular day, so they cannot
     // gate one. Forced here so no caller has to remember it.
     if (freq === 'flexible' || freq === 'monthly') core = false;
+    // An optional item (2.27.0; Chris, 2026-12-03: "an optional preworkout")
+    // shows on its days and earns points when ticked, and owes nothing: it is
+    // never scheduled, so it cannot gate a day, break a streak, lower the
+    // day's percentage or count toward the perfect week.
+    var optional = it.optional === true;
+    if (optional) core = false;
 
     var detail = it.detail && typeof it.detail === 'object' ? it.detail : {};
     if (kind === 'exercise') {
@@ -495,6 +501,7 @@ var BeastCore = (function () {
       kind: kind,
       group: it.group == null ? '' : String(it.group),
       core: core,
+      optional: optional,
       freq: freq,
       days: freq === 'weekly' ? days.slice().sort(function (a, b) { return a - b; }) : [],
       timesPerWeek: timesPerWeek,
@@ -781,18 +788,29 @@ var BeastCore = (function () {
 
   // True when the item carries a day obligation on this date. Flexible and
   // monthly items are tappable but never owe a specific day, so they are false.
-  function isScheduled(item, ymd) {
+  function onItsDay(item, ymd) {
     if (!existsOn(item, ymd)) return false;
     if (item.freq === 'daily') return true;
     if (item.freq === 'weekly') return item.days.indexOf(weekdayIndex(ymd)) !== -1;
     return false;
+  }
+  // An optional item is on the day's list and never owed (2.27.0).
+  function isScheduled(item, ymd) {
+    return !item.optional && onItsDay(item, ymd);
   }
 
   // True when the item can be ticked on this date at all.
   function isAvailable(item, ymd) {
     if (!existsOn(item, ymd)) return false;
     if (item.freq === 'flexible' || item.freq === 'monthly') return true;
-    return isScheduled(item, ymd);
+    return onItsDay(item, ymd);
+  }
+
+  // Everything owed that day is ticked, and something was owed (2.27.0: the
+  // complete day). Optional, flexible and monthly items do not count.
+  function dayComplete(items, log, ymd) {
+    var due = scheduledOn(items || [], ymd);
+    return due.length > 0 && due.every(function (it) { var e = entryFor(log, it.id, ymd); return !!(e && e.done); });
   }
 
   function scheduledOn(items, ymd) {
@@ -1128,6 +1146,7 @@ var BeastCore = (function () {
   function perfectWeek(items) {
     var perItem = POINTS.base + POINTS.onTime;
     return items.reduce(function (sum, it) {
+      if (it.optional) return sum;         // owed nothing, so not in the perfect week
       if (it.freq === 'daily') return sum + 7 * perItem;
       if (it.freq === 'weekly') return sum + it.days.length * perItem;
       if (it.freq === 'flexible') return sum + it.timesPerWeek * perItem;
@@ -1827,6 +1846,7 @@ var BeastCore = (function () {
       // value would let an explicitly non-core habit come back gating.
       c: it.core ? 1 : 0
     };
+    if (it.optional) o.O = 1;
     if (it.group) o.g = it.group;
     if (it.days && it.days.length) o.d = it.days;
     if (it.timesPerWeek) o.t = it.timesPerWeek;
@@ -1866,6 +1886,7 @@ var BeastCore = (function () {
       freq: FREQS[o.f] || 'daily',
       addedAt: o.a,
       core: o.c === 1,
+      optional: o.O === 1,
       group: o.g || '',
       days: o.d || [],
       timesPerWeek: o.t || 0,
@@ -3337,6 +3358,12 @@ var BeastCore = (function () {
       if (it.dueBy && minutesOfDay(it.dueBy) === null) {
         errors.push(who + ': dueBy "' + it.dueBy + '" is not a 24-hour HH:MM time.');
       }
+      if (it.optional !== undefined && typeof it.optional !== 'boolean') {
+        errors.push(who + ': optional must be true or false.');
+      }
+      if (it.optional === true && it.core === true) {
+        errors.push(who + ': an optional item cannot be core.');
+      }
       if (it.days !== undefined) {
         if (!Array.isArray(it.days)) errors.push(who + ': days must be a list of 0 to 6, Monday first.');
         else it.days.forEach(function (d) {
@@ -3653,7 +3680,7 @@ var BeastCore = (function () {
       });
       // An item saved before videos and words by week has neither field,
       // which is the same as having them empty.
-      if (diffs.length || JSON.stringify(merged.detail) !== JSON.stringify(prev.detail) ||
+      if (diffs.length || !!merged.optional !== !!prev.optional || JSON.stringify(merged.detail) !== JSON.stringify(prev.detail) ||
           JSON.stringify(merged.days) !== JSON.stringify(prev.days) ||
           merged.video !== (prev.video || '') ||
           JSON.stringify(merged.byWeek) !== JSON.stringify(prev.byWeek || [])) {
@@ -3831,7 +3858,7 @@ var BeastCore = (function () {
     markDone: markDone, ON_TIME_GRACE: ON_TIME_GRACE, claimOnTime: claimOnTime,
     dayLayout: dayLayout, doseEach: doseEach, doseLine: doseLine,
 
-    GATES: GATES, dayResult: dayResult, programStart: programStart,
+    GATES: GATES, dayResult: dayResult, dayComplete: dayComplete, programStart: programStart,
     STATUS_VERSION: STATUS_VERSION, statusPayload: statusPayload, validateStatus: validateStatus, todayIn: todayIn,
     currentStreak: currentStreak, bestStreak: bestStreak,
     totalPoints: totalPoints, perfectWeek: perfectWeek,
