@@ -924,6 +924,25 @@ var BeastCore = (function () {
     return due.length > 0 && due.every(function (it) { var e = entryFor(log, it.id, ymd); return !!(e && e.done); });
   }
 
+  /* How a week went, or is going (Chris, 2026-12-04: "a weekly progress on
+     that tab", and a past week "should show you how you did"). Counts only
+     the days up to today, so a week in progress is judged on what has come
+     due. `days` is how many of those days had anything owed. */
+  function weekProgress(items, log, dates, today) {
+    var out = { scheduled: 0, done: 0, pct: 0, completeDays: 0, days: 0, points: 0 };
+    (dates || []).forEach(function (d) {
+      if (d > today) return;
+      var due = scheduledOn(items || [], d);
+      if (due.length) out.days++;
+      out.scheduled += due.length;
+      out.done += due.filter(function (it) { var e = entryFor(log, it.id, d); return !!(e && e.done); }).length;
+      if (dayComplete(items, log, d)) out.completeDays++;
+      out.points += dayResult(items || [], log, d).points;
+    });
+    out.pct = out.scheduled ? Math.round((out.done / out.scheduled) * 100) : 0;
+    return out;
+  }
+
   function scheduledOn(items, ymd) {
     return items.filter(function (it) { return isScheduled(it, ymd); });
   }
@@ -2383,6 +2402,70 @@ var BeastCore = (function () {
     if (!m || m[2].length > 200) return null;
     var rest = (text.slice(0, m.index + m[1].length) + text.slice(m.index + m[0].length)).replace(/[ \t]+\n/g, '\n').replace(/\n{2,}/g, '\n').trim();
     return { song: m[2], notes: rest };
+  }
+
+  /* A coach reply, read for display (Chris, 2026-12-04: "Conversations
+     with the Brofessor look amateur. They are hard to read"). The model
+     writes light markdown, and the app was showing the marks as typed:
+     "1. **Walk it out.**". These two read the marks so the app can draw
+     them; they produce no HTML, so nothing here can inject any.
+
+     replyBlocks: the reply as blocks, in order:
+       { type: 'p', lines: [text, ...] }        a paragraph
+       { type: 'h', text }                       a heading line (# ...)
+       { type: 'ol', items: [{ n, text }] }      numbered steps
+       { type: 'ul', items: [{ text }] }         bullets
+     replyInline: one line as [{ b: true|false, t: text }], bold read from
+     **...** and stray emphasis marks dropped. */
+  function replyBlocks(text) {
+    var lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
+    var out = [], cur = null;
+    var flush = function () { if (cur) out.push(cur); cur = null; };
+    lines.forEach(function (raw) {
+      var line = raw.replace(/\s+$/, '');
+      if (!line.trim()) { flush(); return; }
+      var m;
+      if ((m = /^\s{0,3}(\d{1,2})[.)]\s+(.+)$/.exec(line))) {
+        if (!cur || cur.type !== 'ol') { flush(); cur = { type: 'ol', items: [] }; }
+        cur.items.push({ n: Number(m[1]), text: m[2] });
+        return;
+      }
+      if ((m = /^\s{0,3}[-*\u2022]\s+(.+)$/.exec(line))) {
+        if (!cur || cur.type !== 'ul') { flush(); cur = { type: 'ul', items: [] }; }
+        cur.items.push({ text: m[1] });
+        return;
+      }
+      if ((m = /^\s{0,3}#{1,4}\s+(.+)$/.exec(line))) {
+        flush();
+        out.push({ type: 'h', text: m[1].replace(/\s*#+\s*$/, '') });
+        return;
+      }
+      // An indented line under a list item carries that item on.
+      if (cur && (cur.type === 'ol' || cur.type === 'ul') && /^\s{2,}\S/.test(line)) {
+        var last = cur.items[cur.items.length - 1];
+        last.text += ' ' + line.trim();
+        return;
+      }
+      if (!cur || cur.type !== 'p') { flush(); cur = { type: 'p', lines: [] }; }
+      cur.lines.push(line.trim());
+    });
+    flush();
+    return out;
+  }
+  function replyInline(text) {
+    var s = String(text == null ? '' : text), out = [], re = /\*\*([^*\n]+?)\*\*|__([^_\n]+?)__/g, at = 0, m;
+    var plain = function (t) {
+      // Lone emphasis marks around a word or phrase are dropped, not shown.
+      t = t.replace(/(^|[\s(])\*([^*\s][^*\n]*?)\*(?=[\s).,!?;:]|$)/g, '$1$2').replace(/\*\*/g, '').replace(/`([^`\n]+)`/g, '$1');
+      if (t) out.push({ b: false, t: t });
+    };
+    while ((m = re.exec(s))) {
+      plain(s.slice(at, m.index));
+      out.push({ b: true, t: m[1] || m[2] });
+      at = m.index + m[0].length;
+    }
+    plain(s.slice(at));
+    return out;
   }
 
   // Several songs for one item (2.24.0; Chris, 2026-12-01: "The song
@@ -4027,7 +4110,7 @@ var BeastCore = (function () {
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
-    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
+    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, weekProgress: weekProgress, replyBlocks: replyBlocks, replyInline: replyInline, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     buildReport: buildReport, reportSummary: reportSummary,
     INTAKE_VERSION: INTAKE_VERSION, INTAKE_LEGACY: INTAKE_LEGACY, INTAKE_SECTIONS: INTAKE_SECTIONS, intakeFields: intakeFields,
     routineSections: routineSections, visibleSections: visibleSections, visibleFields: visibleFields, intakeVersionOf: intakeVersionOf, routineBaseline: routineBaseline,

@@ -2321,3 +2321,41 @@ test('the grocery list adds the week up, by name and unit', () => {
   const bad = C.validateDraft(JSON.stringify({ items: [{ name: 'M', kind: 'meal', detail: { food: 'x', calories: 5, protein: 5, ingredients: 7 } }], goals: [] }), {});
   assert.ok(!bad.ok);
 });
+
+test('a week\'s progress counts only the days that have come due', () => {
+  const a = C.normalizeItem({ id: 'a', name: 'Walk', kind: 'habit', core: true, addedAt: '2026-11-01' });
+  const b = C.normalizeItem({ id: 'b', name: 'Floss', kind: 'habit', addedAt: '2026-11-01' });
+  const o = C.normalizeItem({ id: 'o', name: 'Extra', kind: 'habit', optional: true, addedAt: '2026-11-01' });
+  const week = C.getWeekDates('2026-12-02');   // Mon Nov 30 to Sun Dec 6
+  const log = {};
+  [a, b].forEach(it => C.markDone(log, it, week[0], true));   // Monday complete
+  C.markDone(log, a, week[1], true);                           // Tuesday: one of two
+  const mid = C.weekProgress([a, b, o], log, week, week[2]);   // seen on Wednesday
+  assert.deepStrictEqual([mid.scheduled, mid.done, mid.pct, mid.completeDays, mid.days], [6, 3, 50, 1, 3]);
+  assert.ok(mid.points > 0);
+  const whole = C.weekProgress([a, b, o], log, week, '2026-12-20');
+  assert.deepStrictEqual([whole.scheduled, whole.done, whole.pct, whole.completeDays, whole.days], [14, 3, 21, 1, 7]);
+  assert.strictEqual(whole.points, mid.points);
+  assert.deepStrictEqual(C.weekProgress([], {}, week, week[6]), { scheduled: 0, done: 0, pct: 0, completeDays: 0, days: 0, points: 0 });
+  assert.strictEqual(C.weekProgress([a], log, week, '2026-11-01').scheduled, 0, 'a week still to come has nothing due');
+});
+
+test('a coach reply is read into paragraphs, steps and bold, with no marks left showing', () => {
+  const reply = 'Talk to me, Champ.\n\nSore legs want blood, not rest.\nHere\'s the order:\n\n' +
+    '1. **Walk it out.** Your Zone 2 counts.\n2. **The Stick**, 30 to 60 seconds per spot.\n   Roll it, don\'t grind it.\n\n' +
+    '- Water\n* Protein\n\n## Tomorrow\nSong: Daft Punk - Around the World';
+  const b = C.replyBlocks(reply);
+  assert.deepStrictEqual(b.map(x => x.type), ['p', 'p', 'ol', 'ul', 'h', 'p']);
+  assert.deepStrictEqual(b[1].lines, ['Sore legs want blood, not rest.', 'Here\'s the order:']);
+  assert.deepStrictEqual(b[2].items, [{ n: 1, text: '**Walk it out.** Your Zone 2 counts.' },
+    { n: 2, text: '**The Stick**, 30 to 60 seconds per spot. Roll it, don\'t grind it.' }]);
+  assert.deepStrictEqual(b[3].items, [{ text: 'Water' }, { text: 'Protein' }]);
+  assert.strictEqual(b[4].text, 'Tomorrow');
+  assert.deepStrictEqual(b[5].lines, ['Song: Daft Punk - Around the World'], 'a song line is left whole for its Play button');
+  assert.deepStrictEqual(C.replyInline('**Walk it out.** Your *Zone 2* counts, `really`.'),
+    [{ b: true, t: 'Walk it out.' }, { b: false, t: ' Your Zone 2 counts, really.' }]);
+  assert.deepStrictEqual(C.replyInline('5 * 3 = 15 and a ** stray'), [{ b: false, t: '5 * 3 = 15 and a  stray' }]);
+  assert.deepStrictEqual(C.replyInline('<b>x</b>'), [{ b: false, t: '<b>x</b>' }], 'text only: the app escapes it');
+  assert.deepStrictEqual(C.replyBlocks(''), []);
+  assert.deepStrictEqual(C.replyBlocks('2026. A year.'), [{ type: 'p', lines: ['2026. A year.'] }], 'a year is not a step number');
+});

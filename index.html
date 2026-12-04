@@ -226,7 +226,14 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .swaps div { font-size: 14px; color: var(--text2); line-height: 1.4; margin-bottom: 8px; }
 .swaps .pick { display: inline-flex; align-items: center; min-height: 36px; margin-top: 4px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc); color: var(--text); font-size: 13px; font-weight: 600; }
 .swaps .on b { color: var(--acc-ink); }
-.toward.mealbar .g { white-space: normal; line-height: 1.35; }
+.toward.mealbar { flex-wrap: wrap; row-gap: 6px; }
+.toward.mealbar .lbl { flex: 1; }
+.toward.mealbar .g { flex: 0 0 100%; white-space: normal; line-height: 1.35; }
+.weekhow { margin: 6px 0 12px; }
+.weekhow h3 { font: 700 15px/1 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--text2); margin: 0 0 8px 2px; }
+.weekhow .summary { margin-top: 0; }
+.daymeal .st { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); }
+.daymeal.done .st { color: var(--acc-ink); }
 .grocery { margin: 4px 0 18px; }
 .grocery h3 { font: 700 15px/1 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--acc-ink); margin: 14px 0 2px; }
 .grocery button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 6px 0; text-align: left; border-top: 1px solid var(--line); font-size: 15px; }
@@ -359,11 +366,13 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 }
 .daypick button .dn { display: block; font: 700 19px/1.2 "Barlow Condensed", Inter, sans-serif; color: var(--text); }
 .daypick button.sel { border-color: var(--text); }
-.daypick button.closed::after, .daypick button.broken::after {
+.daypick button.complete::after, .daypick button.short::after {
   content: ''; position: absolute; left: 50%; bottom: 5px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%;
 }
-.daypick button.closed::after { background: var(--acc-line); }
-.daypick button.broken::after { background: var(--missed-ink); }
+/* Chris, 2026-12-04: a fully completed day gets the complete colour (red on
+   yellow), a day with anything missing the missed colour (blue). */
+.daypick button.complete::after { background: var(--complete-ink); }
+.daypick button.short::after { background: var(--missed-ink); }
 .daypick button.future { opacity: .45; }
 
 .weekgrid { width: 100%; border-collapse: collapse; font-size: 14px; margin: 4px 0 18px; background: var(--surface); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
@@ -492,6 +501,34 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .bubble.me { align-self: flex-end; background: var(--acc); color: var(--on-acc); border-bottom-right-radius: 6px; }
 .songbtn { display: inline-block; margin-left: 6px; padding: 3px 12px; border-radius: 999px; background: var(--acc); color: var(--on-acc); font-size: 13px; font-weight: 700; text-decoration: none; }
 .bubble.coach { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
+/* A reply drawn as written (Chris, 2026-12-04): paragraphs with room
+   between them, numbered steps with the number in a chip, bold where he
+   bolds, and his greeting set apart in the display face. */
+.bubble.coach.rich { white-space: normal; padding: 15px 16px 14px; line-height: 1.5; font-size: 15.5px; }
+.rich > :last-child { margin-bottom: 0; }
+.rich p { margin: 0 0 12px; }
+.rich p.hi { font: 700 21px/1.15 var(--display); text-transform: uppercase; letter-spacing: .02em; color: var(--acc-ink); margin-bottom: 10px; }
+.rich h4 { font: 700 15px/1.2 var(--display); text-transform: uppercase; letter-spacing: .05em; color: var(--text2); margin: 4px 0 8px; }
+.rich strong { font-weight: 700; }
+.rich .rl { display: grid; gap: 12px; margin: 2px 0 14px; }
+.rich .rl > div { display: flex; gap: 11px; align-items: flex-start; }
+.rich .rl .n { flex: 0 0 26px; height: 26px; margin-top: -1px; border-radius: 50%; background: var(--acc-soft); color: var(--acc-ink); font: 700 15px/26px var(--display); text-align: center; }
+.rich .rl .dot { flex: 0 0 6px; height: 6px; margin: 9px 4px 0 10px; border-radius: 50%; background: var(--acc-line); }
+.rich .rl .t { flex: 1; min-width: 0; }
+.rich .rl .t strong.lead { display: block; margin-bottom: 1px; }
+.crow.wide { max-width: 100%; }
+.rich .songbtn { margin: 4px 0 0 8px; }
+/* Thumbs under a reply (Chris, 2026-12-04). */
+.rate { align-self: flex-start; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -3px 0 6px 58px; max-width: calc(100% - 58px); }
+.rate .vote { width: 36px; height: 36px; border-radius: 999px; border: 1.5px solid var(--line); color: var(--text3); display: inline-flex; align-items: center; justify-content: center; position: relative; }
+.rate .vote::after { content: ""; position: absolute; inset: -4px; }
+.rate .vote .i { width: 17px; height: 17px; }
+.rate .vote.on { background: var(--acc); border-color: var(--acc); color: var(--on-acc); }
+.rate .vote.on.down { background: var(--surface2); border-color: var(--text2); color: var(--text); }
+.rate .said { font-size: 13px; color: var(--text3); }
+.rate .why { flex: 0 0 100%; display: flex; gap: 8px; }
+.rate .why input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); color: var(--text); font-size: 16px; }
+.rate .why button { flex: 0 0 auto; height: 40px; padding: 0 14px; border-radius: 12px; background: var(--acc); color: var(--on-acc); font-weight: 700; font-size: 14px; }
 .bubble.err { align-self: flex-start; background: var(--bad-soft); color: var(--bad); font-size: 14px; }
 .bubble.thinking { color: var(--text2); }
 .bubble.thinking::after {
@@ -998,7 +1035,9 @@ function scheduleStatus() {
 function statusBody(sharing) {
   return BeastCore.statusPayload(state, {
     tz: (Intl.DateTimeFormat().resolvedOptions() || {}).timeZone || '',
-    pushId: state.reminders && state.reminders.on ? state.reminders.id : null,
+    // The iPhone app marks its notifications `native`, not `on` (2026-12-04:
+    // its id never reached the server, so a plan notice had nowhere to go).
+    pushId: state.reminders && (state.reminders.on || state.reminders.native) && state.reminders.id ? state.reminders.id : null,
     // Home screen or browser tab, so the roster can show who finished.
     standalone: isStandalone(),
     native: isNativeApp(),
@@ -3337,18 +3376,45 @@ function withFace(bubble) {
 // service (methods 6c; Chris, 2026-09-24). Guarded for a cached older core.
 function coachText(text) {
   var s = String(text == null ? '' : text);
-  if (!BeastCore.songOf) return esc(s);
   var service = state && state.intakeAnswers ? state.intakeAnswers.musicService : '';
-  return s.split('\n').map(function (line) {
-    var song = BeastCore.songOf(line);
-    if (!song) return esc(line);
-    // The "Song:" marker is for the app, not the client (Chris, 2026-09-24).
-    // An Apple Music song found already goes straight to it; otherwise the
-    // search, until resolveSongLinks finds it.
-    var found = service === 'Apple Music' ? songCache()[song] : '';
-    return esc(song.replace(/\s+-\s+/, ' – ')) + ' <a class="songbtn" target="_blank" rel="noopener" data-song="' + attr(song) + '" href="' +
-      attr(found || BeastCore.songSearchUrl(service, song)) + '">Play</a>';
-  }).join('\n');
+  // One line: a song with its Play button, or the words with bold drawn.
+  var inline = function (line) {
+    var song = BeastCore.songOf ? BeastCore.songOf(line) : null;
+    if (song) {
+      // The "Song:" marker is for the app, not the client (Chris, 2026-09-24).
+      // An Apple Music song found already goes straight to it; otherwise the
+      // search, until resolveSongLinks finds it.
+      var found = service === 'Apple Music' ? songCache()[song] : '';
+      return esc(song.replace(/\s+-\s+/, ' – ')) + ' <a class="songbtn" target="_blank" rel="noopener" data-song="' + attr(song) + '" href="' +
+        attr(found || BeastCore.songSearchUrl(service, song)) + '">Play</a>';
+    }
+    if (!BeastCore.replyInline) return esc(line);
+    return BeastCore.replyInline(line).map(function (p) { return p.b ? '<strong>' + esc(p.t) + '</strong>' : esc(p.t); }).join('');
+  };
+  // A step that opens with a bold name ending its own sentence ("**Walk it
+  // out.** Your Zone 2 counts.") gets the name on a line of its own. A name
+  // the sentence runs on from ("**The Stick**, 30 to 60 seconds") stays in it.
+  var lead = function (line) {
+    var html = inline(line);
+    var parts = BeastCore.replyInline && !(BeastCore.songOf && BeastCore.songOf(line)) ? BeastCore.replyInline(line) : [];
+    if (parts.length > 1 && parts[0].b && /[.!?:]$/.test(parts[0].t)) html = html.replace('<strong>', '<strong class="lead">');
+    return html;
+  };
+  // A cached older core has no reader: the lines as they come, as before.
+  if (!BeastCore.replyBlocks) return s.split('\n').map(inline).join('\n');
+  var blocks = BeastCore.replyBlocks(s);
+  return blocks.map(function (b, i) {
+    if (b.type === 'h') return '<h4>' + inline(b.text) + '</h4>';
+    if (b.type === 'ol' || b.type === 'ul') {
+      return '<div class="rl">' + b.items.map(function (it) {
+        return '<div>' + (b.type === 'ol' ? '<span class="n">' + Number(it.n) + '</span>' : '<span class="dot"></span>') +
+          '<span class="t">' + lead(it.text) + '</span></div>';
+      }).join('') + '</div>';
+    }
+    // His greeting, when the reply opens with a short line of its own.
+    var hi = i === 0 && blocks.length > 1 && b.lines.length === 1 && b.lines[0].length <= 40 && !(BeastCore.songOf && BeastCore.songOf(b.lines[0]));
+    return '<p' + (hi ? ' class="hi"' : '') + '>' + b.lines.map(inline).join('<br>') + '</p>';
+  }).join('');
 }
 
 /* Apple Music drops the words from a search link (Chris, on his phone,
@@ -3381,6 +3447,55 @@ function resolveSongLinks(root) {
       });
     }).catch(function () { songAsking[song] = false; });
   });
+}
+
+/* Thumbs up or down on a reply (Chris, 2026-12-04). The mark is kept on the
+   phone with the message and sent to the coach's server, where the human
+   coach and the weekly review read it. A second tap takes it back. A
+   thumbs-down offers one optional line. DRAFT wording. */
+var RATE_WORDING = {
+  up: 'Good answer', down: 'Not helpful',
+  ask: 'What was off? (optional)', send: 'Send',
+  thanksUp: 'Noted. Thanks.', thanksDown: 'Noted. Your coach will see it.'
+};
+var rateAsking = '';   // the reply whose "what was off" box is open
+function replyById(id) {
+  return (state.coachLog || []).filter(function (m) { return m.id === id && m.role !== 'user'; })[0] || null;
+}
+function sendRating(m, note) {
+  coachPost('/coach/rate', { replyId: m.id, rating: m.rating || '', note: note || '' });
+}
+function rateReply(id, v) {
+  var m = replyById(id);
+  if (!m) return;
+  m.rating = m.rating === v ? '' : v;
+  delete m.ratingNote;
+  rateAsking = m.rating === 'down' ? id : '';
+  save();
+  sendRating(m, '');
+  render();
+}
+function rateNote(id) {
+  var m = replyById(id), box = document.getElementById('rate-note');
+  if (!m || m.rating !== 'down') return;
+  var note = ((box && box.value) || '').trim().slice(0, 300);
+  rateAsking = '';
+  if (note) { m.ratingNote = note; save(); sendRating(m, note); }
+  render();
+}
+function rateRow(m) {
+  if (!m.id || m.notice || /-n$/.test(m.id)) return '';
+  var W = RATE_WORDING, id = attr(jsq(m.id));
+  var btn = function (v) {
+    return '<button class="vote' + (m.rating === v ? ' on' : '') + (v === 'down' ? ' down' : '') + '" onclick="rateReply(' + id + ',\'' + v + '\')" aria-pressed="' +
+      (m.rating === v) + '" aria-label="' + attr(v === 'up' ? W.up : W.down) + '">' + icon(v) + '</button>';
+  };
+  var open = rateAsking === m.id && m.rating === 'down';
+  return '<div class="rate">' + btn('up') + btn('down') +
+    (m.rating && !open ? '<span class="said">' + esc(m.rating === 'up' ? W.thanksUp : W.thanksDown) + '</span>' : '') +
+    (open ? '<div class="why"><input id="rate-note" maxlength="300" placeholder="' + attr(W.ask) + '" onkeydown="if(event.key===\'Enter\')rateNote(' + id + ')">' +
+      '<button onclick="rateNote(' + id + ')">' + esc(W.send) + '</button></div>' : '') +
+    '</div>';
 }
 
 function coachNotice(paragraphs) {
@@ -3447,9 +3562,10 @@ function coachTab() {
 
   var body = state.coachLog.length
     ? state.coachLog.map(function (m) {
-        var bubble = '<div class="bubble ' + (m.role === 'user' ? 'me' : 'coach') + '">' +
+        var bubble = '<div class="bubble ' + (m.role === 'user' ? 'me' : BeastCore.replyBlocks ? 'coach rich' : 'coach') + '">' +
           (m.role === 'user' ? esc(m.content) : coachText(m.content)) + '</div>';
-        if (m.role !== 'user') bubble = withFace(bubble);
+        if (m.role !== 'user') bubble = withFace(bubble).replace('class="crow"', BeastCore.replyBlocks ? 'class="crow wide"' : 'class="crow"');
+        if (m.role !== 'user') bubble += rateRow(m);
         return m.notice ? bubble + bossButton() : bubble;
       }).join('')
     : openerOnce() + '<div class="starters">' + (state.waiting ? COACH_STARTERS_WAITING : COACH_STARTERS).map(function (q) {
@@ -4883,27 +4999,36 @@ var MEAL_WORDING = {
   show: 'See swaps', hide: 'Hide swaps', swap: 'Swap ',
   // Stage 2 and 3 (2.28.0). DRAFT wording.
   plan: 'The plan', have: 'Have this today', picked: 'Today\u2019s pick',
-  bar: 'Meals', calories: ' calories', protein: ' g protein',
-  weekTitle: 'This week\u2019s meals', weekText: 'Every meal on your plan this week, and how many times it comes up. Shop and prep from this.',
-  once: 'Once this week', times: ' times this week',
-  // The grocery list (2.29.0). DRAFT wording.
-  grocery: 'Grocery list', groceryText: 'What this week\u2019s meals take, as the plan is written. Swaps are not counted. Tap what you have.',
-  mealsHead: 'The meals', timesShort: ' times'
+  // Chris's words, 2026-12-04: "Today's Meals", "Weekly Meals", "generate
+  // weekly grocery list". The rest is DRAFT.
+  bar: 'Today\u2019s Meals', calories: ' calories', protein: ' g protein',
+  eaten: 'Eaten', notYet: 'Not yet',
+  weekTitle: 'Weekly Meals', once: 'Once this week', times: ' times this week',
+  groceryBtn: 'Generate weekly grocery list',
+  grocery: 'Weekly grocery list', groceryText: 'What this week\u2019s meals take, as the plan is written. Swaps are not counted. Tap what you have.',
+  groceryNone: 'The meals on this plan have no ingredients listed yet. Your coach can add them.',
+  timesShort: ' times'
 };
+// DRAFT wording for the week's progress (Chris, 2026-12-04).
+var WEEK_WORDING = { now: 'This week so far', past: 'How that week went', pct: 'Week', days: 'full days', points: 'points' };
 // What is already in the cart, by week: { '<Monday>': { '<key>': true } }.
-// Only this week's is kept.
+// Weeks older than last week are dropped.
+var groceryWeek = null;   // the Monday of the list that is open
 function groceryGot(weekStart) {
   var g = state.groceryGot || {};
   return g[weekStart] || {};
 }
 function toggleGrocery(key) {
-  var ws = BeastCore.getWeekDates(BeastCore.todayLocal())[0];
-  var got = groceryGot(ws);
+  var ws = groceryWeek || BeastCore.getWeekDates(BeastCore.todayLocal())[0];
+  var all = state.groceryGot || {};
+  var got = all[ws] || {};
   if (got[key]) delete got[key]; else got[key] = true;
-  state.groceryGot = {};
-  state.groceryGot[ws] = got;
+  all[ws] = got;
+  var keep = BeastCore.addDays(BeastCore.getWeekDates(BeastCore.todayLocal())[0], -7);
+  Object.keys(all).forEach(function (k) { if (k < keep) delete all[k]; });
+  state.groceryGot = all;
   save();
-  openWeekMeals(true);
+  openGrocery(ws, true);
 }
 // A swap picked for a day: 1 or 2, or 0 for the plan's own food.
 function pickSwap(id, date, n) {
@@ -4913,41 +5038,87 @@ function pickSwap(id, date, n) {
   save();
   render();
 }
-// The day's calories and protein, eaten of planned. Opens the week's meals.
+// The day's calories and protein, eaten of planned. Opens that day's meals.
 function mealBar(date, up) {
   if (!BeastCore.mealTotals) return '';
   var t = BeastCore.mealTotals(state.items, state.log, date);
   if (!t.meals) return '';
   var n = function (v) { return Number(v).toLocaleString(); };
-  return '<button class="toward mealbar' + up + '" onclick="openWeekMeals()"><span class="lbl">' + esc(MEAL_WORDING.bar) + '</span>' +
+  return '<button class="toward mealbar' + up + '" onclick="openDayMeals()"><span class="lbl">' + esc(MEAL_WORDING.bar) + '</span>' +
+    '<span class="more">' + t.eaten + ' of ' + t.meals + '</span>' +
     '<span class="g">' + n(t.caloriesEaten) + ' of ' + n(t.calories) + esc(MEAL_WORDING.calories) + '<br>' +
-      n(t.proteinEaten) + ' of ' + n(t.protein) + esc(MEAL_WORDING.protein) + '</span>' +
-    '<span class="more">' + t.eaten + ' of ' + t.meals + '</span></button>';
+      n(t.proteinEaten) + ' of ' + n(t.protein) + esc(MEAL_WORDING.protein) + '</span></button>';
 }
-function openWeekMeals(keepScroll) {
-  var week = BeastCore.getWeekDates(BeastCore.todayLocal());
-  var list = BeastCore.weekMeals(state.items, week);
+// Today's meals and nothing else (Chris, 2026-12-04): each with its time,
+// its numbers, the food as picked, and whether it is eaten.
+function openDayMeals() {
+  var today = BeastCore.todayLocal();
+  var meals = state.items.filter(function (it) { return BeastCore.isMeal(it) && BeastCore.isAvailable(it, today); });
+  meals.sort(function (x, y) { return (BeastCore.minutesOfDay(x.dueBy) || 0) - (BeastCore.minutesOfDay(y.dueBy) || 0); });
+  showSheet('<h2 style="font-size:20px;margin-bottom:8px">' + esc(MEAL_WORDING.bar) + '</h2>' +
+    meals.map(function (it) {
+      var done = BeastCore.isDone(state.log, it.id, today);
+      var pick = BeastCore.mealPick(it, state.mealPicks, today);
+      var line = [it.group, it.dueBy ? BeastCore.formatDueBy(it.dueBy) : '', BeastCore.mealLine(it)].filter(Boolean).join(' \u00B7 ');
+      return '<div class="weekmeal daymeal' + (done ? ' done' : '') + '"><b>' + esc(it.name) + '</b><span>' + esc(line) + '</span>' +
+        '<p>' + esc((pick ? MEAL_WORDING.swap + pick + ': ' : '') + BeastCore.mealFood(it, state.mealPicks, today)) + '</p>' +
+        '<p class="st" style="margin-top:6px">' + esc(done ? MEAL_WORDING.eaten : MEAL_WORDING.notYet) + '</p></div>';
+    }).join('') +
+    '<button class="btn" style="margin-top:14px" onclick="closeSheet()">Done</button>');
+}
+// The Week tab's meals: every meal of the week shown, and the way to the
+// grocery list. Nothing when the week has no meals.
+function weekMealsSection(week) {
+  var list = BeastCore.weekMeals ? BeastCore.weekMeals(state.items, week) : [];
+  if (!list.length) return '';
+  var key = 'weekly meals', isShut = !!shutSections()[key];
+  return '<button class="group-label' + (isShut ? ' shut' : '') + '" aria-expanded="' + (isShut ? 'false' : 'true') +
+      '" onclick="toggleSection(\'' + key + '\',\'' + attr(week[0]) + '\',false)"><b>' + esc(MEAL_WORDING.weekTitle) + '</b><span>' + list.length + '</span>' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
+    (isShut ? '' : '<div class="card" style="padding-top:4px;padding-bottom:4px">' + list.map(function (m) {
+      return '<div class="weekmeal"><b>' + esc(m.name) + '</b><span>' +
+        esc(m.times === 1 ? MEAL_WORDING.once : m.times + MEAL_WORDING.times) + '</span>' +
+        (m.food ? '<p>' + esc(m.food) + '</p>' : '') + '</div>';
+    }).join('') + '</div>' +
+    '<button class="btn sec" style="margin-top:12px" onclick="openGrocery(\'' + attr(week[0]) + '\')">' + esc(MEAL_WORDING.groceryBtn) + '</button>');
+}
+function openGrocery(weekStart, keepScroll) {
+  var week = BeastCore.getWeekDates(weekStart);
+  groceryWeek = week[0];
   var buy = BeastCore.groceryList ? BeastCore.groceryList(state.items, week) : [];
   var got = groceryGot(week[0]);
   // Ticking an ingredient redraws the sheet; it must not jump to the top.
   var scrollers = function () { return Array.prototype.slice.call(document.querySelectorAll('#sheet .modal, #sheet .modal > div')); };
   var y = keepScroll ? scrollers().map(function (el) { return el.scrollTop; }) : [];
-  var grocery = !buy.length ? '' : '<div class="grocery"><h3>' + esc(MEAL_WORDING.grocery) + '</h3>' +
-    '<p class="imeta" style="margin:4px 0 8px">' + esc(MEAL_WORDING.groceryText) + '</p>' +
-    buy.map(function (r) {
-      return '<button class="' + (got[r.key] ? 'got' : '') + '" aria-pressed="' + (got[r.key] ? 'true' : 'false') + '" data-key="' + attr(r.key) + '" onclick="toggleGrocery(this.getAttribute(\'data-key\'))">' +
-        '<span class="box">' + icon('check') + '</span><span class="nm">' + esc(r.name) + '</span>' +
-        '<span class="amt">' + esc(r.amount || (r.times + MEAL_WORDING.timesShort)) + '</span></button>';
-    }).join('') + '<h3 style="margin-top:22px">' + esc(MEAL_WORDING.mealsHead) + '</h3></div>';
-  showSheet('<h2 style="font-size:20px;margin-bottom:4px">' + esc(MEAL_WORDING.weekTitle) + '</h2>' +
-    '<p class="imeta" style="margin-bottom:8px">' + esc(MEAL_WORDING.weekText) + '</p>' + grocery +
-    list.map(function (m) {
-      return '<div class="weekmeal"><b>' + esc(m.name) + '</b><span>' +
-        esc(m.times === 1 ? MEAL_WORDING.once : m.times + MEAL_WORDING.times) + '</span>' +
-        (m.food ? '<p>' + esc(m.food) + '</p>' : '') + '</div>';
-    }).join('') +
+  var md = function (x) { return BeastCore.localToDate(x).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+  showSheet('<h2 style="font-size:20px;margin-bottom:2px">' + esc(MEAL_WORDING.grocery) + '</h2>' +
+    '<p class="imeta" style="margin-bottom:6px">' + esc(md(week[0]) + ' to ' + md(week[6])) + '</p>' +
+    (!buy.length ? '<p class="imeta">' + esc(MEAL_WORDING.groceryNone) + '</p>'
+      : '<div class="grocery"><p class="imeta" style="margin:4px 0 8px">' + esc(MEAL_WORDING.groceryText) + '</p>' +
+        buy.map(function (r) {
+          return '<button class="' + (got[r.key] ? 'got' : '') + '" aria-pressed="' + (got[r.key] ? 'true' : 'false') + '" data-key="' + attr(r.key) + '" onclick="toggleGrocery(this.getAttribute(\'data-key\'))">' +
+            '<span class="box">' + icon('check') + '</span><span class="nm">' + esc(r.name) + '</span>' +
+            '<span class="amt">' + esc(r.amount || (r.times + MEAL_WORDING.timesShort)) + '</span></button>';
+        }).join('') + '</div>') +
     '<button class="btn" style="margin-top:14px" onclick="closeSheet()">Done</button>');
   scrollers().forEach(function (el, i) { if (y[i]) el.scrollTop = y[i]; });
+}
+// How the week on screen went, or is going: the same card as Today's.
+function weekHow(week, today) {
+  if (!BeastCore.weekProgress || week[0] > today) return '';
+  var w = BeastCore.weekProgress(state.items, state.log, week, today);
+  if (!w.scheduled) return '';
+  var C = 226.2, over = week[6] < today;
+  return '<div class="weekhow"><h3>' + esc(over ? WEEK_WORDING.past : WEEK_WORDING.now) + '</h3><div class="summary' + (w.completeDays === 7 ? ' dayup' : '') + '">' +
+    '<div class="ring"><svg viewBox="0 0 84 84">' +
+      '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--surface2)" stroke-width="8"/>' +
+      '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--acc-line)" stroke-width="8" stroke-linecap="round" ' +
+        'stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - w.pct / 100)).toFixed(1) + '"' + (w.pct ? '' : ' opacity="0"') + '/></svg>' +
+      '<div class="pct"><div><b class="num' + (w.pct >= 100 ? ' full' : '') + '">' + w.pct + '<i>%</i></b><span>' + esc(WEEK_WORDING.pct) + '</span></div></div></div>' +
+    '<div class="figs">' +
+      '<div class="fig"><b class="num">' + w.completeDays + '<small class="of">of 7</small></b><span>' + esc(WEEK_WORDING.days) + '</span></div>' +
+      '<div class="fig"><b class="num">' + Number(w.points).toLocaleString() + '</b><span>' + esc(WEEK_WORDING.points) + '</span></div>' +
+    '</div></div></div>';
 }
 var openSwaps = {};   // item id -> true
 function toggleSwaps(id) {
@@ -5121,8 +5292,13 @@ function weekTab() {
     '<button class="arrow" onclick="shiftWeek(1)" aria-label="Next week"' + (week[0] >= b.last ? ' disabled' : '') + '>' + icon('next') + '</button></div>';
 
   var picker = '<div class="daypick">' + week.map(function (d, i) {
-    // Today is still open, so it gets no verdict dot until it is over.
-    var cls = d > today ? 'future' : d === today ? '' : BeastCore.dayResult(state.items, state.log, d).gate;
+    // A day with everything ticked gets the complete colour, a past day
+    // with anything missing the missed colour (Chris, 2026-12-04). Today is
+    // still open, so it gets no dot until it is complete or over. A day with
+    // nothing owed gets none.
+    var full = BeastCore.dayComplete && BeastCore.dayComplete(state.items, state.log, d);
+    var owed = state.items.some(function (it) { return BeastCore.isScheduled(it, d); });
+    var cls = d > today ? 'future' : full ? 'complete' : (d === today || !owed) ? '' : 'short';
     return '<button class="' + cls + (d === sel ? ' sel' : '') + '" onclick="pickDay(\'' + d + '\')">' +
       BeastCore.DAYS[i] + '<span class="dn">' + Number(d.slice(8)) + '</span></button>';
   }).join('') + '</div>';
@@ -5145,7 +5321,7 @@ function weekTab() {
     '</tr></thead><tbody>' + rows + '</tbody></table>';
 
   var past = week[6] < today ? '<p class="imeta" style="text-align:center;margin:2px 0 10px">' + esc(SONG_WORDING.pastWeek) + '</p>' : '';
-  return bar + picker + past + grid + itemList(sel);
+  return bar + weekHow(week, today) + picker + past + grid + itemList(sel) + weekMealsSection(week);
 }
 
 // Consent 2 can be changed here any time (its wording promises so), and
