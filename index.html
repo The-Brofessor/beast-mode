@@ -227,6 +227,17 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .swaps .pick { display: inline-flex; align-items: center; min-height: 36px; margin-top: 4px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc); color: var(--text); font-size: 13px; font-weight: 600; }
 .swaps .on b { color: var(--acc-ink); }
 .toward.mealbar .g { white-space: normal; line-height: 1.35; }
+.grocery { margin: 4px 0 18px; }
+.grocery h3 { font: 700 15px/1 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--acc-ink); margin: 14px 0 2px; }
+.grocery button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 6px 0; text-align: left; border-top: 1px solid var(--line); font-size: 15px; }
+.grocery button:first-of-type { border-top: 0; }
+.grocery .box { flex: 0 0 22px; height: 22px; border-radius: 6px; border: 2px solid var(--text3); display: inline-flex; align-items: center; justify-content: center; }
+.grocery .box .i { width: 14px; height: 14px; opacity: 0; }
+.grocery .nm { flex: 1; min-width: 0; }
+.grocery .amt { flex: 0 0 auto; color: var(--text2); font-weight: 600; }
+.grocery .got .box { background: var(--acc); border-color: var(--acc); color: var(--on-acc); }
+.grocery .got .box .i { opacity: 1; }
+.grocery .got .nm, .grocery .got .amt { color: var(--text3); text-decoration: line-through; }
 .weekmeal { padding: 12px 0; border-top: 1px solid var(--line); }
 .weekmeal:first-of-type { border-top: 0; }
 .weekmeal b { display: block; font-size: 15px; }
@@ -817,7 +828,7 @@ nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; box-shadow: 0 
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.28.0';
+var BUILT_AGAINST = '2.29.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -4874,8 +4885,26 @@ var MEAL_WORDING = {
   plan: 'The plan', have: 'Have this today', picked: 'Today\u2019s pick',
   bar: 'Meals', calories: ' calories', protein: ' g protein',
   weekTitle: 'This week\u2019s meals', weekText: 'Every meal on your plan this week, and how many times it comes up. Shop and prep from this.',
-  once: 'Once this week', times: ' times this week'
+  once: 'Once this week', times: ' times this week',
+  // The grocery list (2.29.0). DRAFT wording.
+  grocery: 'Grocery list', groceryText: 'What this week\u2019s meals take, as the plan is written. Swaps are not counted. Tap what you have.',
+  mealsHead: 'The meals', timesShort: ' times'
 };
+// What is already in the cart, by week: { '<Monday>': { '<key>': true } }.
+// Only this week's is kept.
+function groceryGot(weekStart) {
+  var g = state.groceryGot || {};
+  return g[weekStart] || {};
+}
+function toggleGrocery(key) {
+  var ws = BeastCore.getWeekDates(BeastCore.todayLocal())[0];
+  var got = groceryGot(ws);
+  if (got[key]) delete got[key]; else got[key] = true;
+  state.groceryGot = {};
+  state.groceryGot[ws] = got;
+  save();
+  openWeekMeals(true);
+}
 // A swap picked for a day: 1 or 2, or 0 for the plan's own food.
 function pickSwap(id, date, n) {
   state.mealPicks = state.mealPicks || {};
@@ -4895,16 +4924,30 @@ function mealBar(date, up) {
       n(t.proteinEaten) + ' of ' + n(t.protein) + esc(MEAL_WORDING.protein) + '</span>' +
     '<span class="more">' + t.eaten + ' of ' + t.meals + '</span></button>';
 }
-function openWeekMeals() {
-  var list = BeastCore.weekMeals(state.items, BeastCore.getWeekDates(BeastCore.todayLocal()));
+function openWeekMeals(keepScroll) {
+  var week = BeastCore.getWeekDates(BeastCore.todayLocal());
+  var list = BeastCore.weekMeals(state.items, week);
+  var buy = BeastCore.groceryList ? BeastCore.groceryList(state.items, week) : [];
+  var got = groceryGot(week[0]);
+  // Ticking an ingredient redraws the sheet; it must not jump to the top.
+  var scrollers = function () { return Array.prototype.slice.call(document.querySelectorAll('#sheet .modal, #sheet .modal > div')); };
+  var y = keepScroll ? scrollers().map(function (el) { return el.scrollTop; }) : [];
+  var grocery = !buy.length ? '' : '<div class="grocery"><h3>' + esc(MEAL_WORDING.grocery) + '</h3>' +
+    '<p class="imeta" style="margin:4px 0 8px">' + esc(MEAL_WORDING.groceryText) + '</p>' +
+    buy.map(function (r) {
+      return '<button class="' + (got[r.key] ? 'got' : '') + '" aria-pressed="' + (got[r.key] ? 'true' : 'false') + '" data-key="' + attr(r.key) + '" onclick="toggleGrocery(this.getAttribute(\'data-key\'))">' +
+        '<span class="box">' + icon('check') + '</span><span class="nm">' + esc(r.name) + '</span>' +
+        '<span class="amt">' + esc(r.amount || (r.times + MEAL_WORDING.timesShort)) + '</span></button>';
+    }).join('') + '<h3 style="margin-top:22px">' + esc(MEAL_WORDING.mealsHead) + '</h3></div>';
   showSheet('<h2 style="font-size:20px;margin-bottom:4px">' + esc(MEAL_WORDING.weekTitle) + '</h2>' +
-    '<p class="imeta" style="margin-bottom:8px">' + esc(MEAL_WORDING.weekText) + '</p>' +
+    '<p class="imeta" style="margin-bottom:8px">' + esc(MEAL_WORDING.weekText) + '</p>' + grocery +
     list.map(function (m) {
       return '<div class="weekmeal"><b>' + esc(m.name) + '</b><span>' +
         esc(m.times === 1 ? MEAL_WORDING.once : m.times + MEAL_WORDING.times) + '</span>' +
         (m.food ? '<p>' + esc(m.food) + '</p>' : '') + '</div>';
     }).join('') +
     '<button class="btn" style="margin-top:14px" onclick="closeSheet()">Done</button>');
+  scrollers().forEach(function (el, i) { if (y[i]) el.scrollTop = y[i]; });
 }
 var openSwaps = {};   // item id -> true
 function toggleSwaps(id) {

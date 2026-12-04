@@ -2125,7 +2125,7 @@ test('a meal carries its food, calories, protein and two swaps, through a link a
     detail: { food: ' 5 oz cooked chicken breast, 2 cups cooked white rice ', calories: '700', protein: 56.4, swap1: 'Shrimp and rice', swap2: '', junk: 1 } });
   assert.strictEqual(m.kind, 'meal');
   assert.strictEqual(m.core, false, 'a meal is not a key item unless the plan says so');
-  assert.deepStrictEqual(m.detail, { food: '5 oz cooked chicken breast, 2 cups cooked white rice', calories: 700, protein: 56, swap1: 'Shrimp and rice', swap2: '' });
+  assert.deepStrictEqual(m.detail, { food: '5 oz cooked chicken breast, 2 cups cooked white rice', calories: 700, protein: 56, swap1: 'Shrimp and rice', swap2: '', ingredients: '' });
   assert.strictEqual(C.mealLine(m), '700 calories, 56 g protein');
   assert.strictEqual(C.detailLine(m), '700 calories, 56 g protein');
   assert.strictEqual(C.itemSummary(m), '700 calories, 56 g protein');
@@ -2280,4 +2280,44 @@ test('the report carries the weigh-in and the meals when the day has them', () =
   assert.strictEqual('weight' in plain, false);
   assert.strictEqual('meals' in plain, false);
   assert.strictEqual(C.reportSummary(plain).weight, null);
+});
+
+// ── 2.29.0: the grocery list ────────────────────────────────────────────────
+test('an ingredient is read as amount, unit and name', () => {
+  assert.deepStrictEqual(C.parseIngredient('5 oz cooked chicken breast'), { qty: 5, unit: 'oz', name: 'cooked chicken breast' });
+  assert.deepStrictEqual(C.parseIngredient('1 1/2 cups cooked white rice.'), { qty: 1.5, unit: 'cup', name: 'cooked white rice' });
+  assert.deepStrictEqual(C.parseIngredient('1/2 cup liquid egg whites'), { qty: 0.5, unit: 'cup', name: 'liquid egg whites' });
+  assert.deepStrictEqual(C.parseIngredient('3 whole eggs'), { qty: 3, unit: '', name: 'whole eggs' });
+  assert.deepStrictEqual(C.parseIngredient('Salsa'), { qty: null, unit: '', name: 'Salsa' });
+  assert.deepStrictEqual(C.parseIngredient('1/0 cup nothing'), { qty: null, unit: '', name: '1/0 cup nothing' });
+  assert.strictEqual(C.parseIngredient('  '), null);
+});
+
+test('the grocery list adds the week up, by name and unit', () => {
+  const mk = (id, ingredients, over) => C.normalizeItem(Object.assign({ id, name: 'Meal ' + id, kind: 'meal', addedAt: '2026-11-01',
+    detail: { food: 'x', calories: 500, protein: 40, ingredients } }, over));
+  const week = C.getWeekDates('2026-12-02');
+  const list = C.groceryList([
+    mk('a', '3 whole eggs; 1/2 cup liquid egg whites; 1 cup dry rolled oats; salsa'),
+    mk('b', '5 oz cooked chicken breast; 2 cups cooked white rice', { freq: 'weekly', days: [0, 1, 2, 3, 4] }),
+    mk('c', '6 oz Cooked chicken breast; 1 banana', { freq: 'weekly', days: [5, 6] }),
+    mk('d', ''),
+    C.normalizeItem({ id: 'h', name: 'Walk', kind: 'habit', addedAt: '2026-11-01' })
+  ], week);
+  const by = {};
+  list.forEach(r => { by[r.name] = r; });
+  assert.strictEqual(by['Whole eggs'].amount, '21');
+  assert.strictEqual(by['Liquid egg whites'].amount, '3 1/2 cups');
+  assert.strictEqual(by['Dry rolled oats'].amount, '7 cups');
+  assert.strictEqual(by['Cooked chicken breast'].amount, '37 oz', '25 oz on work days and 12 oz on days off');
+  assert.strictEqual(by['Cooked white rice'].amount, '10 cups');
+  assert.strictEqual(by['Banana'].amount, '2');
+  assert.deepStrictEqual([by['Salsa'].amount, by['Salsa'].times], ['', 7]);
+  assert.deepStrictEqual(list.map(r => r.name), list.map(r => r.name).slice().sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1));
+  assert.deepStrictEqual(C.groceryList([], week), []);
+  // The field survives the trip to the phone and the draft check.
+  const sent = C.decodePayload(C.encodePayload('plan', { items: [mk('a', '3 whole eggs')], goals: [] }));
+  assert.strictEqual(sent.data.items[0].detail.ingredients, '3 whole eggs');
+  const bad = C.validateDraft(JSON.stringify({ items: [{ name: 'M', kind: 'meal', detail: { food: 'x', calories: 5, protein: 5, ingredients: 7 } }], goals: [] }), {});
+  assert.ok(!bad.ok);
 });

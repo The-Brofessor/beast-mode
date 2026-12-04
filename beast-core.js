@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.28.0';
+  var VERSION = '2.29.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -275,7 +275,10 @@ var BeastCore = (function () {
       { key: 'calories', label: 'Calories', type: 'text', hint: '700' },
       { key: 'protein', label: 'Protein, g', type: 'text', hint: '56' },
       { key: 'swap1', label: 'Swap 1', type: 'text' },
-      { key: 'swap2', label: 'Swap 2', type: 'text' }
+      { key: 'swap2', label: 'Swap 2', type: 'text' },
+      // What to buy for one serving, for the grocery list (2.29.0): each
+      // ingredient as amount, unit, name, split by ";".
+      { key: 'ingredients', label: 'Ingredients, for the grocery list', type: 'text', hint: '5 oz cooked chicken breast; 2 cups cooked white rice; 1 cup broccoli' }
     ]
   };
   var MAX_MEAL_TEXT = 600, MAX_MEAL_CALORIES = 5000, MAX_MEAL_PROTEIN = 400;
@@ -361,6 +364,73 @@ var BeastCore = (function () {
       out[at[key]].times += times;
     });
     return out;
+  }
+  /* The grocery list (2.29.0; Chris, 2026-12-04: "Yes, add ingredients").
+     A meal's detail.ingredients is what one serving takes, written
+     "3 whole eggs; 1/2 cup liquid egg whites; 1 cup dry rolled oats". The
+     amount and unit are read off the front of each; the rest is the name.
+     The same name in the same unit is added up across the week. Anything
+     with no amount in front is listed as written, with how many times. */
+  var GROCERY_UNITS = { oz: 'oz', ounce: 'oz', ounces: 'oz', lb: 'lb', lbs: 'lb', pound: 'lb', pounds: 'lb', g: 'g', gram: 'g', grams: 'g',
+    cup: 'cup', cups: 'cup', tbsp: 'tbsp', tablespoon: 'tbsp', tablespoons: 'tbsp', tsp: 'tsp', teaspoon: 'tsp', teaspoons: 'tsp',
+    scoop: 'scoop', scoops: 'scoop', slice: 'slice', slices: 'slice', can: 'can', cans: 'can' };
+  var GROCERY_PLURAL = { cup: 'cups', scoop: 'scoops', slice: 'slices', can: 'cans' };
+
+  // "1 1/2 cups cooked rice" -> { qty: 1.5, unit: 'cup', name: 'cooked rice' }
+  function parseIngredient(text) {
+    var t = String(text == null ? '' : text).trim().replace(/\.$/, '').trim();
+    if (!t) return null;
+    var m = /^(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?)\s+(.+)$/.exec(t);
+    if (!m) return { qty: null, unit: '', name: t };
+    var q = m[1], qty;
+    if (q.indexOf('/') !== -1) {
+      var parts = q.split(/\s+/), frac = parts[parts.length - 1].split('/');
+      if (!Number(frac[1])) return { qty: null, unit: '', name: t };
+      qty = (parts.length > 1 ? Number(parts[0]) : 0) + Number(frac[0]) / Number(frac[1]);
+    } else qty = Number(q);
+    var rest = m[2].trim(), first = rest.split(/\s+/)[0].toLowerCase();
+    var unit = GROCERY_UNITS[first] || '';
+    if (unit && rest.length > first.length) rest = rest.slice(first.length).trim();
+    else unit = '';
+    return { qty: qty, unit: unit, name: rest };
+  }
+
+  // 3.5 -> "3 1/2", 0.25 -> "1/4", 35 -> "35", 2.3 -> "2.3"
+  function groceryAmount(qty) {
+    var whole = Math.floor(qty + 1e-9), part = qty - whole;
+    var fr = [[0.25, '1/4'], [1 / 3, '1/3'], [0.5, '1/2'], [2 / 3, '2/3'], [0.75, '3/4']].filter(function (f) { return Math.abs(part - f[0]) < 0.02; })[0];
+    if (Math.abs(part) < 0.02) return String(whole);
+    if (fr) return (whole ? whole + ' ' : '') + fr[1];
+    return String(Math.round(qty * 10) / 10);
+  }
+
+  /* Everything the plan's meals take over those dates:
+     [{ key, name, amount, times }]. `amount` is the summed amount with its
+     unit ("35 oz", "3 1/2 cups", "21"), or '' for an ingredient written with
+     no amount. Sorted by name. Meals with no ingredients add nothing. */
+  function groceryList(items, dates) {
+    var at = {}, out = [];
+    (items || []).filter(isMeal).forEach(function (it) {
+      var times = (dates || []).filter(function (d) { return isAvailable(it, d); }).length;
+      if (!times) return;
+      String(it.detail.ingredients || '').split(/[;\n]/).forEach(function (raw) {
+        var p = parseIngredient(raw);
+        if (!p) return;
+        var key = (p.qty === null ? '?' : p.unit) + '|' + p.name.toLowerCase();
+        if (at[key] === undefined) { at[key] = out.length; out.push({ key: key, name: p.name, unit: p.unit, qty: p.qty === null ? null : 0, times: 0 }); }
+        var row = out[at[key]];
+        row.times += times;
+        if (p.qty !== null) row.qty += p.qty * times;
+      });
+    });
+    return out.map(function (r) {
+      var amount = '';
+      if (r.qty !== null) {
+        var unit = r.unit ? (r.qty > 1.001 && GROCERY_PLURAL[r.unit] ? GROCERY_PLURAL[r.unit] : r.unit) : '';
+        amount = groceryAmount(r.qty) + (unit ? ' ' + unit : '');
+      }
+      return { key: r.key, name: r.name.charAt(0).toUpperCase() + r.name.slice(1), amount: amount, times: r.times };
+    }).sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : a.name.toLowerCase() > b.name.toLowerCase() ? 1 : 0; });
   }
   function usesMetric(kind) { return kind === KINDS[0]; }   // exercise
 
@@ -529,7 +599,8 @@ var BeastCore = (function () {
         calories: mealNumber(detail.calories, MAX_MEAL_CALORIES),
         protein: mealNumber(detail.protein, MAX_MEAL_PROTEIN),
         swap1: mealText(detail.swap1),
-        swap2: mealText(detail.swap2)
+        swap2: mealText(detail.swap2),
+        ingredients: mealText(detail.ingredients)
       };
     } else {
       detail = {};
@@ -3444,7 +3515,7 @@ var BeastCore = (function () {
         if (!d.food || !String(d.food).trim()) errors.push(who + ': a meal needs its food and portions in detail.food.');
         if (!mealNumber(d.calories, MAX_MEAL_CALORIES)) errors.push(who + ': a meal needs detail.calories, a number from 1 to ' + MAX_MEAL_CALORIES + '.');
         if (!mealNumber(d.protein, MAX_MEAL_PROTEIN)) errors.push(who + ': a meal needs detail.protein in grams, a number from 1 to ' + MAX_MEAL_PROTEIN + '.');
-        ['food', 'swap1', 'swap2'].forEach(function (k) {
+        ['food', 'swap1', 'swap2', 'ingredients'].forEach(function (k) {
           if (d[k] !== undefined && (typeof d[k] !== 'string' || d[k].length > MAX_MEAL_TEXT)) {
             errors.push(who + ': detail.' + k + ' must be text under ' + MAX_MEAL_TEXT + ' characters.');
           }
@@ -3956,7 +4027,7 @@ var BeastCore = (function () {
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
-    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
+    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     buildReport: buildReport, reportSummary: reportSummary,
     INTAKE_VERSION: INTAKE_VERSION, INTAKE_LEGACY: INTAKE_LEGACY, INTAKE_SECTIONS: INTAKE_SECTIONS, intakeFields: intakeFields,
     routineSections: routineSections, visibleSections: visibleSections, visibleFields: visibleFields, intakeVersionOf: intakeVersionOf, routineBaseline: routineBaseline,
