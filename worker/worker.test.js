@@ -275,3 +275,31 @@ test('a phone Apple has forgotten is dropped, and unsubscribing forgets the phon
   await postTo('/unsubscribe', { id: 'r3' }, e);
   assert.ok(!kv.map.has('dev:r3'));
 });
+
+// ── a plan was sent (2026-12-04) ───────────────────────────────────────────
+
+test('the plan notice goes to the iPhone app by Apple, to a web app with no body, and to nobody else', async () => {
+  const kv = fakeKV({ 'dev:r1': JSON.stringify({ token: TOKEN }), 'sub:w1': sub() });
+  const { e } = await apnsEnv(kv);
+  await withApns(200, '', async calls => {
+    assert.deepStrictEqual(await W.notifyPlan(e, 'r1'), { sent: 1 });
+    assert.strictEqual(calls.length, 1);
+    assert.match(calls[0].url, new RegExp('/3/device/' + TOKEN + '$'));
+    assert.match(JSON.parse(calls[0].init.body).aps.alert.body, /updated your plan/);
+    assert.deepStrictEqual(await W.notifyPlan(e, 'nobody'), { sent: 0 });
+    assert.deepStrictEqual(await W.notifyPlan(e, ''), { sent: 0 });
+    assert.strictEqual(calls.length, 1);
+  });
+  await withFetch(201, async calls => {
+    assert.deepStrictEqual(await W.notifyPlan(e, 'w1'), { sent: 1 });
+    assert.strictEqual(calls[0].init.headers['content-length'], '0');
+  });
+  // A phone Apple no longer knows is forgotten.
+  await withApns(410, 'Unregistered', async () => {
+    assert.deepStrictEqual(await W.notifyPlan(e, 'r1'), { sent: 0 });
+  });
+  assert.strictEqual(kv.map.has('dev:r1'), false);
+  // No web address reaches it.
+  assert.strictEqual((await postTo('/notify', { id: 'w1' }, e)).status, 404);
+  assert.strictEqual((await postTo('/planSent', { id: 'w1' }, e)).status, 404);
+});

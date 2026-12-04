@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.27.0';
+  var VERSION = '2.28.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -321,6 +321,46 @@ var BeastCore = (function () {
       if (isDone(log, it.id, ymd)) { t.eaten++; t.caloriesEaten += it.detail.calories; t.proteinEaten += it.detail.protein; }
     });
     return t;
+  }
+  /* A swap picked for a day (2.28.0, meals stage 2). The phone keeps
+     picks as { '<item id>|<date>': 1 or 2 }, the log's own key. A swap is
+     written to match the meal's numbers (methods 7B), so a pick changes the
+     food shown and never the calories or protein. */
+  function mealPick(it, picks, ymd) {
+    if (!isMeal(it) || !picks) return 0;
+    var n = Number(picks[it.id + '|' + ymd]);
+    return (n === 1 || n === 2) && mealSwaps(it)[n - 1] ? n : 0;
+  }
+  // What the client is eating for that meal that day: the plan's food, or
+  // the swap they picked.
+  function mealFood(it, picks, ymd) {
+    var n = mealPick(it, picks, ymd);
+    return n ? String(mealSwaps(it)[n - 1]) : String(((it && it.detail) || {}).food || '');
+  }
+  // Today's meals for the coach: which are eaten, and any swap picked.
+  function mealDayLines(items, log, picks, ymd) {
+    return (items || []).filter(function (it) { return isMeal(it) && isAvailable(it, ymd); }).map(function (it) {
+      var n = mealPick(it, picks, ymd);
+      return (it.group ? it.group + ': ' : '') + it.name + (n ? ', swap ' + n + ' picked (' + mealFood(it, picks, ymd) + ')' : '') +
+        (isDone(log, it.id, ymd) ? ', eaten' : ', not yet');
+    });
+  }
+  /* The week's meals, for shopping and prep (meals stage 3): each different
+     meal once, with how many times it comes up in those dates. Two items
+     with the same food (a work-day and a day-off copy) count as one. */
+  function weekMeals(items, dates) {
+    var out = [], at = {};
+    (items || []).filter(isMeal).forEach(function (it) {
+      var times = (dates || []).filter(function (d) { return isAvailable(it, d); }).length;
+      if (!times) return;
+      var key = String(it.detail.food || it.name).trim().toLowerCase();
+      if (at[key] === undefined) {
+        at[key] = out.length;
+        out.push({ name: it.name, group: it.group || '', food: String(it.detail.food || ''), times: 0 });
+      }
+      out[at[key]].times += times;
+    });
+    return out;
   }
   function usesMetric(kind) { return kind === KINDS[0]; }   // exercise
 
@@ -2158,7 +2198,15 @@ var BeastCore = (function () {
       entries[it.id] = { n: it.name, t: e.completedAt || null };
     });
 
-    return {
+    // The day's weigh-in and meals go with it (2.28.0), so the dashboard
+    // shows them. Both are left out when the day has none.
+    var extra = {};
+    var lb = validWeight(opts.weight);
+    if (lb !== null) extra.weight = lb;
+    var mt = mealTotals(items, log, date);
+    if (mt.meals) extra.meals = mt;
+
+    return Object.assign({
       date: date,
       name: opts.name || '',
       gratitude: String(opts.gratitude || '').trim(),
@@ -2174,7 +2222,7 @@ var BeastCore = (function () {
         streak: opts.streak != null ? opts.streak : currentStreak(items, log, addDays(date, 1)),
         rank: opts.rank || ''
       }
-    };
+    }, extra);
   }
 
   // Percentages for the trainer's history view. Guards the empty day, since a
@@ -2193,7 +2241,9 @@ var BeastCore = (function () {
       dayPoints: s.dayPoints,
       streak: s.streak,
       rank: s.rank,
-      gratitude: r.gratitude || ''
+      gratitude: r.gratitude || '',
+      weight: validWeight(r.weight),
+      meals: r.meals && typeof r.meals === 'object' && r.meals.meals > 0 ? r.meals : null
     };
   }
 
@@ -2285,11 +2335,21 @@ var BeastCore = (function () {
   // The song for a day: the list turns one a day, and a song the client
   // disliked (votes[song] === 'down') is never played. null when every song
   // is disliked. The same day always gives the same song.
+  // The order is fixed by the whole list (2.28.0; Chris, 2026-12-03: "It
+  // can't just rotate 5 songs"): a day lands on its own place in the list,
+  // and a disliked song gives way to the next one that is not. So one
+  // dislike changes that song's days and no others, and a plan with a song
+  // for every day of the block plays each once.
   function songForDay(songs, ymd, votes) {
-    var ok = (songs || []).filter(function (x) { return !(votes && votes[x] === 'down'); });
-    if (!ok.length) return null;
+    var all = songs || [], len = all.length;
+    if (!len) return null;
     var n = daysBetween('2026-01-05', ymd);
-    return ok[((n % ok.length) + ok.length) % ok.length];
+    var at = ((n % len) + len) % len;
+    for (var i = 0; i < len; i++) {
+      var x = all[(at + i) % len];
+      if (!(votes && votes[x] === 'down')) return x;
+    }
+    return null;
   }
 
   // What the coach is told: liked and disliked, newest first, 20 each.
@@ -3661,14 +3721,30 @@ var BeastCore = (function () {
   // wipes the client's history and streak.
   function mergeDraft(existing, incoming, today) {
     today = today || todayLocal();
+    // A name can repeat in a plan (2.28.0): "Core: ..., set 1" on Monday
+    // and again on Thursday. Each incoming item takes its own existing one,
+    // the one on the same days first, and no existing item is taken twice.
     var byName = {};
-    (existing || []).forEach(function (it) { byName[matchKey(it.name)] = it; });
+    (existing || []).forEach(function (it) {
+      var k = matchKey(it.name);
+      (byName[k] = byName[k] || []).push(it);
+    });
+    var take = function (inc) {
+      var left = byName[matchKey(inc.name)] || [];
+      if (!left.length) return null;
+      var days = JSON.stringify(normalizeItem(Object.assign({}, inc, { id: left[0].id })).days);
+      var at = 0;
+      for (var i = 0; i < left.length; i++) {
+        if (JSON.stringify(left[i].days) === days) { at = i; break; }
+      }
+      return left.splice(at, 1)[0];
+    };
 
     var added = [], kept = [], changed = [];
     var usedIds = {};
 
     var items = incoming.map(function (inc) {
-      var prev = byName[matchKey(inc.name)];
+      var prev = take(inc);
       if (!prev) {
         added.push(inc.name);
         return normalizeItem(Object.assign({}, inc, { id: newId(), addedAt: today }));
@@ -3880,7 +3956,7 @@ var BeastCore = (function () {
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
-    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
+    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     buildReport: buildReport, reportSummary: reportSummary,
     INTAKE_VERSION: INTAKE_VERSION, INTAKE_LEGACY: INTAKE_LEGACY, INTAKE_SECTIONS: INTAKE_SECTIONS, intakeFields: intakeFields,
     routineSections: routineSections, visibleSections: visibleSections, visibleFields: visibleFields, intakeVersionOf: intakeVersionOf, routineBaseline: routineBaseline,

@@ -224,6 +224,14 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .ifood { font-size: 14px; color: var(--text2); margin-top: 5px; line-height: 1.4; }
 .swaps { margin: -4px 0 12px 54px; padding: 0 12px 0 0; }
 .swaps div { font-size: 14px; color: var(--text2); line-height: 1.4; margin-bottom: 8px; }
+.swaps .pick { display: inline-flex; align-items: center; min-height: 36px; margin-top: 4px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc); color: var(--text); font-size: 13px; font-weight: 600; }
+.swaps .on b { color: var(--acc-ink); }
+.toward.mealbar .g { white-space: normal; line-height: 1.35; }
+.weekmeal { padding: 12px 0; border-top: 1px solid var(--line); }
+.weekmeal:first-of-type { border-top: 0; }
+.weekmeal b { display: block; font-size: 15px; }
+.weekmeal span { display: block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--acc-ink); margin: 3px 0 4px; }
+.weekmeal p { font-size: 14px; color: var(--text2); line-height: 1.4; margin: 0; }
 .swaps b { display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin-bottom: 2px; }
 /* Under an item's row, outside its tick button: Watch (the exercise's
    video) and Play song. Lined up with the item's name. */
@@ -809,7 +817,7 @@ nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; box-shadow: 0 
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.27.0';
+var BUILT_AGAINST = '2.28.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -865,6 +873,11 @@ function mark(size, alt) {
 var BADGE = { volt: '#C8F03C', ember: '#FF5A1F', dark: '#16191E', grey: '#8A919C', black: '#0B0D10', ray: '#A9CC2E' };
 function badge(level, cls) {
   var n = Math.min(5, Math.max(1, Math.floor(Number(level)) || 1));
+  // The rank-up screen shows it at 176 px, so it takes the large cut; if
+  // that file is not on the phone (offline, not cached) the small one shows.
+  if (cls === 'rk') {
+    return '<img class="rk" src="icons/rank-' + n + '-lg.png" onerror="this.onerror=null;this.src=this.src.split(/-lg/).join(String())" alt="">';
+  }
   return '<img class="' + (cls || 'badge') + '" src="icons/rank-' + n + '.png" alt="">';
 }
 
@@ -992,11 +1005,24 @@ async function sendStatus(finalOff) {
   // actually saw, never the version this code happens to carry.
   if (needsWelcome()) return;
   try {
-    await fetch(COACH_URL + '/status', {
+    var res = await fetch(COACH_URL + '/status', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ token: state.clientToken, status: statusBody(!finalOff),
         sharingVersion: state.welcomeVersion || undefined })
     });
+    // The server said no to the numbers themselves (2026-12-03: a refused
+    // status went unseen for three days). Kept on the phone, shown in the
+    // hidden readout, and cleared by the next one it takes. The server keeps
+    // its own note for the dashboard.
+    if (res.status === 400) {
+      var why = '';
+      try { why = String((await res.json()).error || ''); } catch (e2) { why = ''; }
+      state.statusRefused = { at: new Date().toISOString(), why: why.slice(0, 120) };
+      save();
+    } else if (res.ok && state.statusRefused) {
+      delete state.statusRefused;
+      save();
+    }
   } catch (e) { /* offline: the next change or open sends the current numbers */ }
 }
 
@@ -2493,8 +2519,18 @@ function songsBack(btn) {
 var SONG_WORDING = {
   like: 'Like this song', dislike: 'Not this song',
   none: 'No song today. The Brofessor has been told.', back: 'Bring them back',
-  thisWeek: 'Back to this week', pastWeek: 'Prior week. For review only.'
+  thisWeek: 'Back to this week', pastWeek: 'Prior week. For review only.',
+  tunes: 'Ask The Brofessor for tunes', tunesAsk: 'Give me a new song for {item} today.'
 };
+// Chris, 2026-12-03: "an 'Ask the Brofessor for Tunes' button". It asks in
+// the chat, where his song rules and the client's likes already apply.
+function canAskTunes() { return coachAvailable() && consentGiven(1); }
+function askTunes(id) {
+  var it = state.items.filter(function (x) { return x.id === id; })[0];
+  if (!it || !canAskTunes()) return;
+  go('coach');
+  askCoach(SONG_WORDING.tunesAsk.replace('{item}', it.name));
+}
 
 /* ── feedback ──────────────────────────────────────────────────────────── */
 
@@ -2784,7 +2820,8 @@ function sendDay() {
   var p = progress();
   var report = BeastCore.buildReport(state.items, state.log, today, {
     name: state.profile.name, gratitude: g,
-    points: p.points, streak: p.streak, rank: p.level.rank
+    points: p.points, streak: p.streak, rank: p.level.rank,
+    weight: (state.weightLog || {})[today]
   });
   var code = BeastCore.encodePayload('report', report);
   var msg = (state.profile.name || 'Me') + ' - ' + today + '\n' +
@@ -2978,6 +3015,8 @@ function coachState() {
     weight: BeastCore.weightSummary(state.weightLog, today),
     // The meal plan, so the coach can always talk about it (methods 4b).
     meals: BeastCore.mealLines ? BeastCore.mealLines(state.items) : [],
+    // Today's meals: which are eaten, and any swap picked (2.28.0).
+    mealsToday: BeastCore.mealDayLines ? BeastCore.mealDayLines(state.items, state.log, state.mealPicks, today) : [],
     // Where day-one points come from, so the coach never guesses (step 5).
     startPoints: BeastCore.startPoints(state.starts, state.perfectWeek || BeastCore.perfectWeek(state.items)),
     // The new day, so the coach can talk it through (Chris, 2026-09-25).
@@ -4603,7 +4642,10 @@ function sizeReadout() {
     'Scrolled ' + Math.round(window.scrollX) + ', ' + Math.round(window.scrollY),
     'Tab bar ' + (box ? Math.round(box.left) + ' to ' + Math.round(box.right) + ', bottom ' + Math.round(box.bottom) : 'none'),
     '16px text measures ' + em + 'px',
-    'Core ' + BeastCore.VERSION + (isNativeApp() ? ', iPhone app' : ', web')
+    'Core ' + BeastCore.VERSION + (isNativeApp() ? ', iPhone app' : ', web'),
+    state && state.statusRefused
+      ? 'Progress not taken by the server ' + String(state.statusRefused.at).slice(0, 16).replace('T', ' ') + ': ' + (state.statusRefused.why || 'no reason given')
+      : 'Progress: no refusal on record'
   ].join('\n');
 }
 function sizeTap() {
@@ -4733,6 +4775,7 @@ function todayTab() {
       (open.length > 1 ? '<span class="more">+' + (open.length - 1) + '</span>' : '') + '</button>';
   }
 
+  html += mealBar(today, up);
   html += reminderNudge();
   html += itemList(today);
 
@@ -4825,7 +4868,44 @@ function clockOf(iso) {
 
 // A meal's swaps open under it on a tap (2.26.0). DRAFT wording.
 var OPTIONAL_WORDING = 'Optional';
-var MEAL_WORDING = { show: 'See swaps', hide: 'Hide swaps', swap: 'Swap ' };
+var MEAL_WORDING = {
+  show: 'See swaps', hide: 'Hide swaps', swap: 'Swap ',
+  // Stage 2 and 3 (2.28.0). DRAFT wording.
+  plan: 'The plan', have: 'Have this today', picked: 'Today\u2019s pick',
+  bar: 'Meals', calories: ' calories', protein: ' g protein',
+  weekTitle: 'This week\u2019s meals', weekText: 'Every meal on your plan this week, and how many times it comes up. Shop and prep from this.',
+  once: 'Once this week', times: ' times this week'
+};
+// A swap picked for a day: 1 or 2, or 0 for the plan's own food.
+function pickSwap(id, date, n) {
+  state.mealPicks = state.mealPicks || {};
+  var k = BeastCore.logKey(id, date);
+  if (n) state.mealPicks[k] = n; else delete state.mealPicks[k];
+  save();
+  render();
+}
+// The day's calories and protein, eaten of planned. Opens the week's meals.
+function mealBar(date, up) {
+  if (!BeastCore.mealTotals) return '';
+  var t = BeastCore.mealTotals(state.items, state.log, date);
+  if (!t.meals) return '';
+  var n = function (v) { return Number(v).toLocaleString(); };
+  return '<button class="toward mealbar' + up + '" onclick="openWeekMeals()"><span class="lbl">' + esc(MEAL_WORDING.bar) + '</span>' +
+    '<span class="g">' + n(t.caloriesEaten) + ' of ' + n(t.calories) + esc(MEAL_WORDING.calories) + '<br>' +
+      n(t.proteinEaten) + ' of ' + n(t.protein) + esc(MEAL_WORDING.protein) + '</span>' +
+    '<span class="more">' + t.eaten + ' of ' + t.meals + '</span></button>';
+}
+function openWeekMeals() {
+  var list = BeastCore.weekMeals(state.items, BeastCore.getWeekDates(BeastCore.todayLocal()));
+  showSheet('<h2 style="font-size:20px;margin-bottom:4px">' + esc(MEAL_WORDING.weekTitle) + '</h2>' +
+    '<p class="imeta" style="margin-bottom:8px">' + esc(MEAL_WORDING.weekText) + '</p>' +
+    list.map(function (m) {
+      return '<div class="weekmeal"><b>' + esc(m.name) + '</b><span>' +
+        esc(m.times === 1 ? MEAL_WORDING.once : m.times + MEAL_WORDING.times) + '</span>' +
+        (m.food ? '<p>' + esc(m.food) + '</p>' : '') + '</div>';
+    }).join('') +
+    '<button class="btn" style="margin-top:14px" onclick="closeSheet()">Done</button>');
+}
 var openSwaps = {};   // item id -> true
 function toggleSwaps(id) {
   if (openSwaps[id]) delete openSwaps[id]; else openSwaps[id] = true;
@@ -4865,6 +4945,9 @@ function itemCard(it, date, section) {
     // Every song on the item is disliked: say so, and offer them back.
     acts += '<span class="songnote">' + esc(SONG_WORDING.none) + '</span>' +
       '<button class="songbtn" data-songs="' + attr(noteSong.songs.join('\n')) + '" onclick="songsBack(this)">' + esc(SONG_WORDING.back) + '</button>';
+  }
+  if (noteSong && date === BeastCore.todayLocal() && canAskTunes()) {
+    acts += '<button class="songbtn" onclick="askTunes(\'' + attr(it.id) + '\')">' + esc(SONG_WORDING.tunes) + '</button>';
   }
 
   // Right-hand side: the finish time once done (or "Late"), else the due time.
@@ -4943,14 +5026,26 @@ function itemCard(it, date, section) {
   }
 
   var meal = BeastCore.isMeal && BeastCore.isMeal(it);
-  var food = meal ? it.detail.food : '';
+  // The food shown is the plan's, or the swap picked for this day (2.28.0).
+  var pick = meal && BeastCore.mealPick ? BeastCore.mealPick(it, state.mealPicks, date) : 0;
+  var food = meal ? (pick ? BeastCore.mealFood(it, state.mealPicks, date) : it.detail.food) : '';
+  if (pick) meta = MEAL_WORDING.swap + pick + (meta ? ' \u00B7 ' + meta : '');
   var swapList = meal ? BeastCore.mealSwaps(it) : [];
   if (swapList.length) {
     values += '<button class="logbtn" aria-expanded="' + (openSwaps[it.id] ? 'true' : 'false') + '" onclick="toggleSwaps(\'' + attr(it.id) + '\')">' +
       esc(openSwaps[it.id] ? MEAL_WORDING.hide : MEAL_WORDING.show) + '</button>';
     if (openSwaps[it.id]) {
-      values += '<div class="swaps">' + swapList.map(function (s, i) {
-        return '<div><b>' + esc(MEAL_WORDING.swap + (i + 1)) + '</b>' + esc(s) + '</div>';
+      // The plan's food and each swap; the one in force says so, the others
+      // can be picked. A prior week is for review only.
+      var rows = [{ n: 0, label: MEAL_WORDING.plan, text: it.detail.food }].concat(swapList.map(function (s, i) {
+        return { n: i + 1, label: MEAL_WORDING.swap + (i + 1), text: s };
+      }));
+      values += '<div class="swaps">' + rows.map(function (r) {
+        var on = r.n === pick;
+        if (!r.n && !pick) return '';   // the plan's food is already on the card
+        return '<div' + (on ? ' class="on"' : '') + '><b>' + esc(r.label + (on ? ' \u00B7 ' + MEAL_WORDING.picked : '')) + '</b>' + esc(r.text) +
+          (on || locked ? '' : '<br><button class="pick" onclick="pickSwap(\'' + attr(it.id) + '\',\'' + attr(date) + '\',' + r.n + ')">' + esc(MEAL_WORDING.have) + '</button>') +
+          '</div>';
       }).join('') + '</div>';
     }
   }

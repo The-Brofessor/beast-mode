@@ -179,6 +179,39 @@ async function deviceTest(req, env) {
   return out.status === 200 ? json({ ok: true }) : json({ error: 'Apple said no: ' + (out.reason || out.status), status: out.status, reason: out.reason }, 502);
 }
 
+/* A plan was sent to this phone (2026-12-04). Called only by the coach
+   worker over a service binding (src/entry.js); no address on the internet
+   reaches it. The words are fixed here, so the caller can send this one
+   notice and nothing else. The iPhone app gets it from Apple; a web app gets
+   the usual push with no body, which its service worker words itself.
+   DRAFT wording, awaiting Chris. */
+const PLAN_ALERT = { title: 'Beast Mode', body: 'Your coach updated your plan. Open the app to see it.' };
+
+export async function notifyPlan(env, id) {
+  if (typeof id !== 'string' || !id || id.length > 100) return { sent: 0 };
+  const dev = await env.SUBS.get('dev:' + id);
+  if (dev && apnsReady(env)) {
+    let rec;
+    try { rec = JSON.parse(dev); } catch { rec = null; }
+    if (rec && rec.token) {
+      const out = await sendApns(rec.token, PLAN_ALERT, env);
+      if (out.status === 410 || out.reason === 'BadDeviceToken' || out.reason === 'Unregistered') await env.SUBS.delete('dev:' + id);
+      if (out.status === 200) return { sent: 1 };
+    }
+  }
+  const sub = await env.SUBS.get('sub:' + id);
+  if (sub) {
+    let rec;
+    try { rec = JSON.parse(sub); } catch { rec = null; }
+    if (rec && rec.endpoint) {
+      const status = await sendPush({ endpoint: rec.endpoint }, env);
+      if (status === 404 || status === 410) await env.SUBS.delete('sub:' + id);
+      if (status >= 200 && status < 300) return { sent: 1 };
+    }
+  }
+  return { sent: 0 };
+}
+
 // ── routes ─────────────────────────────────────────────────────────────────
 
 async function subscribe(req, env) {

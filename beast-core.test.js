@@ -2213,3 +2213,71 @@ test('an optional item is on the day, earns points, and is never owed', () => {
   const m = C.mergeDraft([lunch], [{ name: 'Lunch', kind: 'habit', group: 'Lunch', freq: 'daily', core: false, optional: true }], mon);
   assert.deepStrictEqual(m.changed, ['Lunch']);
 });
+
+// ── 2.28.0 ──────────────────────────────────────────────────────────────────
+test('songs keep a fixed order, and a dislike moves only that song\'s days', () => {
+  const songs = ['A - 1', 'B - 2', 'C - 3', 'D - 4', 'E - 5'];
+  const days = [];
+  for (let i = 1; i <= 10; i++) days.push('2026-12-' + String(i).padStart(2, '0'));
+  const before = days.map(d => C.songForDay(songs, d, {}));
+  assert.strictEqual(new Set(before.slice(0, 5)).size, 5);
+  const gone = before[0];
+  const after = days.map(d => C.songForDay(songs, d, { [gone]: 'down' }));
+  after.forEach((x, i) => {
+    assert.notStrictEqual(x, gone);
+    if (before[i] !== gone) assert.strictEqual(x, before[i]);
+  });
+  assert.strictEqual(C.songForDay([], '2026-12-01', {}), null);
+});
+
+test('a draft with a repeated name gives each item its own id', () => {
+  const mk = (days) => ({ name: 'Core: Crunches, set 1', kind: 'habit', freq: 'weekly', days });
+  const first = C.mergeDraft([], [mk([0]), mk([3]), { name: 'Walk', kind: 'habit' }], '2026-12-01');
+  assert.strictEqual(new Set(first.items.map(i => i.id)).size, 3);
+  // The same draft again changes nothing, in either order.
+  const again = C.mergeDraft(first.items, [mk([3]), mk([0]), { name: 'Walk', kind: 'habit' }], '2026-12-04');
+  assert.deepStrictEqual([again.added, again.changed, again.removed], [[], [], []]);
+  assert.strictEqual(new Set(again.items.map(i => i.id)).size, 3);
+  const thu = first.items.find(i => i.days[0] === 3);
+  assert.strictEqual(again.items[0].id, thu.id);
+  // One fewer copy removes one; one more adds one.
+  assert.deepStrictEqual(C.mergeDraft(first.items, [mk([0]), { name: 'Walk', kind: 'habit' }]).removed, ['Core: Crunches, set 1']);
+  assert.deepStrictEqual(C.mergeDraft(first.items, [mk([0]), mk([3]), mk([4]), { name: 'Walk', kind: 'habit' }]).added, ['Core: Crunches, set 1']);
+});
+
+test('a swap picked for a day shows that food and keeps the numbers', () => {
+  const meal = C.normalizeItem({ id: 'm1', name: 'Chicken and rice', kind: 'meal', group: 'Lunch', addedAt: '2026-11-01',
+    detail: { food: '5 oz chicken, 2 cups rice', calories: 700, protein: 56, swap1: '6 oz shrimp, 2 cups rice' } });
+  const off = C.normalizeItem({ id: 'm2', name: 'Chicken and rice, days off', kind: 'meal', group: 'Lunch', addedAt: '2026-11-01', freq: 'weekly', days: [5, 6],
+    detail: { food: '5 oz chicken, 2 cups rice', calories: 700, protein: 56 } });
+  const picks = { 'm1|2026-12-02': 1, 'm1|2026-12-03': 2 };
+  assert.strictEqual(C.mealPick(meal, picks, '2026-12-02'), 1);
+  assert.strictEqual(C.mealFood(meal, picks, '2026-12-02'), '6 oz shrimp, 2 cups rice');
+  assert.strictEqual(C.mealPick(meal, picks, '2026-12-03'), 0);   // no second swap
+  assert.strictEqual(C.mealFood(meal, picks, '2026-12-04'), '5 oz chicken, 2 cups rice');
+  const log = {};
+  C.markDone(log, meal, '2026-12-02', true);
+  assert.deepStrictEqual(C.mealDayLines([meal], log, picks, '2026-12-02'),
+    ['Lunch: Chicken and rice, swap 1 picked (6 oz shrimp, 2 cups rice), eaten']);
+  // The week: the daily meal and its day-off copy are one line.
+  const week = C.getWeekDates('2026-12-02');
+  const wm = C.weekMeals([meal, off], week);
+  assert.strictEqual(wm.length, 1);
+  assert.strictEqual(wm[0].times, 9);
+});
+
+test('the report carries the weigh-in and the meals when the day has them', () => {
+  const meal = C.normalizeItem({ id: 'm1', name: 'Lunch bowl', kind: 'meal', addedAt: '2026-11-01', detail: { food: 'x', calories: 700, protein: 56 } });
+  const log = {};
+  C.markDone(log, meal, '2026-12-02', true);
+  const r = C.buildReport([meal], log, '2026-12-02', { weight: '196.44' });
+  assert.strictEqual(r.weight, 196.4);
+  assert.strictEqual(r.meals.caloriesEaten, 700);
+  const s = C.reportSummary(r);
+  assert.strictEqual(s.weight, 196.4);
+  assert.strictEqual(s.meals.proteinEaten, 56);
+  const plain = C.buildReport([C.normalizeItem({ id: 'h1', name: 'Walk', kind: 'habit' })], {}, '2026-12-02', { weight: 9 });
+  assert.strictEqual('weight' in plain, false);
+  assert.strictEqual('meals' in plain, false);
+  assert.strictEqual(C.reportSummary(plain).weight, null);
+});
