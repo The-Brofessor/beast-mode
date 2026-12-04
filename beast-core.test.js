@@ -2125,7 +2125,7 @@ test('a meal carries its food, calories, protein and two swaps, through a link a
     detail: { food: ' 5 oz cooked chicken breast, 2 cups cooked white rice ', calories: '700', protein: 56.4, swap1: 'Shrimp and rice', swap2: '', junk: 1 } });
   assert.strictEqual(m.kind, 'meal');
   assert.strictEqual(m.core, false, 'a meal is not a key item unless the plan says so');
-  assert.deepStrictEqual(m.detail, { food: '5 oz cooked chicken breast, 2 cups cooked white rice', calories: 700, protein: 56, swap1: 'Shrimp and rice', swap2: '', ingredients: '' });
+  assert.deepStrictEqual(m.detail, { food: '5 oz cooked chicken breast, 2 cups cooked white rice', calories: 700, protein: 56, carbs: 0, fat: 0, swap1: 'Shrimp and rice', swap2: '', ingredients: '' });
   assert.strictEqual(C.mealLine(m), '700 calories, 56 g protein');
   assert.strictEqual(C.detailLine(m), '700 calories, 56 g protein');
   assert.strictEqual(C.itemSummary(m), '700 calories, 56 g protein');
@@ -2164,7 +2164,7 @@ test('meals sit in their sections through the day, add up, and are told to the c
   assert.deepStrictEqual(C.dayLayout(items, '2026-09-21').map(s => s.name),
     ['Breakfast', 'Lunch', 'Pre-workout meal', 'Legs Day', 'After the workout', 'Dinner']);
   let log = {};
-  assert.deepStrictEqual(C.mealTotals(items, log, '2026-09-21'), { meals: 5, eaten: 0, calories: 2940, protein: 226, caloriesEaten: 0, proteinEaten: 0 });
+  assert.deepStrictEqual(C.mealTotals(items, log, '2026-09-21'), { meals: 5, eaten: 0, calories: 2940, protein: 226, carbs: 0, fat: 0, caloriesEaten: 0, proteinEaten: 0, carbsEaten: 0, fatEaten: 0, logged: 0, extra: 0 });
   log = C.markDone(log, items[4], '2026-09-21', true);
   const t = C.mealTotals(items, log, '2026-09-21');
   assert.deepStrictEqual([t.eaten, t.caloriesEaten, t.proteinEaten], [1, 760, 46]);
@@ -2358,4 +2358,101 @@ test('a coach reply is read into paragraphs, steps and bold, with no marks left 
   assert.deepStrictEqual(C.replyInline('<b>x</b>'), [{ b: false, t: '<b>x</b>' }], 'text only: the app escapes it');
   assert.deepStrictEqual(C.replyBlocks(''), []);
   assert.deepStrictEqual(C.replyBlocks('2026. A year.'), [{ type: 'p', lines: ['2026. A year.'] }], 'a year is not a step number');
+});
+
+// ── 2.30.0: the food log ──────────────────────────────────────────────────
+test('a found food is worked out by grams, ounces and servings, each number with its unit', () => {
+  const chicken = C.cleanFood({ key: 'usda:171077', name: 'Chicken breast, grilled', src: 'usda',
+    per100: { calories: 165, protein: 31, carbs: 0, fat: 3.6 }, serving: { grams: 140, label: '1 breast' } });
+  assert.deepStrictEqual(C.foodUnits(chicken), ['serving', 'g', 'oz']);
+  assert.deepStrictEqual(C.foodMacros(chicken, 200, 'g'), { grams: 200, calories: 330, protein: 62, carbs: 0, fat: 7.2 });
+  assert.strictEqual(C.foodMacros(chicken, 5, 'oz').calories, 234);
+  assert.strictEqual(C.foodMacros(chicken, 2, 'serving').grams, 280);
+  assert.strictEqual(C.foodAmountText(chicken, 200, 'g'), '200 g');
+  assert.strictEqual(C.foodAmountText(chicken, 1, 'serving'), '1 serving (1 breast)');
+  assert.strictEqual(C.foodAmountText(chicken, 2, 'serving'), '2 servings (1 breast each)');
+  assert.strictEqual(C.foodMacros(chicken, 0, 'g'), null);
+  assert.strictEqual(C.foodMacros(chicken, 99999, 'g'), null);
+  assert.strictEqual(C.foodMacros(chicken, 3, 'cup'), null);
+
+  // A food typed from a label is per serving and nothing else.
+  const bar = C.cleanFood({ name: 'Protein bar', own: { calories: 210, protein: 20, carbs: 23, fat: 7 } });
+  assert.strictEqual(bar.src, 'own');
+  assert.deepStrictEqual(C.foodUnits(bar), ['serving']);
+  assert.deepStrictEqual(C.foodMacros(bar, 1.5, 'serving'), { grams: null, calories: 315, protein: 30, carbs: 34.5, fat: 10.5 });
+  assert.strictEqual(C.foodMacros(bar, 100, 'g'), null);
+
+  // Not a food.
+  assert.strictEqual(C.cleanFood({ name: 'x' }), null);
+  assert.strictEqual(C.cleanFood({ name: '', per100: { calories: 1, protein: 1, carbs: 1, fat: 1 } }), null);
+  assert.strictEqual(C.cleanFood({ name: 'x', per100: { calories: 5000, protein: 1, carbs: 1, fat: 1 } }), null);
+  assert.strictEqual(C.cleanFood({ name: 'x', per100: { calories: 100, protein: 'a', carbs: 1, fat: 1 } }), null);
+});
+
+test('the day counts what was really eaten: the plan when ticked, the logged food in its place, extras on top', () => {
+  const meal = (name, cal, p, c, f) => C.normalizeItem({ kind: 'meal', name, freq: 'daily', addedAt: '2026-11-01',
+    detail: { food: name, calories: cal, protein: p, carbs: c, fat: f } });
+  const a = meal('Eggs and oats', 600, 40, 60, 20), b = meal('Chicken and rice', 700, 56, 80, 14), c = meal('Steak and potatoes', 800, 60, 70, 30);
+  const items = [a, b, c], day = '2026-12-04', foodLog = {};
+  let log = {};
+  log = C.markDone(log, a, day, true);
+  const pizza = { key: 'usda:1', name: 'Pizza, cheese', src: 'usda', per100: { calories: 266, protein: 11, carbs: 33, fat: 10 } };
+  const bar = { name: 'Protein bar', own: { calories: 210, protein: 20, carbs: 23, fat: 7 } };
+  C.addFood(foodLog, day, C.foodEntry(pizza, 300, 'g', { meal: b.id, id: 'f1' }));
+  C.addFood(foodLog, day, C.foodEntry(bar, 1, 'serving', { id: 'f2' }));
+
+  const t = C.mealTotals(items, log, day, foodLog);
+  assert.deepStrictEqual([t.meals, t.eaten, t.logged, t.extra], [3, 2, 2, 1]);
+  assert.deepStrictEqual([t.calories, t.protein, t.carbs, t.fat], [2100, 156, 210, 64]);
+  // 600 planned and ticked + 798 pizza in place of lunch + 210 bar.
+  assert.deepStrictEqual([t.caloriesEaten, t.proteinEaten, t.carbsEaten, t.fatEaten], [1608, 93, 182, 57]);
+
+  // With no food log it is as it was.
+  const old = C.mealTotals(items, log, day);
+  assert.deepStrictEqual([old.eaten, old.caloriesEaten, old.proteinEaten, old.logged], [1, 600, 40, 0]);
+
+  // The coach reads what was eaten.
+  const lines = C.mealDayLines(items, log, {}, day, foodLog);
+  assert.match(lines[1], /Chicken and rice, ate something else\. Pizza, cheese, 300 g: 798 calories, 33 g protein, 99 g carbs, 30 g fat/);
+  assert.match(lines[3], /^Also logged: Protein bar, 1 serving: 210 calories/);
+  assert.match(lines[4], /^Eaten so far today: 1608 calories, 93 g protein, 182 g carbs, 57 g fat\. Planned for the day: 2100 calories, 156 g protein, 210 g carbs, 64 g fat\.$/);
+  assert.strictEqual(C.mealDayLines(items, log, {}, day).length, 3, 'no food log, no extra lines');
+
+  // The report carries it, and a day with only logged food still has meals.
+  const r = C.buildReport(items, log, day, { foodLog });
+  assert.strictEqual(r.meals.caloriesEaten, 1608);
+  assert.strictEqual(C.reportSummary(r).meals.fatEaten, 57);
+  const bare = C.buildReport([], {}, day, { foodLog });
+  assert.deepStrictEqual([bare.meals.meals, bare.meals.logged, bare.meals.caloriesEaten], [0, 2, 1008]);
+  assert.ok(C.reportSummary(bare).meals);
+
+  // Taking a food back, and old days dropping off.
+  C.removeFood(foodLog, day, 'f1');
+  assert.strictEqual(C.mealTotals(items, log, day, foodLog).eaten, 1);
+  C.removeFood(foodLog, day, 'f2');
+  assert.deepStrictEqual(foodLog, {});
+  foodLog['2026-10-01'] = [C.foodEntry(bar, 1, 'serving')];
+  C.addFood(foodLog, day, C.foodEntry(bar, 1, 'serving'));
+  assert.deepStrictEqual(Object.keys(foodLog), [day]);
+  assert.strictEqual(C.foodEntry(bar, 0, 'serving'), null);
+});
+
+test('recent foods: newest first, one of each, with the last amount', () => {
+  const f = n => ({ key: 'usda:' + n, name: 'Food ' + n, src: 'usda', per100: { calories: 100, protein: 10, carbs: 10, fat: 2 } });
+  let r = C.rememberFood([], f(1), 100, 'g', '2026-12-01');
+  r = C.rememberFood(r, f(2), 2, 'oz', '2026-12-02');
+  r = C.rememberFood(r, f(1), 150, 'g', '2026-12-03');
+  assert.deepStrictEqual(r.map(x => [x.food.key, x.qty, x.unit]), [['usda:1', 150, 'g'], ['usda:2', 2, 'oz']]);
+  for (let i = 3; i < 60; i++) r = C.rememberFood(r, f(i), 100, 'g', '2026-12-04');
+  assert.strictEqual(r.length, 40);
+  assert.strictEqual(C.rememberFood(r, null, 1, 'g', 'x').length, 40);
+});
+
+test('a meal carries carbs and fat when the plan gives them, and an older plan without them still passes', () => {
+  const it = C.normalizeItem({ kind: 'meal', name: 'Chicken and rice', freq: 'daily', detail: { food: 'x', calories: 700, protein: 56, carbs: 80, fat: 14 } });
+  assert.strictEqual(C.mealLine(it), '700 calories, 56 g protein, 80 g carbs, 14 g fat');
+  const old = C.normalizeItem({ kind: 'meal', name: 'Old', freq: 'daily', detail: { food: 'x', calories: 700, protein: 56 } });
+  assert.deepStrictEqual([old.detail.carbs, old.detail.fat], [0, 0]);
+  assert.strictEqual(C.mealLine(old), '700 calories, 56 g protein');
+  assert.deepStrictEqual(C.detailFields('meal').map(f => f.key).slice(1, 5), ['calories', 'protein', 'carbs', 'fat']);
 });

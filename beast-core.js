@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.29.0';
+  var VERSION = '2.30.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -274,6 +274,10 @@ var BeastCore = (function () {
       { key: 'food', label: 'Food and portions', type: 'text', hint: '5 oz cooked chicken breast, 2 cups cooked white rice' },
       { key: 'calories', label: 'Calories', type: 'text', hint: '700' },
       { key: 'protein', label: 'Protein, g', type: 'text', hint: '56' },
+      // Carbs and fat (2.30.0; Chris, 2026-12-04: "It should track protein,
+      // carbs, and fat with calories"). Optional, so older plans stay valid.
+      { key: 'carbs', label: 'Carbs, g', type: 'text', hint: '80' },
+      { key: 'fat', label: 'Fat, g', type: 'text', hint: '14' },
       { key: 'swap1', label: 'Swap 1', type: 'text' },
       { key: 'swap2', label: 'Swap 2', type: 'text' },
       // What to buy for one serving, for the grocery list (2.29.0): each
@@ -281,7 +285,7 @@ var BeastCore = (function () {
       { key: 'ingredients', label: 'Ingredients, for the grocery list', type: 'text', hint: '5 oz cooked chicken breast; 2 cups cooked white rice; 1 cup broccoli' }
     ]
   };
-  var MAX_MEAL_TEXT = 600, MAX_MEAL_CALORIES = 5000, MAX_MEAL_PROTEIN = 400;
+  var MAX_MEAL_TEXT = 600, MAX_MEAL_CALORIES = 5000, MAX_MEAL_PROTEIN = 400, MAX_MEAL_CARBS = 800, MAX_MEAL_FAT = 400;
 
   function detailFields(kind) { return DETAIL_FIELDS[kind] || []; }
 
@@ -296,6 +300,8 @@ var BeastCore = (function () {
     var d = (it && it.detail) || {}, parts = [];
     if (d.calories) parts.push(d.calories + ' calories');
     if (d.protein) parts.push(d.protein + ' g protein');
+    if (d.carbs) parts.push(d.carbs + ' g carbs');
+    if (d.fat) parts.push(d.fat + ' g fat');
     return parts.join(', ');
   }
   function mealSwaps(it) {
@@ -315,15 +321,158 @@ var BeastCore = (function () {
         (swaps.length ? '. Swaps: ' + swaps.map(function (s, i) { return (i + 1) + ') ' + s; }).join(' ') : '');
     });
   }
-  // What a day's meals add up to, and how much of it is ticked.
-  function mealTotals(items, log, ymd) {
-    var t = { meals: 0, eaten: 0, calories: 0, protein: 0, caloriesEaten: 0, proteinEaten: 0 };
+  /* What a day's meals add up to, and how much of it is eaten.
+
+     With a food log (2.30.0) the eaten side is what the client really ate:
+     a planned meal that is ticked counts as planned; a planned meal with
+     foods logged under it counts those foods in its place ("ate something
+     else"), ticked or not; a food logged under no meal adds to the day.
+     `logged` is how many foods were logged; `extra` how many of those sit
+     under no planned meal. Eaten can run past planned. */
+  function mealTotals(items, log, ymd, foodLog) {
+    var t = { meals: 0, eaten: 0, calories: 0, protein: 0, carbs: 0, fat: 0,
+      caloriesEaten: 0, proteinEaten: 0, carbsEaten: 0, fatEaten: 0, logged: 0, extra: 0 };
+    var foods = dayFoods(foodLog, ymd), under = {};
+    var add = function (m) {
+      t.caloriesEaten += Number(m.calories) || 0; t.proteinEaten += Number(m.protein) || 0;
+      t.carbsEaten += Number(m.carbs) || 0; t.fatEaten += Number(m.fat) || 0;
+    };
     (items || []).forEach(function (it) {
       if (!isMeal(it) || !isAvailable(it, ymd)) return;
+      under[it.id] = true;
       t.meals++; t.calories += it.detail.calories; t.protein += it.detail.protein;
-      if (isDone(log, it.id, ymd)) { t.eaten++; t.caloriesEaten += it.detail.calories; t.proteinEaten += it.detail.protein; }
+      t.carbs += it.detail.carbs || 0; t.fat += it.detail.fat || 0;
+      var own = foods.filter(function (f) { return f.meal === it.id; });
+      if (own.length) { t.eaten++; own.forEach(add); }
+      else if (isDone(log, it.id, ymd)) { t.eaten++; add(it.detail); }
     });
+    foods.forEach(function (f) {
+      t.logged++;
+      if (!under[f.meal]) { t.extra++; add(f); }
+    });
+    ['caloriesEaten', 'proteinEaten', 'carbsEaten', 'fatEaten'].forEach(function (k) { t[k] = Math.round(t[k]); });
     return t;
+  }
+
+  /* ── The food log (2.30.0) ───────────────────────────────────────────────
+     Chris, 2026-12-04: "We need to be able to log the actual food items they
+     eat with the macros or it's not relevant."
+
+     A FOOD is what the search or the client gives:
+       { key, name, brand, src: 'usda' | 'own',
+         per100: { calories, protein, carbs, fat } | null,   per 100 g
+         serving: { grams, label } | null,                   the label's serving
+         own: { calories, protein, carbs, fat } | null }     per serving, typed in
+     A food has per100, or own, or both never: per100 for a found food, own
+     for one the client typed from a label.
+
+     An ENTRY is one food eaten on one day, with its numbers worked out:
+       { id, meal, key, name, brand, qty, unit, amount, calories, protein,
+         carbs, fat, at }
+     `meal` is the planned meal's item id it was eaten in place of, or '' for
+     a snack or extra. The phone keeps entries as { '<date>': [entry, ...] }. */
+  var FOOD_UNITS = ['g', 'oz', 'serving'];
+  var GRAMS_PER_OZ = 28.3495;
+  var MAX_FOOD_NAME = 120, MAX_FOOD_GRAMS = 5000, MAX_FOOD_SERVINGS = 50, FOOD_LOG_DAYS = 35, FOOD_RECENTS = 40;
+
+  function macroSet(m, maxCal) {
+    if (!m || typeof m !== 'object') return null;
+    var n = function (v, max) { v = Number(v); return isFinite(v) && v >= 0 && v <= max ? Math.round(v * 10) / 10 : null; };
+    var out = { calories: n(m.calories, maxCal), protein: n(m.protein, 1000), carbs: n(m.carbs, 1000), fat: n(m.fat, 1000) };
+    return out.calories === null || out.protein === null || out.carbs === null || out.fat === null ? null : out;
+  }
+  // A food rebuilt field by field, or null when it is not one.
+  function cleanFood(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var name = String(raw.name == null ? '' : raw.name).replace(/\s+/g, ' ').trim().slice(0, MAX_FOOD_NAME);
+    if (!name) return null;
+    var brand = String(raw.brand == null ? '' : raw.brand).replace(/\s+/g, ' ').trim().slice(0, 60);
+    var per100 = macroSet(raw.per100, 900), own = per100 ? null : macroSet(raw.own, MAX_MEAL_CALORIES);
+    if (!per100 && !own) return null;
+    var serving = null;
+    if (per100 && raw.serving && typeof raw.serving === 'object') {
+      var g = Number(raw.serving.grams);
+      if (isFinite(g) && g > 0 && g <= 2000) serving = { grams: Math.round(g * 10) / 10, label: String(raw.serving.label == null ? '' : raw.serving.label).trim().slice(0, 40) };
+    }
+    var src = per100 && raw.src === 'usda' ? 'usda' : 'own';
+    var key = typeof raw.key === 'string' && /^[a-z0-9|:._ -]{1,140}$/i.test(raw.key) ? raw.key
+      : 'own|' + (name + '|' + brand).toLowerCase().replace(/[^a-z0-9|]+/g, '-');
+    return { key: key, name: name, brand: brand, src: src, per100: per100, serving: serving, own: own };
+  }
+  // The units a food can be logged in.
+  function foodUnits(food) {
+    if (!food) return [];
+    if (food.own) return ['serving'];
+    return food.serving ? ['serving', 'g', 'oz'] : ['g', 'oz'];
+  }
+  // What an amount of a food comes to, or null when the amount is no good.
+  function foodMacros(food, qty, unit) {
+    qty = Number(qty);
+    if (!food || !isFinite(qty) || qty <= 0 || foodUnits(food).indexOf(unit) === -1) return null;
+    var r1 = function (v) { return Math.round(v * 10) / 10; };
+    if (food.own) {
+      if (qty > MAX_FOOD_SERVINGS) return null;
+      return { grams: null, calories: Math.round(food.own.calories * qty), protein: r1(food.own.protein * qty), carbs: r1(food.own.carbs * qty), fat: r1(food.own.fat * qty) };
+    }
+    if (unit === 'serving' && qty > MAX_FOOD_SERVINGS) return null;
+    var grams = unit === 'g' ? qty : unit === 'oz' ? qty * GRAMS_PER_OZ : qty * food.serving.grams;
+    if (grams > MAX_FOOD_GRAMS) return null;
+    var k = grams / 100;
+    return { grams: r1(grams), calories: Math.round(food.per100.calories * k), protein: r1(food.per100.protein * k), carbs: r1(food.per100.carbs * k), fat: r1(food.per100.fat * k) };
+  }
+  // "150 g", "5 oz", "2 servings (1 slice each)". Every number carries its unit.
+  function foodAmountText(food, qty, unit) {
+    var q = String(Math.round(Number(qty) * 100) / 100);
+    if (unit !== 'serving') return q + ' ' + unit;
+    var label = food && food.serving && food.serving.label ? food.serving.label : '';
+    return q + (Number(qty) === 1 ? ' serving' : ' servings') + (label ? ' (' + label + (Number(qty) === 1 ? '' : ' each') + ')' : '');
+  }
+  // One entry for the log, or null. `opts`: { meal, id, at }.
+  function foodEntry(food, qty, unit, opts) {
+    food = cleanFood(food);
+    var m = foodMacros(food, qty, unit);
+    if (!m) return null;
+    opts = opts || {};
+    return { id: String(opts.id || newId()), meal: opts.meal ? String(opts.meal) : '', key: food.key, name: food.name, brand: food.brand,
+      qty: Math.round(Number(qty) * 100) / 100, unit: unit, amount: foodAmountText(food, qty, unit),
+      calories: m.calories, protein: m.protein, carbs: m.carbs, fat: m.fat, at: opts.at || null };
+  }
+  function dayFoods(foodLog, ymd) {
+    var list = foodLog && foodLog[ymd];
+    return Array.isArray(list) ? list.filter(function (f) { return f && typeof f === 'object' && f.name; }) : [];
+  }
+  // The foods logged in place of one planned meal ('' for the extras).
+  function mealFoods(foodLog, ymd, mealId) {
+    return dayFoods(foodLog, ymd).filter(function (f) { return (f.meal || '') === (mealId || ''); });
+  }
+  // Both change the log in place, as markDone does, and drop days older
+  // than FOOD_LOG_DAYS so the phone's storage stays small.
+  function addFood(foodLog, ymd, entry) {
+    if (!foodLog || !entry) return foodLog;
+    (foodLog[ymd] = Array.isArray(foodLog[ymd]) ? foodLog[ymd] : []).push(entry);
+    var keep = addDays(ymd, -FOOD_LOG_DAYS);
+    Object.keys(foodLog).forEach(function (d) { if (d < keep) delete foodLog[d]; });
+    return foodLog;
+  }
+  function removeFood(foodLog, ymd, id) {
+    if (!foodLog || !Array.isArray(foodLog[ymd])) return foodLog;
+    foodLog[ymd] = foodLog[ymd].filter(function (f) { return f && f.id !== id; });
+    if (!foodLog[ymd].length) delete foodLog[ymd];
+    return foodLog;
+  }
+  /* The foods a client has logged before, newest first, each with the amount
+     it was last logged at: [{ food, qty, unit, last }]. A new list is
+     returned; the newest FOOD_RECENTS are kept. */
+  function rememberFood(recents, food, qty, unit, ymd) {
+    food = cleanFood(food);
+    var list = (Array.isArray(recents) ? recents : []).filter(function (r) { return r && r.food && (!food || r.food.key !== food.key); });
+    if (food && foodMacros(food, qty, unit)) list.unshift({ food: food, qty: Number(qty), unit: unit, last: ymd });
+    return list.slice(0, FOOD_RECENTS);
+  }
+  // "248 calories, 46 g protein, 0 g carbs, 5 g fat"
+  function macroLine(m) {
+    var n = function (v) { return Math.round(Number(v) || 0); };
+    return n(m.calories) + ' calories, ' + n(m.protein) + ' g protein, ' + n(m.carbs) + ' g carbs, ' + n(m.fat) + ' g fat';
   }
   /* A swap picked for a day (2.28.0, meals stage 2). The phone keeps
      picks as { '<item id>|<date>': 1 or 2 }, the log's own key. A swap is
@@ -341,12 +490,28 @@ var BeastCore = (function () {
     return n ? String(mealSwaps(it)[n - 1]) : String(((it && it.detail) || {}).food || '');
   }
   // Today's meals for the coach: which are eaten, and any swap picked.
-  function mealDayLines(items, log, picks, ymd) {
-    return (items || []).filter(function (it) { return isMeal(it) && isAvailable(it, ymd); }).map(function (it) {
-      var n = mealPick(it, picks, ymd);
-      return (it.group ? it.group + ': ' : '') + it.name + (n ? ', swap ' + n + ' picked (' + mealFood(it, picks, ymd) + ')' : '') +
+  // With a food log, a meal says what was eaten in its place, each extra
+  // food has a line, and the last line is the day's total so far.
+  function mealDayLines(items, log, picks, ymd, foodLog) {
+    var foodText = function (f) { return f.name + (f.brand ? ' (' + f.brand + ')' : '') + ', ' + f.amount + ': ' + macroLine(f); };
+    var meals = (items || []).filter(function (it) { return isMeal(it) && isAvailable(it, ymd); });
+    var lines = meals.map(function (it) {
+      var n = mealPick(it, picks, ymd), own = mealFoods(foodLog, ymd, it.id);
+      var head = (it.group ? it.group + ': ' : '') + it.name;
+      if (own.length) return head + ', ate something else. ' + own.map(foodText).join('; ');
+      return head + (n ? ', swap ' + n + ' picked (' + mealFood(it, picks, ymd) + ')' : '') +
         (isDone(log, it.id, ymd) ? ', eaten' : ', not yet');
     });
+    var ids = {};
+    meals.forEach(function (it) { ids[it.id] = true; });
+    dayFoods(foodLog, ymd).filter(function (f) { return !ids[f.meal]; }).forEach(function (f) { lines.push('Also logged: ' + foodText(f)); });
+    var t = mealTotals(items, log, ymd, foodLog);
+    if (t.logged) {
+      lines.push('Eaten so far today: ' + macroLine({ calories: t.caloriesEaten, protein: t.proteinEaten, carbs: t.carbsEaten, fat: t.fatEaten }) +
+        (t.meals ? '. Planned for the day: ' + t.calories + ' calories, ' + t.protein + ' g protein' +
+          (t.carbs || t.fat ? ', ' + t.carbs + ' g carbs, ' + t.fat + ' g fat' : '') : '') + '.');
+    }
+    return lines;
   }
   /* The week's meals, for shopping and prep (meals stage 3): each different
      meal once, with how many times it comes up in those dates. Two items
@@ -598,6 +763,8 @@ var BeastCore = (function () {
         food: mealText(detail.food),
         calories: mealNumber(detail.calories, MAX_MEAL_CALORIES),
         protein: mealNumber(detail.protein, MAX_MEAL_PROTEIN),
+        carbs: mealNumber(detail.carbs, MAX_MEAL_CARBS),
+        fat: mealNumber(detail.fat, MAX_MEAL_FAT),
         swap1: mealText(detail.swap1),
         swap2: mealText(detail.swap2),
         ingredients: mealText(detail.ingredients)
@@ -2293,8 +2460,8 @@ var BeastCore = (function () {
     var extra = {};
     var lb = validWeight(opts.weight);
     if (lb !== null) extra.weight = lb;
-    var mt = mealTotals(items, log, date);
-    if (mt.meals) extra.meals = mt;
+    var mt = mealTotals(items, log, date, opts.foodLog);
+    if (mt.meals || mt.logged) extra.meals = mt;
 
     return Object.assign({
       date: date,
@@ -2333,7 +2500,7 @@ var BeastCore = (function () {
       rank: s.rank,
       gratitude: r.gratitude || '',
       weight: validWeight(r.weight),
-      meals: r.meals && typeof r.meals === 'object' && r.meals.meals > 0 ? r.meals : null
+      meals: r.meals && typeof r.meals === 'object' && (r.meals.meals > 0 || r.meals.logged > 0) ? r.meals : null
     };
   }
 
@@ -3598,6 +3765,12 @@ var BeastCore = (function () {
         if (!d.food || !String(d.food).trim()) errors.push(who + ': a meal needs its food and portions in detail.food.');
         if (!mealNumber(d.calories, MAX_MEAL_CALORIES)) errors.push(who + ': a meal needs detail.calories, a number from 1 to ' + MAX_MEAL_CALORIES + '.');
         if (!mealNumber(d.protein, MAX_MEAL_PROTEIN)) errors.push(who + ': a meal needs detail.protein in grams, a number from 1 to ' + MAX_MEAL_PROTEIN + '.');
+        [['carbs', MAX_MEAL_CARBS], ['fat', MAX_MEAL_FAT]].forEach(function (p) {
+          var v = d[p[0]];
+          if (v !== undefined && v !== '' && !(isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= p[1])) {
+            errors.push(who + ': detail.' + p[0] + ' is grams, a number from 0 to ' + p[1] + '.');
+          }
+        });
         ['food', 'swap1', 'swap2', 'ingredients'].forEach(function (k) {
           if (d[k] !== undefined && (typeof d[k] !== 'string' || d[k].length > MAX_MEAL_TEXT)) {
             errors.push(who + ': detail.' + k + ' must be text under ' + MAX_MEAL_TEXT + ' characters.');
@@ -4110,7 +4283,8 @@ var BeastCore = (function () {
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
-    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, weekProgress: weekProgress, replyBlocks: replyBlocks, replyInline: replyInline, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
+    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodMacros: foodMacros, foodAmountText: foodAmountText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS,
+    weekProgress: weekProgress, replyBlocks: replyBlocks, replyInline: replyInline, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     buildReport: buildReport, reportSummary: reportSummary,
     INTAKE_VERSION: INTAKE_VERSION, INTAKE_LEGACY: INTAKE_LEGACY, INTAKE_SECTIONS: INTAKE_SECTIONS, intakeFields: intakeFields,
     routineSections: routineSections, visibleSections: visibleSections, visibleFields: visibleFields, intakeVersionOf: intakeVersionOf, routineBaseline: routineBaseline,
