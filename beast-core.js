@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.30.0';
+  var VERSION = '2.31.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -382,6 +382,54 @@ var BeastCore = (function () {
     return out.calories === null || out.protein === null || out.carbs === null || out.fat === null ? null : out;
   }
   // A food rebuilt field by field, or null when it is not one.
+  /* More nutrients (2.31.0; Chris, 2026-12-06, after comparing MyFitnessPal).
+     A food may carry any of these beside its four main numbers: per 100 g
+     for a food with per100, per serving for one entered by hand. They are
+     optional, so a day's total covers only the foods that list them, and
+     the app says how many did. */
+  var MORE_NUTRIENTS = [
+    { key: 'fiber', label: 'Fiber', unit: 'g' },
+    { key: 'sugar', label: 'Sugar', unit: 'g' },
+    { key: 'satFat', label: 'Saturated fat', unit: 'g' },
+    { key: 'sodium', label: 'Sodium', unit: 'mg' },
+    { key: 'potassium', label: 'Potassium', unit: 'mg' },
+    { key: 'calcium', label: 'Calcium', unit: 'mg' },
+    { key: 'iron', label: 'Iron', unit: 'mg' },
+    { key: 'cholesterol', label: 'Cholesterol', unit: 'mg' },
+    { key: 'vitaminC', label: 'Vitamin C', unit: 'mg' },
+    { key: 'vitaminD', label: 'Vitamin D', unit: 'mcg' }
+  ];
+  // The extra nutrients given, cleaned, or null when there are none.
+  function moreSet(m) {
+    if (!m || typeof m !== 'object') return null;
+    var out = {}, any = false;
+    MORE_NUTRIENTS.forEach(function (n) {
+      var v = m[n.key];
+      if (v === null || v === undefined || v === '') return;
+      v = Number(v);
+      if (isFinite(v) && v >= 0 && v <= 100000) { out[n.key] = Math.round(v * 10) / 10; any = true; }
+    });
+    return any ? out : null;
+  }
+  function scaleMore(more, k) {
+    if (!more) return null;
+    var out = {};
+    Object.keys(more).forEach(function (key) { out[key] = Math.round(more[key] * k * 10) / 10; });
+    return out;
+  }
+  /* A day's extra nutrients: { totals: { fiber: 12.5, ... }, withMore, foods }.
+     `withMore` of the `foods` logged listed any; a nutrient no food listed is
+     absent from totals, so it is never shown as 0. */
+  function dayMore(foodLog, ymd) {
+    var list = dayFoods(foodLog, ymd), totals = {}, withMore = 0;
+    list.forEach(function (f) {
+      var m = moreSet(f.more);
+      if (!m) return;
+      withMore++;
+      Object.keys(m).forEach(function (key) { totals[key] = Math.round(((totals[key] || 0) + m[key]) * 10) / 10; });
+    });
+    return { totals: totals, withMore: withMore, foods: list.length };
+  }
   function cleanFood(raw) {
     if (!raw || typeof raw !== 'object') return null;
     var name = String(raw.name == null ? '' : raw.name).replace(/\s+/g, ' ').trim().slice(0, MAX_FOOD_NAME);
@@ -394,10 +442,13 @@ var BeastCore = (function () {
       var g = Number(raw.serving.grams);
       if (isFinite(g) && g > 0 && g <= 2000) serving = { grams: Math.round(g * 10) / 10, label: String(raw.serving.label == null ? '' : raw.serving.label).trim().slice(0, 40) };
     }
-    var src = per100 && raw.src === 'usda' ? 'usda' : 'own';
+    var src = per100 && (raw.src === 'usda' || raw.src === 'off') ? raw.src : 'own';
+    var more = moreSet(raw.more);
     var key = typeof raw.key === 'string' && /^[a-z0-9|:._ -]{1,140}$/i.test(raw.key) ? raw.key
       : 'own|' + (name + '|' + brand).toLowerCase().replace(/[^a-z0-9|]+/g, '-');
-    return { key: key, name: name, brand: brand, src: src, per100: per100, serving: serving, own: own };
+    var food = { key: key, name: name, brand: brand, src: src, per100: per100, serving: serving, own: own };
+    if (more) food.more = more;
+    return food;
   }
   // The units a food can be logged in.
   function foodUnits(food) {
@@ -406,19 +457,21 @@ var BeastCore = (function () {
     return food.serving ? ['serving', 'g', 'oz'] : ['g', 'oz'];
   }
   // What an amount of a food comes to, or null when the amount is no good.
+  // `more` is on the result only when the food lists extra nutrients.
+  function withMore(m, more) { if (more) m.more = more; return m; }
   function foodMacros(food, qty, unit) {
     qty = Number(qty);
     if (!food || !isFinite(qty) || qty <= 0 || foodUnits(food).indexOf(unit) === -1) return null;
     var r1 = function (v) { return Math.round(v * 10) / 10; };
     if (food.own) {
       if (qty > MAX_FOOD_SERVINGS) return null;
-      return { grams: null, calories: Math.round(food.own.calories * qty), protein: r1(food.own.protein * qty), carbs: r1(food.own.carbs * qty), fat: r1(food.own.fat * qty) };
+      return withMore({ grams: null, calories: Math.round(food.own.calories * qty), protein: r1(food.own.protein * qty), carbs: r1(food.own.carbs * qty), fat: r1(food.own.fat * qty) }, scaleMore(food.more, qty));
     }
     if (unit === 'serving' && qty > MAX_FOOD_SERVINGS) return null;
     var grams = unit === 'g' ? qty : unit === 'oz' ? qty * GRAMS_PER_OZ : qty * food.serving.grams;
     if (grams > MAX_FOOD_GRAMS) return null;
     var k = grams / 100;
-    return { grams: r1(grams), calories: Math.round(food.per100.calories * k), protein: r1(food.per100.protein * k), carbs: r1(food.per100.carbs * k), fat: r1(food.per100.fat * k) };
+    return withMore({ grams: r1(grams), calories: Math.round(food.per100.calories * k), protein: r1(food.per100.protein * k), carbs: r1(food.per100.carbs * k), fat: r1(food.per100.fat * k) }, scaleMore(food.more, k));
   }
   // "150 g", "5 oz", "2 servings (1 slice each)". Every number carries its unit.
   function foodAmountText(food, qty, unit) {
@@ -433,9 +486,11 @@ var BeastCore = (function () {
     var m = foodMacros(food, qty, unit);
     if (!m) return null;
     opts = opts || {};
-    return { id: String(opts.id || newId()), meal: opts.meal ? String(opts.meal) : '', key: food.key, name: food.name, brand: food.brand,
+    var entry = { id: String(opts.id || newId()), meal: opts.meal ? String(opts.meal) : '', key: food.key, name: food.name, brand: food.brand,
       qty: Math.round(Number(qty) * 100) / 100, unit: unit, amount: foodAmountText(food, qty, unit),
       calories: m.calories, protein: m.protein, carbs: m.carbs, fat: m.fat, at: opts.at || null };
+    if (m.more) entry.more = m.more;
+    return entry;
   }
   function dayFoods(foodLog, ymd) {
     var list = foodLog && foodLog[ymd];
@@ -4283,7 +4338,7 @@ var BeastCore = (function () {
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
-    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodMacros: foodMacros, foodAmountText: foodAmountText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS,
+    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodMacros: foodMacros, foodAmountText: foodAmountText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
     weekProgress: weekProgress, replyBlocks: replyBlocks, replyInline: replyInline, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     buildReport: buildReport, reportSummary: reportSummary,
     INTAKE_VERSION: INTAKE_VERSION, INTAKE_LEGACY: INTAKE_LEGACY, INTAKE_SECTIONS: INTAKE_SECTIONS, intakeFields: intakeFields,

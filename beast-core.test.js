@@ -2456,3 +2456,30 @@ test('a meal carries carbs and fat when the plan gives them, and an older plan w
   assert.strictEqual(C.mealLine(old), '700 calories, 56 g protein');
   assert.deepStrictEqual(C.detailFields('meal').map(f => f.key).slice(1, 5), ['calories', 'protein', 'carbs', 'fat']);
 });
+
+// ── 2.31.0: more nutrients, and a second food source ──────────────────────
+
+test('a food can carry extra nutrients, scaled with the amount and totalled for the day', () => {
+  const oats = C.cleanFood({ key: 'off:1', name: 'Oats', src: 'off', per100: { calories: 375, protein: 12.5, carbs: 67.5, fat: 7.5 },
+    serving: { grams: 40, label: '1/2 cup' }, more: { fiber: 10, sodium: 5, sugar: '', junk: 9, iron: -1, calcium: 'x' } });
+  assert.strictEqual(oats.src, 'off');
+  assert.deepStrictEqual(oats.more, { fiber: 10, sodium: 5 });
+  assert.deepStrictEqual(C.foodMacros(oats, 2, 'serving').more, { fiber: 8, sodium: 4 });
+  // Entered by hand: the extras are per serving.
+  const bar = C.cleanFood({ name: 'Protein bar', own: { calories: 200, protein: 20, carbs: 22, fat: 7 }, more: { fiber: 3, sugar: 4 } });
+  assert.deepStrictEqual(C.foodMacros(bar, 1.5, 'serving').more, { fiber: 4.5, sugar: 6 });
+  // A food with none has no `more` at all, on the food or its entry.
+  const egg = C.cleanFood({ name: 'Egg', own: { calories: 70, protein: 6, carbs: 0, fat: 5 } });
+  assert.strictEqual('more' in egg, false);
+  assert.strictEqual('more' in C.foodEntry(egg, 1, 'serving'), false);
+  assert.strictEqual(C.cleanFood({ name: 'x', src: 'elsewhere', per100: { calories: 1, protein: 0, carbs: 0, fat: 0 } }).src, 'own');
+
+  const log = {};
+  C.addFood(log, '2026-12-06', C.foodEntry(oats, 2, 'serving'));
+  C.addFood(log, '2026-12-06', C.foodEntry(bar, 1, 'serving'));
+  C.addFood(log, '2026-12-06', C.foodEntry(egg, 2, 'serving'));
+  assert.deepStrictEqual(C.dayMore(log, '2026-12-06'), { totals: { fiber: 11, sodium: 4, sugar: 4 }, withMore: 2, foods: 3 });
+  assert.deepStrictEqual(C.dayMore(log, '2026-12-05'), { totals: {}, withMore: 0, foods: 0 });
+  assert.deepStrictEqual(C.MORE_NUTRIENTS.map(n => n.key), ['fiber', 'sugar', 'satFat', 'sodium', 'potassium', 'calcium', 'iron', 'cholesterol', 'vitaminC', 'vitaminD']);
+  C.MORE_NUTRIENTS.forEach(n => assert.ok(n.label && n.unit, 'every number carries its unit'));
+});

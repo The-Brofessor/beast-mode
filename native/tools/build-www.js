@@ -10,7 +10,7 @@ const OUT = path.join(__dirname, '..', 'www');
 
 // The app's own files. sw.js stays out: the app's web view has no service
 // worker, and native.js tells the app it is inside the native shell.
-const FILES = ['index.html', 'beast-core.js', 'native.js', 'lz-string.min.js', 'manifest.webmanifest'];
+const FILES = ['index.html', 'beast-core.js', 'native.js', 'barcode.js', 'lz-string.min.js', 'manifest.webmanifest'];
 const DIRS = ['icons', 'fonts'];
 
 function copyDir(from, to) {
