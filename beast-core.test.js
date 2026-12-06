@@ -2483,3 +2483,202 @@ test('a food can carry extra nutrients, scaled with the amount and totalled for 
   assert.deepStrictEqual(C.MORE_NUTRIENTS.map(n => n.key), ['fiber', 'sugar', 'satFat', 'sodium', 'potassium', 'calcium', 'iron', 'cholesterol', 'vitaminC', 'vitaminD']);
   C.MORE_NUTRIENTS.forEach(n => assert.ok(n.label && n.unit, 'every number carries its unit'));
 });
+
+// ── 2.32.0: which build a phone runs, app errors, the chat cap ─────────────
+
+test('compareVersions compares by number, and versionOlder never guesses', () => {
+  assert.strictEqual(C.compareVersions('2.31.0', '2.32.0'), -1);
+  assert.strictEqual(C.compareVersions('2.32.0', '2.31.9'), 1);
+  assert.strictEqual(C.compareVersions('2.9.0', '2.10.0'), -1, 'by number, not by letter');
+  assert.strictEqual(C.compareVersions('10.0.0', '9.99.99'), 1);
+  assert.strictEqual(C.compareVersions('2.32', '2.32.0'), 0, 'a missing part is zero');
+  assert.strictEqual(C.compareVersions('3', '2.99.99'), 1);
+  assert.strictEqual(C.compareVersions(' 2.32.0 ', '2.32.0'), 0);
+  for (const bad of ['', null, undefined, 'v2.32.0', '2.32.0-a1', '2..0', '2.32.0.1', 2.32, {}, 'latest']) {
+    assert.strictEqual(C.compareVersions(bad, '2.32.0'), null, JSON.stringify(bad));
+    assert.strictEqual(C.compareVersions('2.32.0', bad), null, JSON.stringify(bad));
+    assert.strictEqual(C.versionOlder(bad, '2.32.0'), false, 'an app that says nothing is not told to update');
+    assert.strictEqual(C.versionOlder('2.31.0', bad), false, 'no minimum set');
+  }
+  assert.strictEqual(C.versionOlder('2.31.0', '2.32.0'), true);
+  assert.strictEqual(C.versionOlder('2.32.0', '2.32.0'), false);
+  assert.strictEqual(C.versionOlder('2.33.0', '2.32.0'), false);
+  assert.strictEqual(C.versionOlder(C.VERSION, C.VERSION), false);
+});
+
+test('the status says which build the phone runs, and the server reads it without ever refusing the day for it', () => {
+  const st = statusState();
+  const p = C.statusPayload(st, { today: '2026-09-21' });
+  assert.strictEqual(p.core, C.VERSION);
+  assert.strictEqual(p.build, null, 'the web app has no build number');
+  assert.strictEqual(p.errors, null, 'a day with no errors');
+  assert.strictEqual(p.v, 1, 'still version 1: an older server reads it as ever');
+  assert.strictEqual(C.statusPayload(st, { today: '2026-09-21', build: '57' }).build, '57');
+  assert.strictEqual(C.statusPayload(st, { today: '2026-09-21', build: 57 }).build, '57');
+  assert.strictEqual(C.statusPayload(st, { today: '2026-09-21', build: '' }).build, null);
+
+  const read = over => C.validateStatus(Object.assign(JSON.parse(JSON.stringify(p)), over));
+  assert.strictEqual(read({}).status.core, C.VERSION);
+  assert.strictEqual(read({ build: '1.0.2-57' }).status.build, '1.0.2-57');
+  // An app from before 2.32.0 sends none of it.
+  const old = JSON.parse(JSON.stringify(p));
+  delete old.core; delete old.build; delete old.errors;
+  const o = C.validateStatus(old);
+  assert.strictEqual(o.ok, true);
+  assert.deepStrictEqual([o.status.core, o.status.build, o.status.errors], [null, null, null]);
+  // Anything off the shape reads as not said; the day's numbers still land.
+  for (const bad of ['<script>', 'v2', 232, null, '2.32.0; DROP TABLE status', 'x'.repeat(40)]) {
+    const r = read({ core: bad });
+    assert.strictEqual(r.ok, true, JSON.stringify(bad));
+    assert.strictEqual(r.status.core, null, JSON.stringify(bad));
+    assert.strictEqual(r.status.streak, p.streak);
+  }
+  for (const bad of ['a b', '<b>', 'x'.repeat(25), {}, true]) assert.strictEqual(read({ build: bad }).status.build, null, JSON.stringify(bad));
+});
+
+test('app errors: a count for the day and the last message, cut short, reset when the day changes', () => {
+  assert.strictEqual(C.errorLine('x is not defined', 'https://app.thebrofessor.coach/index.html?v=3#import=SECRET', 4521), 'x is not defined (index.html:4521)');
+  assert.strictEqual(C.errorLine('Script error.', '', 0), 'Script error.');
+  assert.strictEqual(C.errorLine('', 'beast-core.js', 0), 'Error (beast-core.js)');
+  assert.strictEqual(C.errorLine(null), 'Error');
+  assert.strictEqual(C.errorLine('two\n  lines\there', 'a/b/c.js', 7), 'two lines here (c.js:7)');
+  const long = C.errorLine('many words '.repeat(60), 'index.html', 12);
+  assert.ok(long.length > 150 && long.length <= C.ERROR_MAX);
+  assert.match(long, / \(index\.html:12\)$/, 'the place is kept whole when the message is cut');
+  assert.strictEqual(C.ERROR_MAX, 160);
+
+  let e = C.noteError(undefined, '2026-12-06', 'first (index.html:1)');
+  assert.deepStrictEqual(e, { date: '2026-12-06', count: 1, last: 'first (index.html:1)' });
+  e = C.noteError(e, '2026-12-06', 'second');
+  assert.deepStrictEqual(e, { date: '2026-12-06', count: 2, last: 'second' });
+  assert.deepStrictEqual(C.errorsOn(e, '2026-12-06'), { count: 2, last: 'second' });
+  assert.strictEqual(C.errorsOn(e, '2026-12-07'), null, 'yesterday\'s errors are not today\'s');
+  assert.deepStrictEqual(C.noteError(e, '2026-12-07', 'third'), { date: '2026-12-07', count: 1, last: 'third' }, 'a new day starts again');
+  assert.strictEqual(C.errorsOn(null, '2026-12-06'), null);
+  assert.strictEqual(C.errorsOn({ date: '2026-12-06', count: 0, last: '' }, '2026-12-06'), null);
+  assert.strictEqual(C.noteError({ date: '2026-12-06', count: 9999 }, '2026-12-06', 'x').count, 9999, 'the count stops somewhere');
+  assert.strictEqual(C.noteError(null, '2026-12-06', 'y'.repeat(400)).last.length, 160);
+
+  // What an error quotes may be the client's own words: none of it is kept.
+  assert.strictEqual(C.errorLine('Unexpected token \'h\', "hello my secret words" is not valid JSON', 'index.html', 3),
+    'Unexpected token "...", "..." is not valid JSON (index.html:3)');
+  assert.strictEqual(C.errorLine('bad `my private note` here'), 'bad "..." here');
+  assert.strictEqual(C.errorLine('bad “my private note” and ‘this too’ here'), 'bad "..." and "..." here');
+  assert.strictEqual(C.errorLine("Cannot read properties of undefined (reading 'weight')", 'beast-core.js', 8),
+    'Cannot read properties of undefined (reading "...") (beast-core.js:8)');
+  assert.strictEqual(C.errorLine("can't find variable: x"), "can't find variable: x", 'an apostrophe is not a quote');
+  // A quote that never closes (the browser cut the message) goes to the end.
+  assert.strictEqual(C.errorLine('JSON Parse error: Unexpected identifier "hello my secret'), 'JSON Parse error: Unexpected identifier "..."');
+  assert.strictEqual(C.errorLine("Unexpected token 'my secret"), 'Unexpected token "..."');
+  // Anything token-like: 20 or more characters with no space.
+  assert.strictEqual(C.errorLine('Bad code BMPLANZ:N4IgdghgtgpiBcIDKBXATgSwC4E8AOc8IA rest'), 'Bad code ... rest');
+  assert.strictEqual(C.errorLine('m'.repeat(500), 'index.html', 12), '... (index.html:12)');
+  assert.strictEqual(C.errorLine('a'.repeat(19) + ' ok'), 'a'.repeat(19) + ' ok', '19 is left alone');
+  assert.strictEqual(C.errorLine('x', 'https://x.test/' + 'a'.repeat(60) + '.js', 5), 'x', 'a file name that long is not a file name');
+  assert.doesNotMatch(C.errorLine('"…"'), /…/, 'three plain dots, never the ellipsis character');
+  // Scrubbing what is already scrubbed changes nothing.
+  for (const m of ['Unexpected token \'h\', "hello my secret words" is not valid JSON', 'x "unclosed and long ' + 'z'.repeat(300), 'many words '.repeat(60)]) {
+    const once = C.errorLine(m, 'lz-string.min.js', 1);
+    assert.strictEqual(C.scrubErrorLine(once), once, m.slice(0, 30));
+    assert.match(once, / \(lz-string\.min\.js:1\)$/);
+  }
+
+  // In the status, and read back by the server.
+  const st = statusState({ errors: e });
+  assert.deepStrictEqual(C.statusPayload(st, { today: '2026-12-06' }).errors, { count: 2, last: 'second' });
+  assert.strictEqual(C.statusPayload(st, { today: '2026-12-07' }).errors, null);
+  const p = C.statusPayload(statusState(), { today: '2026-09-21' });
+  const read = errors => C.validateStatus(Object.assign(JSON.parse(JSON.stringify(p)), { errors })).status.errors;
+  assert.deepStrictEqual(read({ count: 3, last: 'boom (index.html:9)' }), { count: 3, last: 'boom (index.html:9)' });
+  assert.deepStrictEqual(read({ count: 2.9, last: 'a\u0000b\nc' }), { count: 2, last: 'a b c' });
+  assert.deepStrictEqual(read({ count: 1e9, last: 'z'.repeat(999) }), { count: 9999, last: '...' });
+  assert.strictEqual(read({ count: 1, last: 'zz '.repeat(999) }).last.length, 160);
+  // The server's side scrubs again: an old app, or anyone holding the
+  // token, cannot put free text or a quoted secret in the coach's email.
+  assert.deepStrictEqual(read({ count: 1, last: 'Unexpected token "hello my secret words" (index.html:9)' }), { count: 1, last: 'Unexpected token "..." (index.html:9)' });
+  assert.deepStrictEqual(read({ count: 1, last: 'see https://evil.example/a/very/long/path?x=1 now' }), { count: 1, last: 'see ... now' });
+  assert.deepStrictEqual(read({ count: 1, last: 'said \'call me on 555 0100\' (not a place)' }), { count: 1, last: 'said "..." (not a place)' });
+  assert.strictEqual(C.scrubErrorLine(null), '');
+  assert.deepStrictEqual(read({ count: 1, last: { toString() { return 'x'; } } }), { count: 1, last: '' });
+  for (const none of [null, undefined, 'three', 3, { count: 0 }, { count: -1 }, { count: '4' }, { last: 'no count' }]) assert.strictEqual(read(none), null, JSON.stringify(none));
+  assert.strictEqual(C.validateStatus(Object.assign(JSON.parse(JSON.stringify(p)), { errors: 'junk' })).ok, true, 'bad errors never refuse the day');
+});
+
+test('the day number: the start date is day 1, never below 1, and the status carries the same number', () => {
+  assert.strictEqual(C.dayNumber('2026-09-01', '2026-09-01'), 1);
+  assert.strictEqual(C.dayNumber('2026-09-01', '2026-09-21'), 21);
+  assert.strictEqual(C.dayNumber('2026-09-01', '2026-08-31'), 1, 'the day before the start');
+  assert.strictEqual(C.dayNumber('2026-09-01', '2026-08-01'), 1);
+  assert.strictEqual(C.dayNumber('2026-03-01', '2026-03-09'), 9, 'across the clocks changing');
+  const st = statusState();
+  assert.strictEqual(C.statusPayload(st, { today: '2026-09-21' }).day, C.dayNumber('2026-09-01', '2026-09-21'));
+  // A phone whose date is before the plan's start: day 1, not 0 or below.
+  const early = C.statusPayload(st, { today: '2026-08-30' });
+  assert.strictEqual(early.startDate, '2026-09-01');
+  assert.strictEqual(early.day, 1);
+  assert.strictEqual(C.validateStatus(early).ok, true, 'and the server takes it');
+});
+
+test('validateStatus: a start date up to 7 days after the status date is day 1; an old app\'s day 0 or -2 is taken too; further out is refused', () => {
+  const base = C.statusPayload(statusState({ log: {} }), { today: '2026-08-30' });
+  const read = over => C.validateStatus(Object.assign(JSON.parse(JSON.stringify(base)), over));
+  assert.strictEqual(C.STATUS_START_AHEAD_DAYS, 7);
+  // What an app before 2.32.0 sent: daysBetween + 1, unfloored.
+  for (const [date, oldDay] of [['2026-08-31', 0], ['2026-08-30', -1], ['2026-08-29', -2], ['2026-08-25', -6]]) {
+    const r = read({ date, day: oldDay, yesterday: null });
+    assert.strictEqual(r.ok, true, date + ' ' + JSON.stringify(r));
+    assert.strictEqual(r.status.day, 1);
+    assert.strictEqual(r.status.startDate, '2026-09-01');
+  }
+  assert.strictEqual(read({ date: '2026-08-25', day: 1, yesterday: null }).status.day, 1, '7 days: the edge');
+  assert.deepStrictEqual(read({ date: '2026-08-24', day: 1, yesterday: null }), { error: 'Bad startDate.' }, '8 days is refused');
+  assert.deepStrictEqual(read({ date: '2026-08-24', day: -7, yesterday: null }), { error: 'Bad startDate.' });
+  assert.deepStrictEqual(read({ date: '2026-01-01', day: 1, yesterday: null }), { error: 'Bad startDate.' });
+  // On or after the start nothing has changed: a bad day is still a bad day.
+  assert.deepStrictEqual(read({ date: '2026-09-02', day: -2, yesterday: null }), { error: 'Bad day.' });
+  assert.strictEqual(read({ date: '2026-09-02', day: 2, yesterday: null }).status.day, 2);
+  assert.deepStrictEqual(read({ date: '2026-09-02', day: 2, streak: 3, yesterday: null }), { error: 'Bad streak.' });
+  // Before the start a streak is bounded by the days the date can be out by.
+  assert.strictEqual(read({ date: '2026-08-30', day: 0, streak: 2, bestStreak: 7, yesterday: null }).ok, true);
+  assert.deepStrictEqual(read({ date: '2026-08-30', day: 0, streak: 8, yesterday: null }), { error: 'Bad streak.' });
+  assert.deepStrictEqual(read({ date: '2026-08-30', day: 0, bestStreak: 400, yesterday: null }), { error: 'Bad bestStreak.' });
+  // No start date said: the day is read as before.
+  assert.deepStrictEqual(read({ startDate: null, day: -2, yesterday: null }), { error: 'Bad day.' });
+});
+
+test('fieldChanged: a field holding anything but what was drawn into it', () => {
+  const f = o => C.fieldChanged(o);
+  assert.strictEqual(f({ tagName: 'INPUT', type: 'text', value: 'a', defaultValue: 'a' }), false);
+  assert.strictEqual(f({ tagName: 'INPUT', type: 'text', value: 'ab', defaultValue: 'a' }), true);
+  assert.strictEqual(f({ tagName: 'INPUT', value: '', defaultValue: '' }), false);
+  assert.strictEqual(f({ tagName: 'INPUT', type: 'number', value: '185.5' }), true, 'drawn empty, typed into');
+  assert.strictEqual(f({ tagName: 'TEXTAREA', type: 'textarea', value: 'note', defaultValue: 'note' }), false);
+  assert.strictEqual(f({ tagName: 'TEXTAREA', type: 'textarea', value: 'note more', defaultValue: 'note' }), true);
+  assert.strictEqual(f({ tagName: 'INPUT', type: 'checkbox', checked: true, defaultChecked: true, value: 'on' }), false);
+  assert.strictEqual(f({ tagName: 'INPUT', type: 'checkbox', checked: true, defaultChecked: false, value: 'on' }), true);
+  assert.strictEqual(f({ tagName: 'INPUT', type: 'radio', checked: false, defaultChecked: true }), true);
+  assert.strictEqual(f({ tagName: 'INPUT', type: 'file', files: [] }), false);
+  assert.strictEqual(f({ tagName: 'INPUT', type: 'file', files: [{}] }), true);
+  assert.strictEqual(f({ tagName: 'INPUT', type: 'hidden', value: 'x', defaultValue: '' }), false);
+  const opts = (...sel) => sel.map(([selected, defaultSelected]) => ({ selected, defaultSelected }));
+  assert.strictEqual(f({ tagName: 'SELECT', type: 'select-one', selectedIndex: 0, options: opts([true, false], [false, false]) }), false, 'no option marked: the first shows');
+  assert.strictEqual(f({ tagName: 'SELECT', type: 'select-one', selectedIndex: 1, options: opts([false, false], [true, false]) }), true);
+  assert.strictEqual(f({ tagName: 'SELECT', type: 'select-one', selectedIndex: 1, options: opts([false, false], [true, true]) }), false);
+  assert.strictEqual(f({ tagName: 'SELECT', multiple: true, options: opts([true, false], [true, true]) }), true);
+  assert.strictEqual(f({ tagName: 'SELECT', options: [] }), false);
+  assert.strictEqual(f(null), false);
+});
+
+test('the chat kept on the phone is the newest COACH_LOG_KEEP messages', () => {
+  assert.strictEqual(C.COACH_LOG_KEEP, 400);
+  const log = Array.from({ length: 450 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'm' + i, id: 'm' + i }));
+  const kept = C.trimCoachLog(log);
+  assert.strictEqual(kept.length, 400);
+  assert.strictEqual(kept[0].id, 'm50');
+  assert.strictEqual(kept[399].id, 'm449');
+  assert.strictEqual(log.length, 450, 'the list handed in is not changed');
+  const short = log.slice(0, 400);
+  assert.strictEqual(C.trimCoachLog(short), short, 'at the cap nothing is cut');
+  assert.deepStrictEqual(C.trimCoachLog(null), []);
+  assert.deepStrictEqual(C.trimCoachLog('x'), []);
+});

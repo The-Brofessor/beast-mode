@@ -169,5 +169,17 @@
     return reminderQueue;
   }
 
-  window.BeastNative = { isNative: isNative, ready: ready, onLink: onLink, enablePush: enablePush, setReminders: setReminders };
+  var api = { isNative: isNative, ready: ready, onLink: onLink, enablePush: enablePush, setReminders: setReminders,
+    // The app's own build number (hardening item 40), sent with the daily
+    // status so the server knows which build a phone runs. '' on the web,
+    // and until iOS has answered.
+    build: '' };
+  if (App && typeof App.getInfo === 'function') {
+    try {
+      App.getInfo().then(function (r) {
+        if (r && r.build !== undefined && r.build !== null) api.build = String(r.build);
+      }).catch(function () {});
+    } catch (e) { /* an older shell without it: the build stays empty */ }
+  }
+  window.BeastNative = api;
 })();

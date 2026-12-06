@@ -970,7 +970,7 @@ nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; box-shadow: 0 
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.31.0';
+var BUILT_AGAINST = '2.32.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -1114,14 +1114,139 @@ function load() {
     state.coachLog = state.coachLog || [];
     if (!state.perfectWeek) state.perfectWeek = BeastCore.perfectWeek(state.items);
     state.budget = cleanBudget(state.budget);
+    // Errors are counted by the day (item 41): another day's count is over.
+    if (state.errors && state.errors.date !== BeastCore.todayLocal()) delete state.errors;
   }
 }
 
+// Writes the state to the phone. '' when it was taken, else the name of the
+// error (a full phone, or a browser that keeps nothing). The chat kept on the
+// phone is cut to its newest messages on the way (item 42); the log is never
+// trimmed, since it scores the points.
+function persist() {
+  if (state && state.coachLog && BeastCore.trimCoachLog) state.coachLog = BeastCore.trimCoachLog(state.coachLog);
+  try { localStorage.setItem(KEY, JSON.stringify(state)); return ''; }
+  catch (e) { return String((e && e.name) || 'Error'); }
+}
+
+// A phone that will not take the write (item 42): the session keeps working
+// in memory, the failure is counted with the day's errors, and the client is
+// told once per time the app is opened, by a toast and a notice on Today.
+var saveFailed = false;       // a write was refused since the app opened
+var saveFailHidden = false;   // the client closed the notice
+// DRAFT wording, awaiting Chris.
+var SAVE_WORDING = {
+  toast: 'Your phone could not save that',
+  title: 'Your phone could not save that',
+  body: 'Your phone is out of space, or it is blocking this app from saving. What you tick now may be gone when you open the app again. Free up some space on your phone, then tell your coach.'
+};
+
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); }
-  catch (e) { /* private mode or full quota: the session keeps working in memory */ }
+  var failed = persist();
+  if (failed) {
+    recordAppError('Could not save: ' + failed, 'index.html', 0, true);
+    if (!saveFailed) { saveFailed = true; toast(SAVE_WORDING.toast); }
+  }
   scheduleStatus();
   scheduleLocalReminders();
+}
+
+/* ── app errors (item 41) ──────────────────────────────────────────────── */
+
+// An error nothing caught: counted for today in state, with the last one's
+// message and "file:line" (BeastCore.errorLine cuts it short). Never the
+// state, never anything the client typed. The count goes with the daily
+// status, so the coach's dashboard and morning email show it.
+// A fault that repeats (one in a draw, or in a timer) could otherwise write
+// the whole state and line up a status for every one of them. After
+// APP_ERRORS_LOUD in one opening of the app the rest are only counted in
+// memory; the count goes out with the next status something else sends.
+var APP_ERRORS_LOUD = 20;
+var appErrorsSeen = 0;
+function recordAppError(message, file, line, noWrite) {
+  try {
+    if (!state || !BeastCore.noteError) return;
+    appErrorsSeen++;
+    state.errors = BeastCore.noteError(state.errors, BeastCore.todayLocal(), BeastCore.errorLine(message, file, line));
+    if (appErrorsSeen > APP_ERRORS_LOUD) return;
+    if (!noWrite) persist();
+    scheduleStatus();
+  } catch (e) { /* counting an error must never be one */ }
+}
+// Where an error was thrown, from its stack: { file, line }.
+function errorPlace(stack) {
+  var m = /([^\/\s()@]+\.(?:js|html))[^:\s)]*:(\d+):\d+/.exec(String(stack || ''));
+  return m ? { file: m[1], line: Number(m[2]) } : { file: '', line: 0 };
+}
+window.onerror = function (message, source, lineno) { recordAppError(message, source, lineno); };
+function appRejected(ev) {
+  var r = ev && ev.reason;
+  // Only an error's own message: a promise rejected with anything else
+  // could carry anybody's words.
+  var isErr = r && typeof r === 'object' && typeof r.message === 'string';
+  var at = errorPlace(isErr && r.stack);
+  recordAppError(isErr ? (r.name ? r.name + ': ' : '') + r.message : 'A promise was rejected', at.file, at.line);
+}
+window.addEventListener('unhandledrejection', appRejected);
+
+/* ── notices on Today: could not save, time to update ──────────────────── */
+
+// DRAFT wording, awaiting Chris.
+var UPDATE_WORDING = {
+  title: 'Time to update Beast Mode',
+  web: 'This app is out of date. Close it and open it again to get the newest version.',
+  native: 'This app is out of date. Update Beast Mode on your phone, then open it again.'
+};
+var updateHidden = false;     // the client closed the update notice this time
+// The server asks for an update when this phone's version is behind the one
+// the coach's side needs (item 40). Kept against the version it was said of,
+// so it goes by itself once the app has updated.
+function updateDue() { return !!(state && state.updateDue && state.updateDue === BeastCore.VERSION); }
+function noticeCard(iconName, title, body, close) {
+  return '<div class="install" role="status">' + icon(iconName) + '<div class="txt"><b>' + esc(title) + '</b>' + esc(body) + '</div>' +
+    '<button class="x" aria-label="Dismiss" onclick="' + close + '">' + icon('x') + '</button></div>';
+}
+function appNotices() {
+  var html = '';
+  if (saveFailed && !saveFailHidden) html += noticeCard('phone', SAVE_WORDING.title, SAVE_WORDING.body, 'dismissNotice(\'save\')');
+  if (updateDue() && !updateHidden) html += noticeCard('refresh', UPDATE_WORDING.title, isNativeApp() ? UPDATE_WORDING.native : UPDATE_WORDING.web, 'dismissNotice(\'update\')');
+  return html;
+}
+function dismissNotice(which) {
+  if (which === 'save') saveFailHidden = true; else updateHidden = true;
+  render();
+}
+
+// Whether any field on the screen holds something other than what was drawn
+// into it (BeastCore.fieldChanged): text typed, a box ticked, another choice
+// picked, a file chosen. Whether or not it has the keyboard now.
+function anyFieldChanged() {
+  try {
+    var fields = document.querySelectorAll('input, textarea, select');
+    for (var i = 0; i < fields.length; i++) if (BeastCore.fieldChanged(fields[i])) return true;
+    return false;
+  } catch (e) { return true; }   // if it cannot be told, it is not a quiet moment
+}
+
+// Whether the screen can be redrawn or the page reloaded without taking
+// anything from the client: no sheet open, nothing typed into any field
+// (with the keyboard or not), nothing on its way to the server.
+function quietMoment() {
+  var sheet = document.getElementById('sheet');
+  if (sheet && sheet.innerHTML) return false;
+  if (document.getElementById('rankup')) return false;
+  var el = document.activeElement;
+  if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || '')) return false;
+  var typed = document.getElementById('coach-input');
+  if (typed && String(typed.value || '').trim()) return false;
+  if (anyFieldChanged()) return false;
+  if (coachBusy || welcomeBusy || pasteBusy || (intake && intake.sending)) return false;
+  return true;
+}
+// A reload also loses what lives only in this page's memory: everything
+// since the phone stopped taking writes, and a photo waiting to be sent.
+function reloadSafe() {
+  return quietMoment() && !saveFailed && !coachPhoto;
 }
 
 /* ── the daily status (routine change loop brief, 3a) ──────────────────── */
@@ -1149,6 +1274,8 @@ function statusBody(sharing) {
     // Home screen or browser tab, so the roster can show who finished.
     standalone: isStandalone(),
     native: isNativeApp(),
+    // The iPhone app's own build number, once native.js has read it.
+    build: (window.BeastNative && BeastNative.build) || '',
     sharing: sharing !== false,
     nudges: state.nudges === true ? true : state.nudges === false ? false : null
   });
@@ -1176,10 +1303,28 @@ async function sendStatus(finalOff) {
       var why = '';
       try { why = String((await res.json()).error || ''); } catch (e2) { why = ''; }
       state.statusRefused = { at: new Date().toISOString(), why: why.slice(0, 120) };
-      save();
-    } else if (res.ok && state.statusRefused) {
-      delete state.statusRefused;
-      save();
+      // Written, never save(): save() lines up another status, and the same
+      // numbers would be refused again every few seconds for as long as the
+      // app stayed open. The next real change, or the next time the app is
+      // opened, sends again.
+      persist();
+    } else if (res.ok) {
+      var told = null;
+      try { told = await res.json(); } catch (e3) { told = null; }
+      var changed = false;
+      if (state.statusRefused) { delete state.statusRefused; changed = true; }
+      // The server says this version is behind the one it needs (item 40).
+      var due = !!(told && told.update === true);
+      if (due !== updateDue()) {
+        if (due) state.updateDue = BeastCore.VERSION; else delete state.updateDue;
+        changed = true;
+      }
+      if (changed) {
+        save();
+        // Shown at once only when nothing is under the client's thumbs;
+        // otherwise the next draw of Today carries it.
+        if (due && tab === 'today' && quietMoment()) render();
+      }
     }
   } catch (e) { /* offline: the next change or open sends the current numbers */ }
 }
@@ -2838,11 +2983,24 @@ function progress() {
 // the next rank is. DRAFT wording, awaiting Chris.
 var RANKUP_WORDING = { eyebrow: 'Rank up', points: ' points', to: ' points to ', top: 'Top rank', done: 'Keep going' };
 
+// The rank above the one shown, or null at the top. The shown rank is the
+// kept one (earnedLevel never drops), so the next is the one after it, never
+// picked by points alone: un-ticking below a rank already earned once read
+// "Big Bro 20 to Big Bro".
+function nextRankOf(p) {
+  return BeastCore.levelThresholds(state.perfectWeek).filter(function (t) { return t.level === p.level.level + 1; })[0] || null;
+}
+// The day of the program, never below 1: a phone whose date is before the
+// start date (a clock set back, a flight west on day 1) once showed "Day -2".
+function dayNumber() {
+  var today = BeastCore.todayLocal();
+  return BeastCore.dayNumber((state.profile && state.profile.startDate) || today, today);
+}
+
 function showRankUp(p) {
   closeRankUp();
   var W = RANKUP_WORDING;
-  var tiers = BeastCore.levelThresholds(state.perfectWeek);
-  var next = tiers.filter(function (t) { return t.points > p.points; })[0];
+  var next = nextRankOf(p);
   var box = document.createElement('div');
   box.id = 'rankup';
   box.className = 'rankup';
@@ -2853,7 +3011,7 @@ function showRankUp(p) {
     '<div class="eyebrow">' + esc(W.eyebrow) + '</div>' +
     '<h1>' + esc(p.level.rank) + '</h1>' +
     '<div class="pts num">' + p.points.toLocaleString() + esc(W.points) + '</div>' +
-    '<div class="next">' + (next ? (next.points - p.points).toLocaleString() + esc(W.to) + esc(next.rank) : esc(W.top)) + '</div>' +
+    '<div class="next">' + (next ? Math.max(0, next.points - p.points).toLocaleString() + esc(W.to) + esc(next.rank) : esc(W.top)) + '</div>' +
     '<button class="btn" onclick="closeRankUp()">' + esc(W.done) + '</button>';
   document.body.appendChild(box);
   confetti(110);
@@ -3167,7 +3325,7 @@ function coachState() {
   var p = progress();
   return {
     name: state.profile.name || '',
-    day: BeastCore.daysBetween(state.profile.startDate || today, today) + 1,
+    day: dayNumber(),
     streak: p.streak, points: p.points, rank: p.level.rank,
     goals: state.goals.filter(function (g) { return !g.completed; }).map(function (g) { return g.text; }),
     doneToday: done, openToday: open, missedWeek: missed,
@@ -5048,7 +5206,7 @@ function header() {
       '<button class="hname" onclick="go(\'profile\')">' + esc(p.name || 'Beast Mode') + '</button></div></div></div></header>';
   }
   var today = BeastCore.todayLocal();
-  var day = BeastCore.daysBetween(p.startDate || today, today) + 1;
+  var day = dayNumber();
   var when = BeastCore.localToDate(today).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   // The black band: the client's rank badge, then the day and the name
   // (Chris, 2026-11-29: the badge sits left of the name, where the gorilla
@@ -5100,7 +5258,7 @@ function todayTab() {
   var today = BeastCore.todayLocal();
   var p = progress();
   var tiers = BeastCore.levelThresholds(state.perfectWeek);
-  var next = tiers.filter(function (t) { return t.points > p.points; })[0];
+  var next = nextRankOf(p);
   var floor = tiers[p.level.level - 1] ? tiers[p.level.level - 1].points : 0;
   var pct = next && next.points > floor
     ? Math.round(((p.points - floor) / (next.points - floor)) * 100) : 100;
@@ -5108,7 +5266,7 @@ function todayTab() {
   var C = 226.2;   // circumference of the r=36 ring
 
   var up = dayIsComplete(today) ? ' dayup' : '';
-  var html = installCard() +
+  var html = appNotices() + installCard() +
     '<div class="summary' + up + '">' +
       '<div class="ring"><svg viewBox="0 0 84 84">' +
         '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--surface2)" stroke-width="8"/>' +
@@ -5121,7 +5279,7 @@ function todayTab() {
         '<div class="fig"><b class="num">' + blockWeek() + '<small class="of">of 4</small></b><span>week</span></div>' +
       '</div>' +
       '<button class="rankline" onclick="openRanks()"><div class="rankrow"><b>' + esc(p.level.rank) + '</b><span>' +
-        (next ? (next.points - p.points).toLocaleString() + ' to ' + esc(next.rank) : 'Top rank') +
+        (next ? Math.max(0, next.points - p.points).toLocaleString() + ' to ' + esc(next.rank) : 'Top rank') +
         '</span></div><div class="bar"><i style="width:' + Math.max(2, Math.min(100, pct)) + '%"></i></div></button>' +
     '</div>';
 
@@ -6593,6 +6751,33 @@ function boot() {
 // at once.
 if (isNativeApp()) BeastNative.ready.then(boot); else boot();
 
+// The page reloads once onto the new files, and only when that takes nothing
+// from the client (reloadSafe). Otherwise it waits for the next time the app
+// comes back to the front. Never twice within a minute, so a worker that
+// keeps changing hands cannot spin the page.
+var SW_RELOAD_KEY = 'bm2.swreload';
+var SW_RELOAD_GAP_MS = 60000;
+var swHadController = false;
+var swReloadDue = false;
+var swReloaded = false;
+function swControllerChanged() {
+  if (isNativeApp()) return;
+  if (!swHadController) { swHadController = true; return; }
+  swReloadDue = true;
+  swReloadIfDue();
+}
+function swReloadIfDue() {
+  if (!swReloadDue || swReloaded || isNativeApp() || !reloadSafe()) return false;
+  var last = 0;
+  try { last = Number(sessionStorage.getItem(SW_RELOAD_KEY)) || 0; } catch (e) { last = 0; }
+  if (last && Date.now() - last < SW_RELOAD_GAP_MS) { swReloadDue = false; return false; }
+  try { sessionStorage.setItem(SW_RELOAD_KEY, String(Date.now())); } catch (e2) { /* the flag below still holds for this page */ }
+  swReloaded = true;
+  swReloadDue = false;
+  location.reload();
+  return true;
+}
+
 // The iPhone app's web view runs no service worker: its files are already
 // on the phone.
 if ('serviceWorker' in navigator && !isNativeApp()) {
@@ -6600,6 +6785,14 @@ if ('serviceWorker' in navigator && !isNativeApp()) {
     navigator.serviceWorker.register('sw.js').catch(function () {
       // No worker means no offline. The app still works, so this is quiet.
     });
+  });
+  // A new version took over this open page (item 7): sw.js skips waiting and
+  // claims it, and until now the page carried on with the old files. A page
+  // that had no worker before is a first visit, not an update.
+  swHadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', swControllerChanged);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') swReloadIfDue();
   });
 }
 

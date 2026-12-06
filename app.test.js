@@ -1,0 +1,1778 @@
+'use strict';
+
+/* The client app's page logic, run for real.
+
+   index.html keeps the app in one inline script. This file runs that script
+   in a node:vm context beside the real beast-core.js, lz-string.min.js and
+   barcode.js, with a small fake browser around it, so the screens are drawn
+   and the buttons pressed by the page's own code.
+
+   Three tiers, then two guards:
+     1. Every seeded state boots and every tab draws, with no "undefined",
+        "NaN" or "[object Object]" on the screen.
+     2. Every onclick on those screens runs without throwing, and so does
+        every onclick of a sheet it opens (one level deep).
+     3. A few flows, asserting on the saved state and on what was sent.
+     4. Storage size after a year of use, and "no promise without code".
+
+   A case marked `todo` is a real fault in index.html found by this file. It
+   is listed here rather than fixed or hidden.
+
+   Run: node --test */
+
+const test = require('node:test');
+const assert = require('node:assert');
+const vm = require('node:vm');
+const fs = require('node:fs');
+const path = require('node:path');
+
+// ── the page, read once ───────────────────────────────────────────────────
+
+const HTML = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+// Each inline script keeps its place in the file, so a stack trace from the
+// page names the real line of index.html.
+const INLINE = [...HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => ({
+  code: m[1], line: HTML.slice(0, m.index).split('\n').length - 1
+}));
+const script = (code, name, line) => new vm.Script(code, { filename: name, lineOffset: line || 0 });
+const read = f => fs.readFileSync(path.join(__dirname, f), 'utf8');
+const SCRIPTS = {
+  lz: script(read('lz-string.min.js'), 'lz-string.min.js'),
+  core: script(read('beast-core.js'), 'beast-core.js'),
+  barcode: script(read('barcode.js'), 'barcode.js'),
+  inline: INLINE.map(s => script(s.code, 'index.html', s.line))
+};
+const APP_CODE = INLINE.map(s => s.code).join('\n');
+const HANDLERS = new Map();   // an onclick's text -> its compiled script
+
+// One time zone for this file, whatever the machine is set to, so every run
+// reads the same. A zone west of Greenwich on purpose: a date taken from
+// toISOString() instead of BeastCore.todayLocal() is wrong there by evening.
+process.env.TZ = process.env.APP_TEST_TZ || 'America/New_York';
+
+// Wednesday 9 December 2026, noon. The page's clock stands here.
+const NOW = new Date(2026, 11, 9, 12, 0, 0).getTime();
+const DAY_MS = 86400000;
+const TODAY = '2026-12-09';
+
+const decode = s => s.replace(/&#39;/g, "'").replace(/&#x27;/gi, "'").replace(/&quot;/g, '"')
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+// ── a small fake browser ──────────────────────────────────────────────────
+
+// The opening tag that carries id="x" in a piece of HTML, quotes respected.
+function findTag(html, id) {
+  const at = html.indexOf(' id="' + id + '"');
+  if (at === -1) return null;
+  const start = html.lastIndexOf('<', at);
+  let end = start, quoted = false;
+  for (; end < html.length; end++) {
+    const ch = html[end];
+    if (ch === '"') quoted = !quoted;
+    else if (ch === '>' && !quoted) break;
+  }
+  const open = html.slice(start, end + 1);
+  const name = (open.match(/^<([a-zA-Z0-9]+)/) || [])[1] || 'div';
+  const attrs = {};
+  for (const m of open.matchAll(/\s([\w-]+)(?:="([^"]*)")?/g)) attrs[m[1]] = m[2] === undefined ? '' : decode(m[2]);
+  // Its closing tag, counting any of the same name opened inside it.
+  let close = -1;
+  if (!/^(input|img|br|hr|meta|link)$/i.test(name)) {
+    const each = new RegExp('<(/?)' + name + '\\b', 'gi');
+    each.lastIndex = end;
+    for (let depth = 1, m; depth && (m = each.exec(html));) {
+      depth += m[1] ? -1 : 1;
+      if (!depth) close = m.index;
+    }
+  }
+  const inner = close === -1 ? '' : html.slice(end + 1, close);
+  return { name: name.toLowerCase(), attrs, inner, innerStart: end + 1, innerEnd: close === -1 ? end + 1 : close };
+}
+
+function makeElement(tagName) {
+  const el = {
+    tagName: String(tagName || 'div').toUpperCase(), id: '', className: '',
+    innerHTML: '', textContent: '', value: '', checked: false, disabled: false, files: [],
+    offsetHeight: 0, offsetWidth: 0, scrollHeight: 0, scrollTop: 0, clientHeight: 0,
+    dataset: {}, children: [], _attrs: {},
+    style: { setProperty() {}, removeProperty() {}, getPropertyValue() { return ''; } },
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    focus() {}, blur() {}, click() { el._clicked = (el._clicked || 0) + 1; }, select() {},
+    remove() { if (el._parent) el._parent.removeChild(el); },
+    scrollIntoView() {}, setSelectionRange() {}, play() { return Promise.resolve(); }, pause() {},
+    addEventListener() {}, removeEventListener() {},
+    setAttribute(k, v) { el._attrs[k] = String(v); }, getAttribute(k) { return k in el._attrs ? el._attrs[k] : null; },
+    removeAttribute(k) { delete el._attrs[k]; }, hasAttribute(k) { return k in el._attrs; },
+    appendChild(c) { el.children.push(c); c._parent = el; return c; },
+    removeChild(c) { el.children = el.children.filter(x => x !== c); c._parent = null; return c; },
+    insertAdjacentHTML(where, html) { el.innerHTML += html; },
+    querySelector(sel) { return /^[a-z]+$/.test(sel) && el.innerHTML.indexOf('<' + sel) !== -1 ? makeElement(sel) : null; },
+    querySelectorAll() { return []; },
+    closest() { return null; }, contains() { return false; },
+    getBoundingClientRect() { return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }; },
+    getContext() { return { drawImage() {}, getImageData() { return { data: new Uint8ClampedArray(4), width: 1, height: 1 }; } }; },
+    toDataURL() { return 'data:image/jpeg;base64,AAAA'; }
+  };
+  return el;
+}
+
+/* loadApp(seed, opts): the app, booted.
+
+   seed  what is in localStorage before the page loads: null for a new phone,
+         a state object or JSON string for bm2.client, or { 'bm2.client':
+         ..., 'bm2.prefs': ... } to set several keys.
+   opts  now        the clock, in ms (default: NOW). app.clock.t moves it.
+         hash       location.hash at load, for a tapped link.
+         routes     { '/report': { status, body } }: canned answers by the
+                    end of the URL's path. Anything else is an empty 200.
+         offline    every fetch rejects.
+         confirm    what confirm() answers (default true).
+         quota      localStorage.setItem throws, as a full phone does.
+         standalone the page believes it is on the home screen.
+         userAgent  navigator.userAgent.
+         session    what is in sessionStorage before the page loads.
+         worker     the browser has service workers: { controller: true }
+                    when one already runs this page. What the page listens
+                    for is kept in T.swListeners.
+         native     the page is inside the iPhone app: { build: '57' }.
+
+   Returns the vm context (every page function and top-level var is a
+   property of it), with a few extras under `T`. */
+function loadApp(seed, opts) {
+  opts = opts || {};
+  const store = new Map();
+  if (seed && typeof seed === 'object' && Object.keys(seed).some(k => /^bm2\./.test(k))) {
+    for (const k of Object.keys(seed)) store.set(k, typeof seed[k] === 'string' ? seed[k] : JSON.stringify(seed[k]));
+  } else if (seed) store.set('bm2.client', typeof seed === 'string' ? seed : JSON.stringify(seed));
+
+  const T = {
+    store, fetches: [], timers: new Map(), timerSeq: 0, toasts: [], confirms: 0, fieldReads: 0, alerts: [], copied: [], opened: [],
+    confirmAnswer: opts.confirm !== false, quota: !!opts.quota, setItemCalls: 0, setItemThrows: 0,
+    offline: !!opts.offline, routes: opts.routes || {},
+    session: new Map(Object.entries(opts.session || {})), swListeners: {}, docListeners: {}
+  };
+  const sessionStorage = {
+    getItem(k) { return T.session.has(k) ? T.session.get(k) : null; },
+    setItem(k, v) { T.session.set(k, String(v)); },
+    removeItem(k) { T.session.delete(k); }
+  };
+
+  const localStorage = {
+    getItem(k) { return store.has(k) ? store.get(k) : null; },
+    setItem(k, v) {
+      T.setItemCalls++;
+      if (T.quota) { T.setItemThrows++; const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; throw e; }
+      store.set(k, String(v));
+    },
+    removeItem(k) { store.delete(k); },
+    key(i) { return [...store.keys()][i] || null; },
+    get length() { return store.size; }
+  };
+
+  // The three elements the page itself holds; everything else is found in
+  // what the app has drawn into them, so an element that is not on the
+  // screen is null here too, as it is in a browser.
+  const fixed = { root: makeElement('div'), sheet: makeElement('div'), toast: makeElement('div') };
+  const drawn = {};      // id -> { el, html } for elements inside root or sheet
+  Object.defineProperty(fixed.toast, 'textContent', {
+    get() { return T.toasts[T.toasts.length - 1] || ''; }, set(v) { T.toasts.push(String(v)); }
+  });
+  function getElementById(id) {
+    if (fixed[id]) return fixed[id];
+    // What the page appended to the body itself: the rank-up screen.
+    const over = body.children.find(c => c.id === id);
+    if (over) return over;
+    for (const host of [fixed.sheet, fixed.root]) {
+      const html = host.innerHTML;
+      const tag = findTag(html, id);
+      if (!tag) continue;
+      const kept = drawn[id];
+      if (kept && kept.html === html) return kept.el;
+      const el = makeElement(tag.name);
+      el.id = id; el._attrs = tag.attrs; el.className = tag.attrs.class || '';
+      if (tag.name === 'select') {
+        const options = [...tag.inner.matchAll(/<option value="([^"]*)"( selected)?/g)];
+        const picked = options.find(o => o[2]) || options[0];
+        el.value = picked ? decode(picked[1]) : '';
+      } else if (tag.name === 'textarea') el.value = decode(tag.inner);
+      else if (tag.name === 'input') { el.value = tag.attrs.value || ''; el.checked = 'checked' in tag.attrs; }
+      if (/^(input|textarea|select)$/.test(tag.name)) {
+        // As drawn, the way a browser keeps it beside what is typed since.
+        el.type = tag.name === 'input' ? (tag.attrs.type || 'text') : tag.name;
+        el.defaultValue = el.value; el.defaultChecked = el.checked;
+        // Counted, so a test can tell whether a button read any field.
+        let typed = el.value;
+        Object.defineProperty(el, 'value', { get() { T.fieldReads++; return typed; }, set(v) { typed = String(v); } });
+      } else {
+        // What the page writes into it shows on the screen it is part of,
+        // so the buttons in a list of search results are found and pressed.
+        const write = inner => {
+          const now = findTag(host.innerHTML, id);
+          if (!now) return;
+          host.innerHTML = host.innerHTML.slice(0, now.innerStart) + inner + host.innerHTML.slice(now.innerEnd);
+          // The other elements of this screen are still themselves.
+          for (const k of Object.keys(drawn)) if (drawn[k].host === host) drawn[k].html = host.innerHTML;
+        };
+        const readInner = () => { const now = findTag(host.innerHTML, id); return now ? now.inner : ''; };
+        Object.defineProperty(el, 'innerHTML', { get: readInner, set: v => write(String(v)) });
+        Object.defineProperty(el, 'textContent', {
+          get: () => decode(readInner().replace(/<[^>]*>/g, '')),
+          set: v => write(String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'))
+        });
+      }
+      drawn[id] = { el, html, host };
+      return el;
+    }
+    return null;
+  }
+
+  const body = makeElement('body');
+  const documentElement = makeElement('html');
+  // Only the one shape the page asks for: every element carrying a data-
+  // attribute, e.g. '[data-val]', with its dataset and typed value.
+  function querySelectorAll(sel) {
+    // Every field on the screen that carries an id (the page asks for these
+    // to see whether anything typed would be lost by a redraw or a reload).
+    // A drawn <select> has no option list here, so only inputs and text
+    // areas can read as changed.
+    if (/^input,\s*textarea,\s*select$/.test(sel)) {
+      const fields = [];
+      for (const host of [fixed.sheet, fixed.root]) {
+        for (const t of host.innerHTML.matchAll(/<(?:input|textarea|select)\b(?:[^>"]|"[^"]*")*?\sid="([^"]+)"/g)) {
+          const el = getElementById(decode(t[1]));
+          if (el) fields.push(el);
+        }
+      }
+      return fields;
+    }
+    const m = /^\[data-([\w-]+)\]$/.exec(sel);
+    if (!m) return [];
+    const out = [];
+    for (const host of [fixed.sheet, fixed.root]) {
+      for (const t of host.innerHTML.matchAll(/<([a-zA-Z0-9]+)((?:[^>"]|"[^"]*")*)>/g)) {
+        if (t[2].indexOf(' data-' + m[1] + '="') === -1) continue;
+        const el = makeElement(t[1]);
+        for (const a of t[2].matchAll(/\s([\w-]+)(?:="([^"]*)")?/g)) {
+          const v = a[2] === undefined ? '' : decode(a[2]);
+          el._attrs[a[1]] = v;
+          if (a[1].indexOf('data-') === 0) el.dataset[a[1].slice(5)] = v;
+          if (a[1] === 'value') el.value = v;
+          if (a[1] === 'id') el.id = v;
+        }
+        // The same element as getElementById gives, so a typed value is seen.
+        out.push(el.id && getElementById(el.id) ? Object.assign(getElementById(el.id), { dataset: el.dataset }) : el);
+      }
+    }
+    return out;
+  }
+  const document = {
+    getElementById, body, documentElement, activeElement: body, hidden: false, visibilityState: 'visible',
+    createElement: makeElement, removeEventListener() {},
+    // Kept, never fired on their own: a test calls T.docListeners[type].
+    addEventListener(type, fn) { (T.docListeners[type] = T.docListeners[type] || []).push(fn); },
+    querySelector() { return null; }, querySelectorAll,
+    execCommand() { return true; }
+  };
+
+  const respond = url => {
+    const p = String(url).replace(/^https?:\/\/[^/]+/, '').replace(/\?.*$/, '');
+    const key = Object.keys(T.routes).find(k => p === k || p.endsWith(k));
+    const r = key ? T.routes[key] : null;
+    const status = (r && r.status) || 200;
+    const data = r && r.body !== undefined ? r.body : {};
+    return {
+      ok: status < 400, status,
+      json: async () => vm.runInContext('(' + JSON.stringify(data) + ')', ctx),
+      text: async () => (typeof data === 'string' ? data : JSON.stringify(data))
+    };
+  };
+
+  const ctx = {
+    console, T,
+    localStorage, sessionStorage, document,
+    navigator: {
+      userAgent: opts.userAgent || 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',
+      clipboard: { writeText(t) { T.copied.push(String(t)); return Promise.resolve(); } },
+      vibrate() {}, onLine: true, language: 'en-US'
+    },
+    location: {
+      hash: opts.hash || '', search: '', pathname: '/', origin: 'https://app.thebrofessor.coach',
+      href: 'https://app.thebrofessor.coach/', host: 'app.thebrofessor.coach',
+      reload() { T.opened.push('reload'); }, replace(u) { T.opened.push(String(u)); }, assign(u) { T.opened.push(String(u)); }
+    },
+    history: { replaceState() {}, pushState() {}, back() {} },
+    fetch(url, init) {
+      let sent = null;
+      try { sent = init && init.body ? JSON.parse(init.body) : null; } catch (e) { sent = init.body; }
+      T.fetches.push({ url: String(url), path: String(url).replace(/^https?:\/\/[^/]+/, ''), method: (init && init.method) || 'GET', body: sent });
+      if (T.offline) return Promise.reject(new TypeError('Failed to fetch'));
+      return Promise.resolve(respond(url));
+    },
+    // Timers are kept, never run on their own: T.runTimers() fires what is
+    // waiting, so nothing happens behind a test's back.
+    // Intervals (the camera's frame reader) are never run.
+    setTimeout(fn) { T.timers.set(++T.timerSeq, fn); return T.timerSeq; },
+    clearTimeout(id) { T.timers.delete(id); },
+    setInterval() { return ++T.timerSeq; },
+    clearInterval() {},
+    requestAnimationFrame() { return 0; }, cancelAnimationFrame() {},
+    matchMedia(q) {
+      return { matches: !!opts.standalone && /standalone/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} };
+    },
+    getComputedStyle() { return { getPropertyValue() { return ''; } }; },
+    confirm() { T.confirms++; return T.confirmAnswer; },
+    alert(m) { T.alerts.push(String(m)); },
+    prompt() { return null; },
+    open(u) { T.opened.push(String(u)); return null; },
+    scrollTo() {}, scrollBy() {}, scrollX: 0, scrollY: 0, innerWidth: 375, innerHeight: 812, devicePixelRatio: 3,
+    screen: { width: 375, height: 812 },
+    addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
+    URL, URLSearchParams, TextEncoder, TextDecoder, AbortController, atob, btoa,
+    // Ids the length of a real UUID, the same on every run.
+    crypto: { randomUUID() { T.uuids = (T.uuids || 0) + 1; return '00000000-0000-4000-8000-' + String(T.uuids).padStart(12, '0'); } },
+    Uint8Array, Uint8ClampedArray
+  };
+  if (opts.worker) {
+    ctx.navigator.serviceWorker = {
+      controller: opts.worker.controller ? {} : null,
+      addEventListener(type, fn) { T.swListeners[type] = fn; },
+      register() { return Promise.resolve({}); }, getRegistration() { return Promise.resolve(null); },
+      ready: new Promise(() => {})
+    };
+  }
+  if (opts.native) {
+    ctx.BeastNative = {
+      isNative: true, ready: Promise.resolve(), build: opts.native.build || '',
+      onLink() {}, enablePush() { return Promise.reject(new Error('unavailable')); }, setReminders() { return Promise.resolve(0); }
+    };
+  }
+  ctx.window = ctx;
+  ctx.self = ctx;
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+
+  // A clock that stands still, and random numbers that repeat, inside the
+  // page only. `new Date()` and Date.now() read T.clock.t.
+  T.clock = { t: opts.now || NOW };
+  T.rand = { seed: 20261209 };
+  vm.runInContext(`(function () {
+    var Real = Date, clock = T.clock, known = new Map();
+    function Fixed(a, b, c, d, e, f, g) {
+      if (!(this instanceof Fixed)) return new Real(clock.t).toString();
+      // A real Date is handed back; the two share one prototype, so it is
+      // an instance of this Date too.
+      var n = arguments.length, key, t;
+      if (n === 0) return new Real(clock.t);
+      // The scoring makes the same few dates thousands of times a second
+      // here; the instant each one names is worked out once.
+      if (n === 1 && typeof a === 'string') key = a;
+      else if (n === 3 && b >= 0 && b < 12 && c >= 1 && c < 32 && a > 1900 && a < 3000 &&
+               a === (a | 0) && b === (b | 0) && c === (c | 0)) key = (a * 16 + b) * 32 + c;
+      if (key !== undefined) {
+        t = known.get(key);
+        if (t === undefined) { t = (n === 1 ? new Real(a) : new Real(a, b, c)).getTime(); known.set(key, t); }
+        return new Real(t);
+      }
+      return n === 1 ? new Real(a) : new Real(a, b, c === undefined ? 1 : c, d || 0, e || 0, f || 0, g || 0);
+    }
+    Fixed.prototype = Real.prototype;
+    Fixed.now = function () { return clock.t; };
+    Fixed.parse = Real.parse; Fixed.UTC = Real.UTC;
+    Date = Fixed;
+    var rand = T.rand;
+    Math.random = function () { rand.seed = (rand.seed * 1664525 + 1013904223) % 4294967296; return rand.seed / 4294967296; };
+  })()`, ctx);
+
+  T.html = () => fixed.root.innerHTML;
+  T.sheet = () => fixed.sheet.innerHTML;
+  T.overlay = () => body.children.map(c => c.innerHTML).join('');
+  // Everything a client could be looking at.
+  T.screen = () => T.html() + T.sheet() + T.overlay();
+  T.el = getElementById;
+  T.state = () => JSON.parse(vm.runInContext('JSON.stringify(state)', ctx));
+  T.saved = () => (store.has('bm2.client') ? JSON.parse(store.get('bm2.client')) : null);
+  T.run = code => vm.runInContext(code, ctx);
+  T.runTimers = () => {
+    const due = [...T.timers.values()];
+    T.timers.clear();
+    for (const fn of due) fn();
+  };
+  // Lets every promise the page started come to rest. Nothing here waits on
+  // the outside world (fetch answers at once, timers do not run), so by the
+  // next turn of the event loop every chain has run to its end, and a
+  // rejection nobody handled has been reported.
+  T.settle = () => new Promise(r => setImmediate(r));
+  // A handler, run as the browser runs an attribute: `this` is the element,
+  // `event` is in scope. Returns whatever it returned (a promise, often).
+  T.click = (code, self) => {
+    ctx.__self = self || makeElement('button');
+    ctx.__event = { target: ctx.__self, currentTarget: ctx.__self, key: 'Enter', type: 'click', preventDefault() {}, stopPropagation() {} };
+    // A handler that is one expression gives its value back, so an async
+    // function it started can be awaited and its failure seen.
+    let compiled = HANDLERS.get(code);
+    if (!compiled) {
+      let body = code;
+      try { new vm.Script('(' + code + '\n)'); body = 'return (' + code + '\n);'; } catch (e) { /* statements */ }
+      compiled = new vm.Script('(function (event) { return (function () {\n' + body + '\n}).call(__self); })(__event)', { filename: 'onclick' });
+      HANDLERS.set(code, compiled);
+    }
+    return compiled.runInContext(ctx);
+  };
+  // Typing into a field: the value goes in, then the field's own oninput
+  // and onchange run, as they do under a thumb.
+  T.type = (id, value) => {
+    const el = getElementById(id);
+    assert.ok(el, 'the field ' + id + ' is on the screen');
+    el.value = String(value);
+    for (const on of ['oninput', 'onchange']) if (el._attrs[on]) T.click(el._attrs[on], el);
+    return el;
+  };
+
+  SCRIPTS.lz.runInContext(ctx);
+  SCRIPTS.core.runInContext(ctx);
+  SCRIPTS.barcode.runInContext(ctx);
+  const mine = new Set(Object.keys(ctx));     // everything after this is the page's own
+  for (const s of SCRIPTS.inline) s.runInContext(ctx);
+
+  /* The same phone again, without building a new one. A page run for the
+     first time in a new context is slow (nothing is compiled yet) and every
+     draw of a screen re-scores the whole log, and tier 2 wants a phone at a
+     given screen for every button. So it keeps one phone per seed and puts
+     it back where it was: T.snapshot() takes the phone as it stands (what
+     is stored, every page variable that holds data, and what is drawn),
+     T.restore(snap) puts all of that back without running any page code.
+     Constants (ALL_CAPS) and variables holding browser objects are left
+     alone. A fault found on a restored phone is always checked again on a
+     new one before it is reported. */
+  const hasFunction = v => typeof v === 'function' ||
+    (!!v && typeof v === 'object' && Object.keys(v).some(k => hasFunction(v[k])));
+  const parse = vm.runInContext('JSON.parse', ctx);   // the page's own, so what it makes is the page's kind of object
+  T.snapshot = () => {
+    const vars = [];
+    for (const k of Object.keys(ctx)) {
+      if (mine.has(k) || /^(__|[A-Z][A-Z0-9_]*$)/.test(k)) continue;
+      const v = ctx[k];
+      if (hasFunction(v)) continue;
+      vars.push(v !== null && typeof v === 'object' ? [k, JSON.stringify(v), true] : [k, v, false]);
+    }
+    return { vars, store: new Map(store), clock: T.clock.t, seed: T.rand.seed, uuids: T.uuids || 0,
+             hash: ctx.location.hash, href: ctx.location.href, routes: T.routes, offline: T.offline,
+             root: fixed.root.innerHTML, sheet: fixed.sheet.innerHTML,
+             over: body.children.map(c => ({ tag: c.tagName, id: c.id, className: c.className, innerHTML: c.innerHTML })) };
+  };
+  T.restore = s => {
+    store.clear();
+    for (const [k, v] of s.store) store.set(k, v);
+    for (const [k, v, json] of s.vars) ctx[k] = json ? parse(v) : v;
+    T.clock.t = s.clock; T.rand.seed = s.seed; T.uuids = s.uuids;
+    ctx.location.hash = s.hash; ctx.location.href = s.href;
+    T.fetches.length = 0; T.toasts.length = 0; T.alerts.length = 0; T.copied.length = 0; T.opened.length = 0;
+    T.timers.clear(); T.confirms = 0; T.fieldReads = 0; T.setItemCalls = 0; T.setItemThrows = 0;
+    T.confirmAnswer = true; T.quota = false; T.offline = s.offline; T.routes = s.routes;
+    fixed.root.innerHTML = s.root; fixed.sheet.innerHTML = s.sheet;
+    body.children = [];
+    for (const c of s.over) body.appendChild(Object.assign(makeElement(c.tag), { id: c.id, className: c.className, innerHTML: c.innerHTML }));
+    for (const k of Object.keys(drawn)) delete drawn[k];
+  };
+  return ctx;
+}
+
+// ── a small synthetic plan, and the seeded phones ─────────────────────────
+
+const Core = require('./beast-core.js');   // constants only; the page runs its own copy
+
+const PLAN = {
+  block: 1, clientId: 'c-test',
+  profile: { name: 'Test Client' },
+  budget: [
+    { day: 'work', need: 60, found: 60, from: '30 min of TV. 30 min of scrolling.' },
+    { day: 'off', need: 30, found: 30, from: '30 min of TV.' }
+  ],
+  items: [
+    { name: 'Weigh-in', kind: 'habit', group: 'Morning', core: true, freq: 'daily', dueBy: '06:30' },
+    { name: 'Creatine', kind: 'supplement', group: 'Morning', core: false, freq: 'daily', detail: { dosage: '5 g', timing: 'morning' } },
+    { name: 'Breakfast', kind: 'meal', group: 'Breakfast', core: true, freq: 'daily', dueBy: '08:00',
+      detail: { food: '3 eggs, 2 slices of toast.', calories: 450, protein: 30,
+                swap1: '1 cup Greek yogurt, 1 banana.', swap2: 'Protein shake, 1 apple.', ingredients: '3 eggs; 2 slices bread' } },
+    { name: 'Goblet squat', kind: 'exercise', group: 'Training', core: true, freq: 'weekly', days: [0, 1, 2, 3, 4], dueBy: '18:00',
+      detail: { metric: 'sets_reps_weight', target: { sets: 3, reps: 10, weight: 40 } } },
+    { name: 'Screens off', kind: 'habit', group: 'Evening', core: true, freq: 'daily', dueBy: '21:30' }
+  ],
+  goals: [
+    { key: 'weight', text: '180 lbs by June 1', term: 'long', why: 'Feel better.',
+      measure: { kind: 'weight', start: 190, target: 180, by: '2027-06-01' },
+      months: [{ n: 1, target: 188, text: '188 lbs' }, { n: 2, target: 186, text: '186 lbs' }],
+      weeks: [{ n: 1, target: 189.5, text: 'Weekly average 189.5 lbs' }, { n: 2, target: 189, text: 'Weekly average 189 lbs' },
+              { n: 3, target: 188.5, text: 'Weekly average 188.5 lbs' }, { n: 4, target: 188, text: 'Weekly average 188 lbs' }] },
+    { text: 'Sleep 7 hours', term: 'short' }
+  ]
+};
+const TOKENS = { clientToken: 'tok-client-test', coachToken: 'tok-coach-test' };
+
+const FOODS = {
+  egg: { key: 'usda|egg', name: 'Egg, whole', src: 'usda', per100: { calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5 }, serving: { grams: 50, label: '1 large' }, more: { sodium: 142, sugar: 0.4 } },
+  oats: { key: 'usda|oats', name: 'Rolled oats', src: 'usda', per100: { calories: 379, protein: 13.2, carbs: 67.7, fat: 6.5 }, serving: { grams: 40, label: '1/2 cup' }, more: { fiber: 10.1, sugar: 1, sodium: 6 } },
+  chicken: { key: 'usda|chicken', name: 'Chicken breast, cooked', src: 'usda', per100: { calories: 165, protein: 31, carbs: 0, fat: 3.6 }, more: { sodium: 74 } },
+  rice: { key: 'usda|rice', name: 'White rice, cooked', brand: 'Test Brand', src: 'usda', per100: { calories: 130, protein: 2.7, carbs: 28.2, fat: 0.3 }, serving: { grams: 158, label: '1 cup' } },
+  bar: { name: 'Protein bar', own: { calories: 200, protein: 20, carbs: 22, fat: 7 } }
+};
+
+const consentOnFile = () => {
+  const at = new Date(NOW - 20 * DAY_MS).toISOString();
+  return { ok: true, open: true, boss: null, consent: {
+    1: { version: Core.CONSENTS[1].version, answer: 'yes', at }, 2: { version: Core.CONSENTS[2].version, answer: 'yes', at } } };
+};
+// What the coach worker answers, by path. A test passes its own to change one.
+const ROUTES = {
+  '/coach/status': { body: consentOnFile() },
+  '/consent': { body: consentOnFile() },
+  '/coach': { body: { reply: 'Aim for 30 g of protein at breakfast. Eggs and oats get you there.' } },
+  '/food/search': { body: { foods: [FOODS.oats, FOODS.egg] } },
+  '/report': { body: { ok: true } },
+  '/status': { body: { ok: true } }
+};
+
+const onclicks = html => [...new Set([...html.matchAll(/\bonclick="([^"]*)"/g)].map(m => decode(m[1])))];
+const idOf = (A, name) => A.T.state().items.filter(it => it.name === name)[0].id;
+const food = (A, f) => A.BeastCore.cleanFood(A.T.run('(' + JSON.stringify(f) + ')'));
+
+// Taps through the welcome (a plan with tokens) the way a client does.
+async function answerWelcome(A) {
+  await A.T.settle();                       // the server is asked first whether it was answered elsewhere
+  A.pickWelcome('share', 'yes'); A.pickWelcome('nudges', 'yes'); A.pickWelcome('learn', 'yes');
+  await A.finishWelcome();
+}
+// Taps through the first look: the slides, each goal card, the new day.
+function walkFirstLook(A, stopAfter) {
+  for (let i = 0; i < 20 && !A.state.goalsAgreedAt; i++) {
+    if (stopAfter !== undefined && i >= stopAfter) return;
+    const next = onclicks(A.T.html()).find(c => /^(lookNext|lookGotIt|finishLook)\(\)$/.test(c));
+    assert.ok(next, 'the first look has a way forward at step ' + i);
+    A.T.click(next);
+  }
+}
+
+/* A phone with the plan on it, built by the app's own functions: the plan
+   arrives as a setup code, the welcome and the first look are tapped
+   through, and then `days` days are lived (ticks, a weigh-in, foods under a
+   meal and as extras, water, a saved meal, a recipe, chat turns, the day
+   sent). The last day is left half done. Returns what is in localStorage. */
+async function buildPhone(o) {
+  const days = o.days || 0;
+  const A = loadApp(null, { now: NOW - days * DAY_MS - 5 * 3600000, routes: ROUTES });
+  assert.strictEqual(A.importCode(A.BeastCore.encodePayload('setup', Object.assign({}, PLAN, o.tokens ? TOKENS : {}))), true);
+  if (o.stop === 'welcome') return dump(A);
+  if (o.tokens) await answerWelcome(A);
+  if (o.stop === 'look') return dump(A);
+  walkFirstLook(A);
+  assert.ok(A.state.goalsAgreedAt, 'the plan started');
+  if (!o.history) return dump(A);
+
+  const id = n => idOf(A, n);
+  const weigh = id('Weigh-in'), meal = id('Breakfast'), squat = id('Goblet squat');
+  const start = A.T.clock.t;
+  for (let d = 0; d <= days; d++) {
+    A.T.clock.t = start + d * DAY_MS;
+    const date = A.BeastCore.todayLocal(), last = d === days;
+    A.go('today');
+    const w = A.T.el('w-' + date);
+    assert.ok(w, 'the weigh-in asks for a weight on ' + date);
+    w.value = (190 - d * 0.2).toFixed(1);
+    A.saveWeight(weigh, date);
+    // Breakfast: the saved meal once, eggs and oats otherwise.
+    A.openFoodFor(meal, date);
+    if (d === 5) A.logSavedMeal(0);
+    else { assert.ok(A.logFood(food(A, FOODS.egg), 3, 'serving')); assert.ok(A.logFood(food(A, FOODS.oats), 60, 'g')); }
+    A.closeSheet();
+    A.addWater(16);
+    if (d === 2) {
+      A.openMealSave(meal);
+      A.T.el('meal-name').value = 'Usual breakfast';
+      A.saveMealDraft();
+    }
+    if (!last) {
+      A.toggleItem(id('Creatine'), date);
+      if (A.BeastCore.isScheduled(A.findItem(squat), date)) { A.toggleItem(squat, date); A.saveAsPlanned(squat, date); }
+      if (d % 5 !== 3) A.toggleItem(id('Screens off'), date);
+      // Extras, not under any meal.
+      A.openFoodAdd('');
+      assert.ok(A.logFood(food(A, FOODS.chicken), 150, 'g'));
+      assert.ok(A.logFood(food(A, FOODS.rice), 1.5, 'serving'));
+      assert.ok(A.logFood(food(A, FOODS.bar), 1, 'serving'));
+      A.closeSheet();
+      A.addWater(16); A.addWater(16);
+      if (d === 3) {
+        A.openFoodAdd(''); A.openRecipe(true);
+        A.recipeAddItem(); A.openFoodAmount(food(A, FOODS.chicken), 300, 'g'); A.saveFood();
+        A.recipeAddItem(); A.openFoodAmount(food(A, FOODS.rice), 2, 'serving'); A.saveFood();
+        A.T.el('recipe-name').value = 'Chicken and rice';
+        A.T.el('recipe-servings').value = '2';
+        A.saveRecipe();      // opens the amount sheet for one serving of it
+        A.saveFood();
+        A.closeSheet();
+      }
+      if (o.tokens && d % 3 === 0) { await A.askCoach('How much protein should I eat at breakfast?'); await A.T.settle(); }
+      if (d !== days - 1) {
+        A.openSendDay();
+        A.T.el('gratitude').value = 'A good night of sleep';
+        A.sendDay();
+        await A.T.settle();
+        A.closeSheet();
+      }
+    }
+    A.closeRankUp();
+  }
+  return dump(A);
+}
+const dump = A => { const out = {}; for (const [k, v] of A.T.store) out[k] = v; return out; };
+
+// A phone that has sent its intake and waits for a plan, with the coach open.
+async function buildWaiting() {
+  const A = loadApp(null, { routes: ROUTES });
+  A.T.run("intake = { clientId: 'c-test', clientName: 'Test Client' }; openCoachFromIntake('tok-coach-test'); intake = null;");
+  A.T.run('state.welcomeVersion = BeastCore.WELCOME.version; save();');
+  A.go('coach');
+  await A.T.settle();   // the coach status brings the consents
+  return dump(A);
+}
+
+// Built once, on first use; every test then loads its own copy.
+const SEEDS = {};
+const SEED_RECIPES = {
+  empty: async () => null,
+  waiting: () => buildWaiting(),
+  welcome: () => buildPhone({ tokens: true, stop: 'welcome' }),
+  firstLook: () => buildPhone({ stop: 'look' }),
+  day1: () => buildPhone({}),
+  day1Token: () => buildPhone({ tokens: true }),
+  mid: () => buildPhone({ tokens: true, days: 16, history: true }),
+  midNoToken: () => buildPhone({ days: 16, history: true })
+};
+async function seed(name) {
+  if (!(name in SEEDS)) SEEDS[name] = await SEED_RECIPES[name]();
+  return SEEDS[name];
+}
+// A new phone holding that seed, booted, with everything it started finished.
+async function open(name, opts) {
+  const A = loadApp(await seed(name), Object.assign({ routes: ROUTES }, opts || {}));
+  await A.T.settle();
+  return A;
+}
+/* A phone at one screen: `sc.seed` booted, then `sc.steps` taken. With
+   o.fresh that is done from nothing on a new phone. Otherwise the phone kept
+   for that seed is put back to how it stood at that screen the first time
+   (see T.snapshot), which is what makes tier 2 quick. Only for callers that
+   are done with the last phone before they ask for the next. */
+const KEPT = {};
+async function at(sc, o) {
+  o = o || {};
+  if (o.fresh) {
+    const B = await open(sc.seed, { confirm: o.confirm });
+    if (sc.steps) await sc.steps(B);
+    // What was sent and said on the way here is not this screen's doing.
+    B.T.fetches.length = 0; B.T.toasts.length = 0;
+    return B;
+  }
+  if (!KEPT[sc.seed]) { const K = await open(sc.seed); KEPT[sc.seed] = { A: K, booted: K.T.snapshot() }; }
+  const A = KEPT[sc.seed].A;
+  if (!sc.snap) {
+    A.T.restore(KEPT[sc.seed].booted);
+    if (sc.steps) await sc.steps(A);
+    sc.snap = A.T.snapshot();
+  }
+  A.T.restore(sc.snap);
+  A.T.confirmAnswer = o.confirm !== false;
+  return A;
+}
+
+// ── what must never be on a screen ────────────────────────────────────────
+
+// Handlers are code, not something a client reads, so they are set aside.
+function badText(html) {
+  const shown = html.replace(/\son[a-z]+="[^"]*"/g, '');
+  const m = /\bundefined\b|\bNaN\b|\[object Object\]|\bnull\b/.exec(shown);
+  return m ? shown.slice(Math.max(0, m.index - 60), m.index + 40) : null;
+}
+
+const TABS = ['today', 'week', 'food', 'coach', 'profile'];
+const tabScreens = (name, tabs) => (tabs || TABS).map(t => ({
+  name: name + ' / ' + t, seed: name,
+  steps: async A => { A.go(t); await A.T.settle(); },
+  check: A => { assert.ok(A.T.html().includes('<nav'), 'the tab bar is drawn'); assert.strictEqual(A.tab, t, 'the tab is open'); }
+}));
+const lookScreens = [0, 1, 2, 3].map(n => ({
+  name: 'firstLook / step ' + n, seed: 'firstLook', steps: A => walkFirstLook(A, n)
+}));
+
+const SCREENS = [
+  { name: 'empty', seed: 'empty' },
+  { name: 'welcome owed', seed: 'welcome' },
+  ...lookScreens,
+  ...tabScreens('waiting', ['today', 'coach', 'profile']),
+  ...tabScreens('day1'),
+  ...tabScreens('day1Token'),
+  ...tabScreens('mid'),
+  ...tabScreens('midNoToken'),
+  // Places a tab leads to that are screens of their own.
+  further('mid', 'profile', 'How your plan works', A => A.howOpen()),
+  further('mid', 'profile', 'Your answers, page 1', A => A.startIntakeUpdate()),
+  further('mid', 'week', 'last week', A => A.shiftWeek(-1)),
+  further('mid', 'week', 'next week', A => A.shiftWeek(1)),
+  // The same sheets as today's Food tab, so its buttons are pressed and the sheets left to that one.
+  Object.assign(further('mid', 'food', 'yesterday', A => A.openMealsOn('2026-12-08')), { shallow: true }),
+  // The coach worker unreachable, closed, or with no consent on file.
+  further('mid', 'coach', 'no signal', null, A => { A.T.offline = true; }),
+  further('mid', 'profile', 'no signal', null, A => { A.T.offline = true; }),
+  further('mid', 'food', 'no signal', null, A => { A.T.offline = true; }),
+  further('mid', 'coach', 'coach closed', null, A => answer(A, '/coach/status', { open: false, message: 'Not open yet.' })),
+  further('day1Token', 'coach', 'consent not on file', null, A => answer(A, '/coach/status', { open: true, boss: null, consent: { 1: null, 2: null } })),
+  further('waiting', 'coach', 'consent not on file', null, A => answer(A, '/coach/status', { open: true, boss: null, consent: { 1: null, 2: null } }))
+];
+for (const sc of SCREENS) sc.open = o => at(sc, o);
+function answer(A, route, body) { A.T.routes = Object.assign({}, A.T.routes, { [route]: { body } }); }
+// A screen reached from a tab: `before` runs ahead of opening the tab (to
+// change what the server will say), `then` after it.
+function further(name, t, label, then, before) {
+  return { name: name + ' / ' + t + ' / ' + label, seed: name, steps: async A => {
+    if (before) before(A);
+    A.go(t); await A.T.settle();
+    if (then) { then(A); await A.T.settle(); }
+  } };
+}
+
+// ── tier 1: every seeded phone boots and draws every tab ─────────────────
+
+test('the seeded phones are what they say', async () => {
+  assert.strictEqual(await seed('empty'), null);
+  const s = n => JSON.parse(SEEDS[n]['bm2.client']);
+  await seed('waiting'); await seed('welcome'); await seed('firstLook'); await seed('day1'); await seed('day1Token'); await seed('mid'); await seed('midNoToken');
+  assert.strictEqual(s('waiting').waiting, true);
+  assert.strictEqual(s('welcome').welcomeVersion, undefined);
+  assert.strictEqual(s('firstLook').goalsAgreedAt, null);
+  assert.strictEqual(s('day1').profile.startDate, TODAY);
+  assert.strictEqual(s('day1').clientToken, null);
+  assert.strictEqual(s('day1Token').clientToken, TOKENS.clientToken);
+  assert.strictEqual(s('day1Token').welcomeVersion, Core.WELCOME.version);
+  for (const n of ['mid', 'midNoToken']) {
+    const m = s(n);
+    assert.strictEqual(m.profile.startDate, '2026-11-23', n);
+    assert.ok(Object.keys(m.log).length > 50, n + ': ticks');
+    assert.strictEqual(Object.keys(m.foodLog).length, 17, n + ': a food log for every day');
+    assert.strictEqual(m.foodLog[TODAY].length, 2, n + ': today has breakfast only');
+    assert.strictEqual(m.savedMeals.length, 1, n);
+    assert.strictEqual(m.recipes.length, 1, n);
+    assert.strictEqual(m.water[TODAY], 16, n);
+    assert.strictEqual(Object.keys(m.weightLog).length, 17, n);
+    assert.strictEqual(Object.keys(m.sentDays).length, 15, n + ': every day sent but yesterday and today');
+  }
+  assert.strictEqual(s('mid').coachLog.length, 12, 'six questions and six answers');
+  assert.strictEqual(s('midNoToken').coachLog.length, 0);
+});
+
+for (const sc of SCREENS) {
+  test('tier 1: ' + sc.name + ' draws, with nothing broken on it', async () => {
+    const A = await sc.open({ fresh: true });
+    assert.ok(A.T.html().length > 100, 'something is drawn');
+    if (sc.check) sc.check(A);
+    assert.strictEqual(badText(A.T.screen()), null);
+  });
+}
+
+// ── tier 2: every button on every screen ──────────────────────────────────
+
+/* Handlers that are not pressed, each with its reason. Everything else on a
+   screen is pressed against the fake browser: there, the camera and the
+   share sheet do not exist (the page's own fallbacks run), confirm() answers
+   yes and then no, and a link out (location.href, window.open) is only
+   written down. */
+const SKIPPED = [
+];
+const skipFor = h => SKIPPED.find(s => s.match.test(h));
+
+// A rejection nobody awaited (a handler that starts an async function and
+// moves on) lands here, and is counted against the button that caused it
+// (press). One that no press took is a failure of the test it happened in:
+// every test ends by letting the page's promises come to rest and looking.
+const REJECTED = [];
+process.on('unhandledRejection', e => { REJECTED.push((e && e.stack) || String(e)); });
+const unclaimedRejections = async () => {
+  await new Promise(r => setImmediate(r));
+  await new Promise(r => setImmediate(r));
+  if (!REJECTED.length) return;
+  const got = REJECTED.splice(0);
+  assert.fail('a promise was rejected and nothing handled it: ' + got.map(s => String(s).split('\n').slice(0, 3).join(' | ')).join('; '));
+};
+test.afterEach(unclaimedRejections);
+test.after(unclaimedRejections);
+
+const where = e => {
+  const at = /index\.html:(\d+)/.exec((e && e.stack) || '');
+  return ((e && e.message) || String(e)) + (at ? ' (index.html:' + at[1] + ')' : '');
+};
+// Presses one handler and lets everything it started finish, timers included.
+// A handler given as { code, value } is a field's: it runs with `this` a
+// field holding that value.
+async function press(A, handler) {
+  const before = REJECTED.length;
+  try {
+    const r = typeof handler === 'string' ? A.T.click(handler)
+      : A.T.click(handler.code, Object.assign(makeElement('input'), { value: handler.value }));
+    if (r && typeof r.then === 'function') await r;
+    await A.T.settle();
+    A.T.runTimers();
+    await A.T.settle();
+  } catch (e) { return where(e); }
+  if (REJECTED.length > before) return 'unawaited: ' + REJECTED.splice(before).map(s => where({ stack: s, message: s.split('\n')[0] })).join('; ');
+  return null;
+}
+
+// Types something into every empty field on the screen: a word, a number,
+// or a weight. Returns how many it filled.
+function fillFields(A) {
+  let n = 0;
+  for (const m of (A.T.sheet() + A.T.html()).matchAll(/<(input|textarea)\b(?:[^>"]|"[^"]*")*?\sid="([^"]+)"(?:[^>"]|"[^"]*")*>/g)) {
+    const el = A.T.el(m[2]);
+    if (!el || el.value !== '' || /type="(checkbox|radio|file|hidden)"/.test(m[0])) continue;
+    A.T.type(m[2], !/type="number"|inputmode="(decimal|numeric)"/.test(m[0]) ? 'Chicken' : /weight|^w-/.test(m[2]) ? '185.5' : '2');
+    n++;
+  }
+  return n;
+}
+// The handlers a field runs as it is typed into, or on Enter. Each is run
+// twice in tier 2, with a number and with a word in the field.
+const fieldHandlers = html => [...new Set([...html.matchAll(/\bon(?:input|change|keydown)="([^"]*)"/g)].map(m => decode(m[1])))];
+const typedInto = html => [].concat(...fieldHandlers(html).map(code => [{ code, value: '2' }, { code, value: 'Chicken' }]));
+const stepName = s => (typeof s === 'string' ? s : '[field holding "' + s.value + '"] ' + s.code);
+
+// Opens the screen and presses the handlers in `steps`, one after another.
+// Reports what the last one did: an error, or something broken on screen.
+// With o.fill the empty fields are typed into before the last press.
+// o.from is the kept phone as it stood after every step but the last
+// (o.keep asks for that to be handed back), so those are not pressed again.
+async function walk(sc, steps, o) {
+  let A;
+  if (o.from && !o.fresh) {
+    A = KEPT[sc.seed].A;
+    A.T.restore(o.from);
+    A.T.confirmAnswer = o.confirm !== false;
+  } else {
+    A = await sc.open(o);
+    for (const s of steps.slice(0, -1)) await press(A, s);
+  }
+  if (o.fill) {
+    let filled = 0;
+    try { filled = fillFields(A); } catch (e) { return { A, faults: ['typing into a field: ' + where(e)], opened: '' }; }
+    if (!filled) return { A, nothingToFill: true, faults: [], opened: '' };
+  }
+  const sheetBefore = A.T.sheet() + A.T.overlay();
+  A.T.fieldReads = 0;
+  const err = await press(A, steps[steps.length - 1]);
+  const bad = badText(A.T.screen());
+  const sheet = A.T.sheet() + A.T.overlay();
+  const opened = sheet && sheet !== sheetBefore ? sheet : '';
+  return { A, confirms: A.T.confirms, readFields: A.T.fieldReads > 0, opened,
+           after: o.keep && opened && !o.fresh ? A.T.snapshot() : null,
+           faults: [].concat(err || [], bad ? 'on screen after it: ' + JSON.stringify(bad) : []) };
+}
+
+/* Every onclick on the screen, each on its own copy of the phone so a
+   destructive one cannot poison the next. Each is pressed with the fields
+   as drawn and again with every empty field typed into. One that reaches
+   confirm() is pressed again with the answer no. One that opens a sheet (or
+   the rank-up screen) has that sheet's buttons pressed the same way, one
+   level deep. */
+async function pressEverything(sc) {
+  const first = await sc.open({});
+  const out = { problems: [], pressed: 0, inSheets: 0, typed: 0, skipped: [] };
+  // A fault on a reused phone counts only if a new phone shows it too. One
+  // that does not is a fault in this file's reset, and is reported as that.
+  const tryPath = async (steps, o) => {
+    const r = await walk(sc, steps, o);
+    if (r.faults.length) {
+      const again = await walk(sc, steps, Object.assign({ fresh: true }, o));
+      const path = sc.name + ' > ' + steps.map(stepName).join(' > ') + (o.confirm === false ? ' [confirm: no]' : '') + (o.fill ? ' [fields typed]' : '') + ' : ';
+      if (again.faults.length) again.faults.forEach(f => out.problems.push(path + f));
+      else out.problems.push(path + 'HARNESS: only on a reused phone: ' + r.faults.join('; '));
+    }
+    return r;
+  };
+  // As drawn, with confirm answered no if it was asked, then typed into.
+  const everyWay = async (steps, from) => {
+    const r = await tryPath(steps, { from, keep: !from });
+    let n = 1;
+    if (r.confirms) { await tryPath(steps, { from, confirm: false }); n++; }
+    // Typing changes nothing for a button that read no field.
+    if (r.readFields) {
+      const typed = await tryPath(steps, { from, fill: true });
+      if (!typed.nothingToFill) { n++; out.typed++; }
+    }
+    return { r, n };
+  };
+  const every = html => onclicks(html).concat(typedInto(html));
+  const skipped = h => {
+    const skip = skipFor(typeof h === 'string' ? h : h.code);
+    if (skip) out.skipped.push(skip.name);
+    return !!skip;
+  };
+  for (const h of every(first.T.screen())) {
+    if (skipped(h)) continue;
+    const top = await everyWay([h]);
+    out.pressed += top.n;
+    if (top.r.faults.length) continue;
+    for (const inner of sc.shallow ? [] : every(top.r.opened)) {
+      if (skipped(inner)) continue;
+      out.inSheets += (await everyWay([h, inner], top.r.after)).n;
+    }
+  }
+  return out;
+}
+
+/* Real faults in index.html that tier 2 found. Each is one line here, and a
+   `todo` test below reproduces it on its own. Nothing else may fail. */
+const KNOWN = [
+];
+const isKnown = p => KNOWN.some(k => k.match.test(p));
+
+for (const sc of SCREENS) {
+  test('tier 2: ' + sc.name + ': every button runs', async t => {
+    const r = await pressEverything(sc);
+    t.diagnostic(r.pressed + ' pressed, ' + r.inSheets + ' more inside the sheets they open' +
+      (r.skipped.length ? ', skipped: ' + [...new Set(r.skipped)].join(', ') : ''));
+    assert.ok(r.pressed > 0, 'the screen has buttons');
+    assert.deepStrictEqual(r.problems.filter(p => !isKnown(p)), []);
+  });
+}
+
+// The checks above are only worth something if they can fail.
+test('the harness itself: a broken button, a broken screen and a missing element are all caught', async () => {
+  const A = await open('day1');
+  assert.match(await press(A, 'noSuchFunction()'), /noSuchFunction is not defined/);
+  assert.match(await press(A, 'toggleItem(null.id)'), /Cannot read properties of null/);
+  // A failure inside the page names the line of index.html it happened on.
+  A.T.run('state.items = null');
+  assert.match(await press(A, 'render()'), /\(index\.html:\d+\)$/);
+  // An async function that fails is waited for, and its failure seen.
+  assert.match(await press(A, '(async function () { throw new Error("late"); })()'), /late/);
+
+  assert.ok(badText('<p>Weight: undefined lb</p>'));
+  assert.ok(badText('<p>NaN calories</p>'));
+  assert.ok(badText('<input value="[object Object]">'));
+  assert.strictEqual(badText('<button onclick="go(undefined)">Home</button>'), null, 'handler code is not screen text');
+  assert.strictEqual(badText('<p>Nanaimo bars, undefinedly good</p>'), null);
+
+  // An element exists only while it is drawn, and keeps what was typed.
+  const B = await open('day1');
+  assert.strictEqual(B.T.el('gratitude'), null);
+  B.openSendDay();
+  B.T.el('gratitude').value = 'Typed';
+  assert.strictEqual(B.T.el('gratitude').value, 'Typed');
+  B.closeSheet();
+  assert.strictEqual(B.T.el('gratitude'), null);
+});
+
+test('the harness itself: a reused phone behaves as a new one does', async () => {
+  // Tier 2 puts one phone per seed back to a remembered screen instead of
+  // building a new one. Every button of the busiest screen is pressed both
+  // ways, and so is every button of the busiest sheet; what is stored, what
+  // is drawn and what was sent must match.
+  const sc = SCREENS.find(s => s.name === 'mid / food');
+  const seen = r => ({ stored: Object.fromEntries(r.A.T.store), screen: r.A.T.screen(), faults: r.faults,
+                       sent: r.A.T.fetches.map(f => f.path + ' ' + JSON.stringify(f.body)), toasts: r.A.T.toasts.slice() });
+  const first = await sc.open({});
+  for (const h of onclicks(first.T.screen())) {
+    const kept = await walk(sc, [h], { keep: true });
+    const a = seen(kept), after = kept.after, sheet = kept.opened;
+    assert.deepStrictEqual(a, seen(await walk(sc, [h], { fresh: true })), h);
+    if (h !== "openFoodAdd('')") continue;
+    assert.ok(onclicks(sheet).length > 10, 'the add sheet is open');
+    for (const inner of onclicks(sheet)) {
+      const b = seen(await walk(sc, [h, inner], { from: after }));
+      assert.deepStrictEqual(b, seen(await walk(sc, [h, inner], { fresh: true })), h + ' > ' + inner);
+    }
+  }
+});
+
+// ── tier 3: a few things a client does, start to finish ───────────────────
+
+// The one button on the screen whose handler is, or matches, `what`.
+function button(A, what) {
+  const all = onclicks(A.T.screen());
+  const hit = all.filter(h => (typeof what === 'string' ? h === what : what.test(h)));
+  assert.ok(hit.length, 'a button for ' + what + ' is on the screen; there are: ' + all.join(' | '));
+  return hit[0];
+}
+const tap = async (A, what) => assert.strictEqual(await press(A, button(A, what)), null, String(what));
+const done = (A, id, date) => A.BeastCore.isDone(A.T.saved().log, id, date);
+const sentTo = (A, route) => A.T.fetches.filter(f => f.path === route);
+const text = html => decode(html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ')).replace(/\s+/g, ' ');
+
+test('tier 3: ticking an item saves it, scores it and tells the coach; un-ticking takes it all back', async () => {
+  const A = await open('day1Token');
+  const id = idOf(A, 'Creatine'), tick = "toggleItem('" + id + "','" + TODAY + "')";
+  A.T.fetches.length = 0;
+
+  await tap(A, tick);
+  assert.strictEqual(done(A, id, TODAY), true);
+  assert.strictEqual(A.progress().points, 20, '10 for the tick, 10 for on time');
+  let status = sentTo(A, '/status').pop().body;
+  assert.strictEqual(status.token, TOKENS.clientToken);
+  assert.deepStrictEqual([status.status.date, status.status.done, status.status.points], [TODAY, 1, 20]);
+
+  // Its section is complete now, so it has shut itself with the tick inside.
+  assert.match(text(A.T.html()), /Supplements Section complete/);
+  assert.ok(!onclicks(A.T.html()).includes(tick));
+  await tap(A, "toggleSection('supplements','" + TODAY + "',true)");
+  await tap(A, tick);
+  assert.strictEqual(done(A, id, TODAY), false);
+  assert.strictEqual(A.progress().points, 0);
+  status = sentTo(A, '/status').pop().body;
+  assert.deepStrictEqual([status.status.done, status.status.points], [0, 0]);
+});
+
+test('tier 3: a tick on a phone with no client token sends nothing', async () => {
+  const A = await open('day1');
+  await tap(A, "toggleItem('" + idOf(A, 'Creatine') + "','" + TODAY + "')");
+  assert.strictEqual(done(A, idOf(A, 'Creatine'), TODAY), true);
+  assert.deepStrictEqual(A.T.fetches, []);
+});
+
+test('tier 3: a food found by search is logged under a meal, the day\'s totals move, and its amount can be changed', async () => {
+  const A = await open('day1Token');
+  const meal = idOf(A, 'Breakfast');
+  const totals = () => { const s = A.T.saved(); return A.BeastCore.mealTotals(s.items, s.log, TODAY, s.foodLog); };
+  const before = totals();
+  assert.match(text(A.T.html()), /0 of 450 calories/);
+
+  await tap(A, "openFoodFor('" + meal + "','" + TODAY + "')");
+  A.T.el('food-q').value = 'oats';
+  await tap(A, 'runFoodSearch()');
+  assert.deepStrictEqual(sentTo(A, '/food/search').pop().body, { token: TOKENS.clientToken, q: 'oats' });
+  await tap(A, "pickFood('r',0)");
+  assert.match(text(A.T.sheet()), /Rolled oats/);
+  A.T.type('food-unit', 'g');
+  A.T.type('food-qty', '80');
+  assert.match(text(A.T.sheet()), /303 Calories/, 'the numbers follow the amount as it is typed');
+  await tap(A, 'saveFood()');
+
+  let logged = A.T.saved().foodLog[TODAY];
+  assert.strictEqual(logged.length, 1);
+  assert.deepStrictEqual([logged[0].meal, logged[0].name, logged[0].qty, logged[0].unit, Math.round(logged[0].calories)], [meal, 'Rolled oats', 80, 'g', 303]);
+  assert.strictEqual(done(A, meal, TODAY), true, 'logging under a meal ticks it');
+  assert.notDeepStrictEqual(totals(), before);
+  assert.strictEqual(A.T.sheet(), '', 'back on the card it was opened from');
+  assert.match(text(A.T.html()), /303 of 450 calories/);
+
+  // Change the amount, from the Food tab.
+  await tap(A, "go('food')");
+  await tap(A, "openFoodEdit('" + logged[0].id + "')");
+  assert.strictEqual(A.T.el('food-qty').value, '80');
+  A.T.type('food-qty', '40');
+  await tap(A, 'saveFood()');
+  const changed = A.T.saved().foodLog[TODAY];
+  assert.strictEqual(changed.length, 1);
+  assert.deepStrictEqual([changed[0].id, changed[0].qty, Math.round(changed[0].calories)], [logged[0].id, 40, 152]);
+  assert.match(text(A.T.html()), /152 Calories of 450/);
+
+  // And take it off again.
+  await tap(A, "removeFoodEntry('" + logged[0].id + "')");
+  assert.strictEqual(A.T.saved().foodLog[TODAY], undefined);
+});
+
+test('tier 3: water adds up, comes back down and never goes below nothing', async () => {
+  const A = await open('day1');
+  await tap(A, "go('food')");
+  await tap(A, 'addWater(8)');
+  await tap(A, 'addWater(16)');
+  assert.strictEqual(A.T.saved().water[TODAY], 24);
+  assert.match(text(A.T.html()), /24 oz today/);
+  await tap(A, 'addWater(-8)');
+  assert.strictEqual(A.T.saved().water[TODAY], 16);
+  await tap(A, 'addWater(-8)'); await tap(A, 'addWater(-8)');
+  assert.deepStrictEqual(A.T.saved().water, {});
+});
+
+test('tier 3: a plan arrives by tapped link, by pasted text, and as an update that keeps the log', async () => {
+  const code = loadApp(null).BeastCore.encodePayload('setup', PLAN);   // the page's own, so it is compressed
+  assert.match(code, /^BMNEWZ:/);
+
+  // Tapped: the code is in the address when the page loads.
+  const A = loadApp(null, { hash: '#import=' + encodeURIComponent(code) });
+  await A.T.settle();
+  assert.deepStrictEqual(A.T.saved().items.map(i => i.name), PLAN.items.map(i => i.name));
+  assert.strictEqual(A.T.saved().profile.name, 'Test Client');
+  assert.match(text(A.T.html()), /How your plan works/, 'the first look opens');
+  assert.strictEqual(A.T.store.get('bm2.lastlink'), 'https://app.thebrofessor.coach/#import=' + encodeURIComponent(code), 'the link is kept for the install screen');
+
+  // Pasted into the empty app, inside a whole message.
+  const B = loadApp(null);
+  B.T.el('pastelink').value = 'Here is your plan bro https://app.thebrofessor.coach/#import=' + encodeURIComponent(code) + ' see you Monday';
+  await tap(B, 'openPasted()');
+  assert.strictEqual(B.T.saved().items.length, 5);
+
+  // A code that is not one says so and changes nothing.
+  const C = loadApp(null);
+  assert.strictEqual(C.importCode('BMPLANZ:not-a-plan'), true);
+  assert.match(text(C.T.html()), /That link did not work/);
+  assert.strictEqual(C.T.saved(), null);
+  assert.strictEqual(badText(C.T.html()), null);
+
+  // An update to a plan in use: a new item, the same ids, nothing lost.
+  const D = await open('mid');
+  const had = D.T.saved();
+  const update = { items: had.items.concat([{ name: 'Evening walk', kind: 'habit', group: 'Evening', core: false, freq: 'daily' }]), goals: had.goals };
+  assert.strictEqual(D.importCode(D.BeastCore.encodePayload('plan', D.T.run('(' + JSON.stringify(update) + ')'))), true);
+  const now = D.T.saved();
+  assert.strictEqual(now.items.length, 6);
+  assert.deepStrictEqual(now.items.slice(0, 5).map(i => i.id), had.items.map(i => i.id));
+  assert.strictEqual(now.items[5].addedAt, TODAY, 'the new item dates from today');
+  assert.deepStrictEqual(now.log, had.log);
+  assert.deepStrictEqual(now.foodLog, had.foodLog);
+  assert.strictEqual(now.profile.startDate, had.profile.startDate);
+  assert.deepStrictEqual(D.T.toasts, ['Plan updated']);
+  // A changed checklist asks a client with a token about their routine
+  // again before the plan shows; Skip goes straight to it.
+  assert.match(text(D.T.html()), /How do your days look now\?/);
+  assert.strictEqual(badText(D.T.html()), null);
+  await tap(D, 'skipRoutine()');
+  assert.match(text(D.T.html()), /Evening walk/);
+  assert.strictEqual(D.T.saved().routineDue, false);
+
+  // With no token there is nobody to send a routine to, so the plan shows at once.
+  const E = await open('midNoToken');
+  const mine = E.T.saved();
+  E.importCode(E.BeastCore.encodePayload('plan', E.T.run('(' + JSON.stringify({ items: mine.items.slice(0, 4), goals: mine.goals }) + ')')));
+  assert.strictEqual(E.T.saved().items.length, 4, 'an item the coach removed is gone');
+  assert.strictEqual(Object.keys(E.T.saved().log).length, Object.keys(mine.log).length, 'what was ticked under it is kept');
+  assert.ok(E.T.html().includes('<nav'));
+  assert.strictEqual(badText(E.T.screen()), null);
+});
+
+test('tier 3: the day goes to the coach under the client token, and is marked sent only when the server has it', async () => {
+  const A = await open('day1Token');
+  await tap(A, "toggleItem('" + idOf(A, 'Creatine') + "','" + TODAY + "')");
+  A.T.fetches.length = 0;
+  await tap(A, 'openSendDay()');
+  A.T.el('gratitude').value = '  My dog  ';
+  A.T.el('send-weight').value = '185.5';
+  await tap(A, 'sendDay()');
+
+  const sent = sentTo(A, '/report');
+  assert.strictEqual(sent.length, 1);
+  assert.strictEqual(sent[0].method, 'POST');
+  assert.strictEqual(sent[0].url, 'https://coach.thebrofessor.coach/report');
+  const r = sent[0].body.report;
+  assert.strictEqual(sent[0].body.token, TOKENS.clientToken);
+  assert.deepStrictEqual([r.date, r.name, r.weight], [TODAY, 'Test Client', 185.5]);
+  assert.strictEqual(r.gratitude.trim(), 'My dog');
+  assert.deepStrictEqual([r.stats.scheduled, r.stats.done], [5, 2], 'the tick, and the weigh-in the weight ticked');
+  assert.deepStrictEqual(Object.keys(r.entries).sort(), [idOf(A, 'Creatine'), idOf(A, 'Weigh-in')].sort());
+  const s = A.T.saved();
+  assert.ok(s.sentDays[TODAY], 'marked sent');
+  assert.strictEqual(s.weightLog[TODAY], 185.5);
+  assert.strictEqual(s.gratitude[TODAY], 'My dog');
+  assert.match(text(A.T.sheet()), /Sent Your coach has your day\./);
+
+  // The server says no: not marked, and the client is told, with a way to try again.
+  for (const how of ['refused', 'offline']) {
+    const B = await open('day1Token');
+    if (how === 'offline') B.T.offline = true; else answer(B, '/report', undefined), B.T.routes['/report'] = { status: 500, body: { error: 'nope' } };
+    await tap(B, 'openSendDay()');
+    await tap(B, 'sendDay()');
+    assert.strictEqual((B.T.saved().sentDays || {})[TODAY], undefined, how);
+    assert.match(text(B.T.sheet()), /It did not send/, how);
+    B.T.offline = false; B.T.routes = ROUTES;
+    await tap(B, 'postDay(pendingDay.report, pendingDay.code)');
+    assert.ok(B.T.saved().sentDays[TODAY], how + ': the second try lands');
+  }
+
+  // No client token: nothing is posted; the report is made to text or copy.
+  const C = await open('day1');
+  await tap(C, 'openSendDay()');
+  await tap(C, 'sendDay()');
+  assert.deepStrictEqual(C.T.fetches, []);
+  assert.match(text(C.T.sheet()), /Ready to send/);
+  await tap(C, /^copyDay\(/);
+  assert.match(C.T.copied[0], /^BMREPORTZ?:/);
+  assert.strictEqual(C.BeastCore.decodePayload(C.T.copied[0]).data.date, TODAY);
+});
+
+test('tier 3: a question to The Brofessor goes under the coach token and his answer is kept', async () => {
+  const A = await open('day1Token');
+  await tap(A, "go('coach')");
+  A.T.fetches.length = 0;
+  A.T.el('coach-input').value = 'What should I eat before training?';
+  await tap(A, 'askCoach()');
+  const sent = sentTo(A, '/coach').pop().body;
+  assert.strictEqual(sent.token, TOKENS.coachToken);
+  assert.strictEqual(sent.localDate, TODAY);
+  assert.deepStrictEqual(sent.messages.map(m => [m.role, m.content]), [['user', 'What should I eat before training?']]);
+  assert.strictEqual(sent.state.day, 1);
+  assert.deepStrictEqual(A.T.saved().coachLog.map(m => m.role), ['user', 'assistant']);
+  assert.match(text(A.T.html()), /Aim for 30 g of protein at breakfast/);
+});
+
+// ── faults this file found, since fixed ───────────────────────────────────
+
+// todayTab() and showRankUp() picked the next rank by points alone while the
+// shown rank is the kept one, so after un-ticking below a threshold the line
+// read "Big Bro 20 to Big Bro" (fixed 2026-12-06: nextRankOf()).
+test('the rank line never names the rank the client already holds as the next one',
+  async () => {
+    const A = await open('mid');
+    assert.strictEqual(A.progress().level.rank, 'Big Bro');
+    // Un-tick this week's earliest ticks, as a client can from the Week tab,
+    // until the points sit under the rank already earned.
+    const floor = A.progress().level.points;
+    for (const d of A.BeastCore.getWeekDates(TODAY)) {
+      for (const it of A.T.state().items) {
+        if (A.progress().points >= floor && A.canTick(d) && done(A, it.id, d)) A.toggleItem(it.id, d);
+      }
+    }
+    assert.ok(A.progress().points < floor, 'the points are now under the rank');
+    A.go('today');
+    assert.doesNotMatch(text(A.T.html()), /Big Bro [\d,]+ to Big Bro/);
+    // The next rank is the one above the rank shown, and the points to it
+    // are counted from where the client stands now.
+    const p = A.progress();
+    const above = A.BeastCore.levelThresholds(A.state.perfectWeek)[p.level.level];
+    assert.strictEqual(above.rank, 'Broton Beam');
+    assert.ok(text(A.T.html()).includes('Big Bro ' + (above.points - p.points).toLocaleString() + ' to Broton Beam'), text(A.T.html()).slice(0, 300));
+    // The rank-up screen names the same next rank.
+    A.showRankUp(p);
+    assert.ok(text(A.T.overlay()).includes((above.points - p.points).toLocaleString() + ' points to Broton Beam'), text(A.T.overlay()));
+    A.closeRankUp();
+  });
+
+test('the rank line at the top rank, and on a first day, still reads right', async () => {
+  const A = await open('day1');
+  assert.match(text(A.T.html()), /Lil Bro [\d,]+ to Bro\b/);
+  A.T.run('state.earnedLevel = BeastCore.LEVELS.length');
+  A.go('today');
+  assert.match(text(A.T.html()), /Chief Brologist Top rank/);
+  assert.strictEqual(A.nextRankOf(A.progress()), null);
+});
+
+// header() and the coach context had no floor on the day count, so a phone
+// whose date is before the start date (a clock set back, or a flight west on
+// day 1) showed "Day -2" (fixed 2026-12-06: dayNumber()).
+test('the day count never goes below Day 1',
+  async () => {
+    const A = await open('day1Token', { now: NOW - 3 * DAY_MS });
+    assert.strictEqual(A.T.state().profile.startDate, TODAY);
+    assert.doesNotMatch(text(A.T.html()), /Day (0|-\d+)\b/);
+    assert.match(text(A.T.html()), /· Day 1\b/);
+    assert.strictEqual(A.dayNumber(), 1);
+    // The coach is told the same day the header shows.
+    await tap(A, "go('coach')");
+    A.T.fetches.length = 0;
+    A.T.el('coach-input').value = 'What day is it?';
+    await tap(A, 'askCoach()');
+    assert.strictEqual(sentTo(A, '/coach').pop().body.state.day, 1);
+    // And on an ordinary day it still counts up.
+    const B = await open('mid');
+    assert.strictEqual(B.dayNumber(), 17);
+    assert.match(text(B.T.html()), /· Day 17\b/);
+  });
+
+// ── the hardening items of 2026-12-06 ─────────────────────────────────────
+
+// Fires what a status change left waiting (the debounced send) and lets it land.
+async function flush(A) { A.T.runTimers(); await A.T.settle(); A.T.runTimers(); await A.T.settle(); }
+const lastStatus = A => sentTo(A, '/status').pop().body.status;
+
+test('item 40: the daily status says which build the phone runs', async () => {
+  const A = await open('day1Token');
+  assert.strictEqual(lastStatus(A).core, A.BeastCore.VERSION, 'sent at open');
+  assert.strictEqual(lastStatus(A).build, null, 'the web app has no build number');
+  assert.strictEqual(lastStatus(A).native, null);
+  assert.ok(!/['"]2\.\d+\.\d+['"]/.test(APP_CODE.replace(/var BUILT_AGAINST = '[^']+';/, '')), 'the version is the core\'s, never written into the page');
+
+  const N = await open('day1Token', { native: { build: '57' } });
+  assert.strictEqual(N.isNativeApp(), true);
+  assert.deepStrictEqual([lastStatus(N).core, lastStatus(N).build, lastStatus(N).native], [N.BeastCore.VERSION, '57', true]);
+  // An older shell, or iOS not yet answered: the build is left empty.
+  const O = await open('day1Token', { native: {} });
+  assert.strictEqual(lastStatus(O).build, null);
+});
+
+test('item 40: when the server says this version is too old, Today asks the client to update, and it can be closed', async () => {
+  const routes = Object.assign({}, ROUTES, { '/status': { body: { ok: true, events: [], update: true } } });
+  const A = await open('day1Token', { routes });
+  assert.strictEqual(A.T.saved().updateDue, A.BeastCore.VERSION, 'kept against the version it was said of');
+  assert.match(text(A.T.html()), /Time to update Beast Mode This app is out of date\. Close it and open it again to get the newest version\./);
+  assert.strictEqual(badText(A.T.screen()), null);
+  // Only Today carries it.
+  await tap(A, "go('week')");
+  assert.doesNotMatch(text(A.T.html()), /Time to update/);
+  await tap(A, "go('today')");
+  await tap(A, "dismissNotice('update')");
+  assert.doesNotMatch(text(A.T.html()), /Time to update/);
+  assert.strictEqual(A.T.saved().updateDue, A.BeastCore.VERSION, 'closed for now, not forgotten');
+
+  // The next time the app is opened it asks again, until the server stops saying so.
+  const B = loadApp(dump(A), { routes });
+  await B.T.settle();
+  assert.match(text(B.T.html()), /Time to update Beast Mode/);
+  B.T.routes = ROUTES;
+  await tap(B, "toggleItem('" + idOf(B, 'Creatine') + "','" + TODAY + "')");
+  await flush(B);
+  assert.strictEqual(B.T.saved().updateDue, undefined);
+  B.go('today');
+  assert.doesNotMatch(text(B.T.html()), /Time to update/);
+
+  // A note left by an older version of the app is not this version's.
+  const C = await open('day1Token');
+  C.T.run("state.updateDue = '2.0.0'");
+  C.go('today');
+  assert.doesNotMatch(text(C.T.html()), /Time to update/);
+
+  // In the iPhone app the words say where the update comes from.
+  const N = await open('day1Token', { routes, native: { build: '57' } });
+  assert.match(text(N.T.html()), /Update Beast Mode on your phone, then open it again\./);
+
+  // A server from before this (no `update` in its answer) asks for nothing.
+  const D = await open('day1Token');
+  assert.strictEqual(D.T.saved().updateDue, undefined);
+  assert.doesNotMatch(text(D.T.html()), /Time to update/);
+});
+
+test('item 40: an update notice never redraws the screen under a sheet', async () => {
+  const A = await open('day1Token');
+  await tap(A, 'openSendDay()');
+  A.T.el('gratitude').value = 'Half typed';
+  A.T.routes = Object.assign({}, ROUTES, { '/status': { body: { ok: true, update: true } } });
+  const drawn = A.T.html();
+  await A.sendStatus();
+  assert.strictEqual(A.T.html(), drawn, 'Today is not redrawn behind the sheet');
+  assert.strictEqual(A.T.el('gratitude').value, 'Half typed');
+  await tap(A, 'closeSheet()');
+  assert.match(text(A.T.html()), /Time to update Beast Mode/, 'it shows at the next draw');
+});
+
+test('item 41: an error nothing caught is counted for the day with its message and place, and goes with the status', async () => {
+  const A = await open('day1Token');
+  assert.strictEqual(typeof A.onerror, 'function');
+  assert.strictEqual(lastStatus(A).errors, null);
+  A.T.fetches.length = 0;
+
+  A.onerror('Uncaught TypeError: x is not a function', 'https://app.thebrofessor.coach/index.html?import=PRIVATE#x', 4521, 7);
+  assert.deepStrictEqual(A.T.saved().errors, { date: TODAY, count: 1, last: 'Uncaught TypeError: x is not a function (index.html:4521)' });
+  A.appRejected({ reason: { name: 'TypeError', message: 'y is null', stack: 'TypeError: y is null\n    at tick (https://app.thebrofessor.coach/beast-core.js?v=2:1907:13)' } });
+  assert.deepStrictEqual(A.T.saved().errors, { date: TODAY, count: 2, last: 'TypeError: y is null (beast-core.js:1907)' });
+  // A promise rejected with words, not an error: counted, the words not kept.
+  A.appRejected({ reason: 'My weight is 190 and my name is Test Client' });
+  assert.deepStrictEqual(A.T.saved().errors, { date: TODAY, count: 3, last: 'A promise was rejected' });
+  A.appRejected(undefined);
+  A.onerror('much too long '.repeat(90), 'index.html', 1);
+  const e = A.T.saved().errors;
+  assert.strictEqual(e.count, 5);
+  assert.ok(e.last.length > 150 && e.last.length <= 160, 'cut to the cap');
+  assert.match(e.last, / \(index\.html:1\)$/, 'the place survives the cut');
+  // What an error quotes can be the client's own words: none of it is kept.
+  A.onerror('SyntaxError: Unexpected token \'h\', "hello my secret words" is not valid JSON', 'index.html', 9);
+  assert.strictEqual(A.T.saved().errors.last, 'SyntaxError: Unexpected token "...", "..." is not valid JSON (index.html:9)');
+  A.onerror('Bad code BMPLANZ:N4IgdghgtgpiBcIDKBXATgSwC4E8AOc8IA rest', 'index.html', 9);
+  assert.strictEqual(A.T.saved().errors.last, 'Bad code ... rest (index.html:9)');
+  e.count = 7; e.last = A.T.saved().errors.last;
+  assert.deepStrictEqual(Object.keys(e).sort(), ['count', 'date', 'last'], 'nothing of the state');
+  assert.strictEqual(badText(A.T.screen()), null);
+
+  await flush(A);
+  assert.deepStrictEqual(lastStatus(A).errors, { count: 7, last: e.last });
+
+  // The next day the count starts again: nothing is sent of yesterday's,
+  // a new error is the first of its day, and a reopened app drops the old one.
+  A.T.clock.t += DAY_MS;
+  assert.strictEqual(A.statusBody().errors, null);
+  const B = loadApp(dump(A), { routes: ROUTES, now: A.T.clock.t });
+  await B.T.settle();
+  assert.strictEqual(B.T.state().errors, undefined);
+  A.onerror('again', 'index.html', 2);
+  assert.deepStrictEqual(A.T.saved().errors, { date: '2026-12-10', count: 1, last: 'again (index.html:2)' });
+});
+
+test('item 41: an error storm stops writing and sending after 20 in one opening of the app, and is still counted', async () => {
+  const A = await open('day1Token');
+  await flush(A);
+  A.T.fetches.length = 0;
+  const writes = () => A.T.setItemCalls;
+  const before = writes();
+  for (let i = 1; i <= 20; i++) A.onerror('boom ' + i, 'index.html', i);
+  assert.strictEqual(writes() - before, 20, 'each of the first twenty is written');
+  assert.strictEqual(A.T.saved().errors.count, 20);
+  assert.strictEqual(A.T.timers.size, 1, 'one status waiting, however many errors');
+  await flush(A);
+  assert.strictEqual(sentTo(A, '/status').length, 1);
+  assert.strictEqual(lastStatus(A).errors.count, 20);
+
+  // The storm goes on: counted in memory, nothing written, nothing lined up.
+  const held = writes();
+  A.T.fetches.length = 0;
+  for (let i = 21; i <= 500; i++) A.onerror('boom ' + i, 'index.html', i);
+  A.appRejected({ reason: new Error('and a promise') });
+  assert.strictEqual(writes(), held, 'no write per error');
+  assert.strictEqual(A.T.timers.size, 0, 'no status per error');
+  await flush(A);
+  assert.strictEqual(sentTo(A, '/status').length, 0);
+  assert.strictEqual(A.T.state().errors.count, 501);
+  assert.strictEqual(A.T.saved().errors.count, 20, 'the phone holds the count as of the last write');
+  // The next thing the client does saves and sends the true count.
+  await tap(A, "toggleItem('" + idOf(A, 'Creatine') + "','" + TODAY + "')");
+  await flush(A);
+  assert.strictEqual(A.T.saved().errors.count, 501);
+  assert.strictEqual(lastStatus(A).errors.count, 501);
+  assert.strictEqual(lastStatus(A).errors.last, 'Error: and a promise');
+});
+
+test('a status the server refuses is sent once, not every few seconds, and goes again at the next real change', async () => {
+  const routes = Object.assign({}, ROUTES, { '/status': { status: 400, body: { error: 'Bad day.' } } });
+  const A = await open('day1Token', { routes });
+  A.T.fetches.length = 0;
+  await tap(A, "toggleItem('" + idOf(A, 'Creatine') + "','" + TODAY + "')");
+  for (let round = 0; round < 6; round++) await flush(A);
+  assert.strictEqual(sentTo(A, '/status').length, 1, 'one send for one change, however long the app stays open');
+  assert.strictEqual(A.T.timers.size, 0, 'nothing waiting to send');
+  assert.strictEqual(A.T.saved().statusRefused.why, 'Bad day.', 'the refusal is kept on the phone');
+  // The next real change sends again, once.
+  await tap(A, "toggleItem('" + idOf(A, 'Screens off') + "','" + TODAY + "')");
+  for (let round = 0; round < 6; round++) await flush(A);
+  assert.strictEqual(sentTo(A, '/status').length, 2);
+  // So does opening the app again; and a status that is taken clears the note.
+  const B = loadApp(dump(A), { routes: ROUTES });
+  await B.T.settle();
+  for (let round = 0; round < 3; round++) await flush(B);
+  assert.ok(sentTo(B, '/status').length >= 1);
+  assert.strictEqual(B.T.saved().statusRefused, undefined);
+  // A refusal on a phone that will not save does not loop either.
+  const C = await open('day1Token', { routes });
+  await flush(C);
+  C.T.fetches.length = 0;
+  C.T.quota = true;
+  await tap(C, "toggleItem('" + idOf(C, 'Creatine') + "','" + TODAY + "')");
+  for (let round = 0; round < 6; round++) await flush(C);
+  assert.strictEqual(sentTo(C, '/status').length, 1);
+});
+
+test('the header and the status say the same day, and never below 1, on a phone whose date is before the start', async () => {
+  const A = await open('day1Token', { now: NOW - 3 * DAY_MS });
+  await flush(A);
+  const st = A.statusBody();
+  assert.strictEqual(A.dayNumber(), 1);
+  assert.strictEqual(st.day, 1);
+  assert.strictEqual(st.date, '2026-12-06');
+  assert.ok(st.startDate > st.date, 'the plan starts after the date the phone shows');
+  // And the server's side of the contract takes it.
+  assert.strictEqual(A.BeastCore.validateStatus(st).ok, true);
+  const B = await open('mid');
+  assert.strictEqual(B.statusBody().day, B.BeastCore.dayNumber(B.statusBody().startDate, TODAY));
+});
+
+test('item 41: counting an error never throws, with no plan on the phone or a phone that will not save', async () => {
+  const A = loadApp(null);
+  A.onerror('boom', 'index.html', 1);
+  A.appRejected({ reason: new Error('boom') });
+  assert.strictEqual(A.T.saved(), null, 'no state, nothing kept');
+  const B = await open('day1Token');
+  B.T.quota = true;
+  B.onerror('boom', 'index.html', 1);
+  assert.strictEqual(B.T.state().errors.count, 1, 'counted in memory');
+  assert.deepStrictEqual(B.T.toasts, [], 'and the error handler itself tells the client nothing');
+});
+
+test('item 42: a phone that will not save tells the client once, counts it, and keeps working', async () => {
+  const A = await open('day1Token');
+  const creatine = idOf(A, 'Creatine'), screens = idOf(A, 'Screens off');
+  A.T.quota = true; A.T.toasts.length = 0; A.T.fetches.length = 0;
+  await tap(A, "toggleItem('" + creatine + "','" + TODAY + "')");
+  assert.deepStrictEqual(A.T.toasts, ['Your phone could not save that']);
+  assert.match(text(A.T.html()), /Your phone could not save that Your phone is out of space, or it is blocking this app from saving\. What you tick now may be gone when you open the app again\. Free up some space on your phone, then tell your coach\./);
+  assert.strictEqual(A.BeastCore.isDone(A.state.log, creatine, TODAY), true, 'the tick still shows');
+  const first = A.T.state().errors;
+  assert.strictEqual(first.date, TODAY);
+  assert.strictEqual(first.last, 'Could not save: QuotaExceededError (index.html)');
+  assert.deepStrictEqual(lastStatus(A).errors, { count: lastStatus(A).errors.count, last: first.last }, 'the coach\'s side hears of it');
+  assert.ok(lastStatus(A).errors.count >= 1);
+
+  // A second failed save in the same session: counted, not said again.
+  await tap(A, "toggleItem('" + screens + "','" + TODAY + "')");
+  assert.deepStrictEqual(A.T.toasts, ['Your phone could not save that'], 'one notice per time the app is open');
+  assert.ok(A.T.state().errors.count > first.count);
+  await tap(A, "dismissNotice('save')");
+  assert.doesNotMatch(text(A.T.html()), /could not save/);
+  assert.strictEqual(badText(A.T.screen()), null);
+
+  // Once the phone takes writes again, the next save lands.
+  A.T.quota = false;
+  assert.strictEqual(await press(A, "toggleItem('" + screens + "','" + TODAY + "')"), null);   // its section has shut, so by hand
+  assert.strictEqual(A.BeastCore.isDone(A.T.saved().log, creatine, TODAY), true);
+
+  // A healthy phone is told nothing.
+  const B = await open('day1Token');
+  await tap(B, "toggleItem('" + idOf(B, 'Creatine') + "','" + TODAY + "')");
+  assert.deepStrictEqual(B.T.toasts, []);
+  assert.strictEqual(B.T.state().errors, undefined);
+  assert.doesNotMatch(text(B.T.html()), /could not save/);
+});
+
+test('item 42: the chat kept on the phone is cut to its newest messages on save; the log never is', async () => {
+  const A = await open('mid');
+  const ticks = Object.keys(A.T.saved().log).length;
+  const had = A.T.saved().coachLog.length;
+  const keep = A.BeastCore.COACH_LOG_KEEP;
+  A.T.run("for (var i = 0; i < " + (keep + 50) + "; i++) state.coachLog.push({ role: i % 2 ? 'assistant' : 'user', content: 'message ' + i, id: 'x' + i });");
+  A.save();
+  const kept = A.T.saved().coachLog;
+  assert.strictEqual(kept.length, keep);
+  assert.strictEqual(kept[keep - 1].id, 'x' + (keep + 49), 'the newest are the ones kept');
+  assert.strictEqual(kept[0].id, 'x50', 'the ' + had + ' oldest and the next 50 went');
+  assert.strictEqual(A.T.state().coachLog.length, keep, 'in memory too');
+  assert.strictEqual(Object.keys(A.T.saved().log).length, ticks, 'the log scores the points and is never trimmed');
+  A.go('coach'); await A.T.settle();
+  assert.strictEqual(badText(A.T.screen()), null);
+  assert.ok(!/\b400\b/.test(APP_CODE.slice(APP_CODE.indexOf('function persist()'), APP_CODE.indexOf('function save()'))), 'the cap is the core\'s, not written into the page');
+});
+
+test('item 7: a new version taking over an open web page reloads it once, when that takes nothing from the client', async () => {
+  // A browser with a worker already running the page: the page listens.
+  const A = await open('day1Token', { worker: { controller: true } });
+  assert.strictEqual(typeof A.T.swListeners.controllerchange, 'function');
+  A.T.opened.length = 0;
+  A.T.swListeners.controllerchange();
+  assert.deepStrictEqual(A.T.opened, ['reload']);
+  assert.ok(Number(A.T.session.get('bm2.swreload')) > 0, 'the reload is stamped');
+  A.T.swListeners.controllerchange();
+  A.T.swListeners.controllerchange();
+  assert.deepStrictEqual(A.T.opened, ['reload'], 'once');
+
+  // The page that comes back does not reload again inside a minute, however
+  // many times the worker changes hands.
+  const again = await open('day1Token', { worker: { controller: true }, session: { 'bm2.swreload': String(NOW - 5000) } });
+  again.T.opened.length = 0;
+  again.T.swListeners.controllerchange();
+  again.T.docListeners.visibilitychange.forEach(fn => fn());
+  assert.deepStrictEqual(again.T.opened, [], 'no loop');
+  // Well after, a later version does reload it.
+  const later = await open('day1Token', { worker: { controller: true }, session: { 'bm2.swreload': String(NOW - 3600000) } });
+  later.T.opened.length = 0;
+  later.T.swListeners.controllerchange();
+  assert.deepStrictEqual(later.T.opened, ['reload']);
+
+  // A first visit: the worker claiming a page that had none is not an update.
+  const first = await open('day1Token', { worker: { controller: false } });
+  first.T.opened.length = 0;
+  first.T.swListeners.controllerchange();
+  assert.deepStrictEqual(first.T.opened, []);
+  first.T.swListeners.controllerchange();
+  assert.deepStrictEqual(first.T.opened, ['reload'], 'the one after that is');
+});
+
+test('item 7: the reload waits while a sheet is open, something is being typed or sent, and happens when the app comes back to the front', async () => {
+  const back = A => A.T.docListeners.visibilitychange.forEach(fn => fn());
+  const fresh = async () => { const A = await open('day1Token', { worker: { controller: true } }); A.T.opened.length = 0; return A; };
+
+  // A sheet is open.
+  const A = await fresh();
+  await tap(A, 'openSendDay()');
+  A.T.el('gratitude').value = 'Half typed';
+  A.T.swListeners.controllerchange();
+  back(A);
+  assert.deepStrictEqual(A.T.opened, [], 'not under an open sheet');
+  assert.strictEqual(A.T.el('gratitude').value, 'Half typed');
+  await tap(A, 'closeSheet()');
+  assert.deepStrictEqual(A.T.opened, [], 'and not the moment it closes: at the next return to the app');
+  A.document.visibilityState = 'hidden'; back(A);
+  assert.deepStrictEqual(A.T.opened, []);
+  A.document.visibilityState = 'visible'; back(A);
+  assert.deepStrictEqual(A.T.opened, ['reload']);
+
+  // A field has the keyboard.
+  const B = await fresh();
+  B.document.activeElement = makeElement('input');
+  B.T.swListeners.controllerchange();
+  assert.deepStrictEqual(B.T.opened, []);
+  B.document.activeElement = B.document.body;
+  back(B);
+  assert.deepStrictEqual(B.T.opened, ['reload']);
+
+  // A question to the coach is typed but not sent, then on its way.
+  const C = await fresh();
+  await tap(C, "go('coach')");
+  C.T.el('coach-input').value = 'Half a question';
+  C.T.swListeners.controllerchange();
+  assert.deepStrictEqual(C.T.opened, [], 'typed, not sent');
+  C.T.el('coach-input').value = '';
+  C.T.run('coachBusy = true');
+  back(C);
+  assert.deepStrictEqual(C.T.opened, [], 'mid-send');
+  C.T.run('coachBusy = false');
+  back(C);
+  assert.deepStrictEqual(C.T.opened, ['reload']);
+
+  // With nothing waiting, coming back to the app reloads nothing.
+  const D = await fresh();
+  back(D);
+  assert.deepStrictEqual(D.T.opened, []);
+});
+
+test('item 7: the reload never takes work with it: a phone that could not save, a photo waiting, or text typed in a field that no longer has the keyboard', async () => {
+  const back = A => A.T.docListeners.visibilitychange.forEach(fn => fn());
+  const fresh = async () => { const A = await open('day1Token', { worker: { controller: true } }); A.T.opened.length = 0; return A; };
+
+  // The phone refused a write: what was ticked since lives only in this page.
+  const A = await fresh();
+  A.T.quota = true;
+  await tap(A, "toggleItem('" + idOf(A, 'Creatine') + "','" + TODAY + "')");
+  assert.strictEqual(A.saveFailed, true);
+  A.T.swListeners.controllerchange();
+  back(A); back(A);
+  assert.deepStrictEqual(A.T.opened, [], 'no reload while the save has failed');
+  assert.strictEqual(A.BeastCore.isDone(A.state.log, idOf(A, 'Creatine'), TODAY), true, 'the tick is still there');
+  // Even once the client has closed the notice, and the phone takes writes again.
+  await tap(A, "dismissNotice('save')");
+  A.T.quota = false;
+  back(A);
+  assert.deepStrictEqual(A.T.opened, [], 'not in this opening of the app');
+
+  // A photo is attached to a question, not yet sent.
+  const B = await fresh();
+  await tap(B, "go('coach')");
+  B.T.run("coachPhoto = { media_type: 'image/jpeg', data: 'AAAA', url: 'data:image/jpeg;base64,AAAA' }");
+  B.T.swListeners.controllerchange();
+  back(B);
+  assert.deepStrictEqual(B.T.opened, [], 'no reload with a photo waiting');
+  assert.ok(B.coachPhoto, 'the photo is still attached');
+  B.T.run('coachPhoto = null');
+  back(B);
+  assert.deepStrictEqual(B.T.opened, ['reload']);
+
+  // Text typed into any field, with the keyboard gone (not only the coach's box).
+  const C = await fresh();
+  await tap(C, "go('profile')");
+  const ids = [...C.T.html().matchAll(/<(?:input|textarea)\b(?:[^>"]|"[^"]*")*?\sid="([^"]+)"(?:[^>"]|"[^"]*")*>/g)]
+    .filter(m => !/type="(checkbox|radio|file|hidden)"/.test(m[0])).map(m => m[1]);
+  assert.ok(ids.length, 'the profile has a field to type in');
+  const field = C.T.el(ids[0]), drawn = field.value;
+  C.T.swListeners.controllerchange();
+  assert.deepStrictEqual(C.T.opened, ['reload'], 'a field as it was drawn holds nothing back');
+  const D = await fresh();
+  await tap(D, "go('profile')");
+  const typedInto = D.T.el(ids[0]);
+  typedInto.value = drawn + ' and more';
+  assert.strictEqual(D.document.activeElement, D.document.body, 'no field has the keyboard');
+  D.T.swListeners.controllerchange();
+  back(D);
+  assert.deepStrictEqual(D.T.opened, [], 'typed and not saved');
+  assert.strictEqual(D.quietMoment(), false, 'and no redraw either');
+  typedInto.value = drawn;
+  back(D);
+  assert.deepStrictEqual(D.T.opened, ['reload']);
+});
+
+test('item 7: the iPhone app and a browser without service workers listen for nothing', async () => {
+  const N = await open('day1Token', { worker: { controller: true }, native: { build: '57' } });
+  assert.strictEqual(N.T.swListeners.controllerchange, undefined, 'the native shell runs no worker');
+  N.T.opened.length = 0;
+  N.swControllerChanged();
+  assert.deepStrictEqual(N.T.opened, [], 'and would not reload if told');
+  const W = await open('day1Token');
+  assert.strictEqual(W.T.swListeners.controllerchange, undefined);
+});
+
+// ── tier 4: guards ────────────────────────────────────────────────────────
+
+/* (a) A year on one phone. Every item ticked every day, a weight a day, 8
+   foods and 64 oz of water a day, 4 chat turns a day (2 questions of 80
+   characters, 2 answers of 500) and the day sent, written the way the page
+   writes them. Drawing is switched off for the year, then the page's own
+   save() writes it out and every tab is drawn once. */
+const YEAR_FOODS = [FOODS.egg, FOODS.oats, FOODS.chicken, FOODS.rice, FOODS.bar, FOODS.egg, FOODS.oats, FOODS.chicken];
+async function aYearOfUse() {
+  const A = await open('day1Token');
+  const real = { render: A.render, save: A.save, toast: A.toast, checkMilestones: A.checkMilestones };
+  A.render = A.save = A.toast = A.checkMilestones = () => {};
+  const foods = YEAR_FOODS.map(f => food(A, f));
+  for (let d = 0; d < 365; d++) {
+    if (d) A.T.clock.t += DAY_MS;
+    const s = A.state, today = A.BeastCore.todayLocal();
+    for (const it of s.items) A.BeastCore.markDone(s.log, it, today, true);
+    s.weightLog[today] = Math.round((190 - d * 0.02) * 10) / 10;
+    A.foodCtx = { meal: s.items.filter(it => it.kind === 'meal')[0].id };
+    foods.forEach((f, i) => {
+      const unit = A.BeastCore.foodUnits(f)[0];
+      assert.ok(A.putFood(f, (unit === 'g' ? 100 : 1) * (1 + ((d + i) % 3)), unit), 'food ' + i + ' logged');
+    });
+    A.addWater(64);
+    for (let q = 0; q < 2; q++) {
+      s.coachLog.push({ role: 'user', content: 'Q'.repeat(80), id: 'm' + d + '-' + q });
+      s.coachLog.push({ role: 'assistant', content: 'A'.repeat(500), id: 'r' + d + '-' + q });
+    }
+    A.markSent(today);
+  }
+  Object.assign(A, real);
+  return A;
+}
+
+const QUOTA_BYTES = 5000000;
+test('tier 4a: a year of daily use still fits in the phone\'s storage', async t => {
+  const A = await aYearOfUse();
+  let at0 = Date.now();
+  A.save();
+  const saveMs = Date.now() - at0;
+  const raw = A.T.store.get('bm2.client');
+  const bytes = Buffer.byteLength(raw, 'utf8');
+  const kept = JSON.parse(raw);
+  const parts = Object.keys(kept).map(k => [k, Buffer.byteLength(JSON.stringify(kept[k]) || '', 'utf8')]).sort((a, b) => b[1] - a[1]);
+  t.diagnostic('bm2.client after 365 days: ' + bytes + ' bytes (' + raw.length + ' characters), ' +
+    (bytes / QUOTA_BYTES * 100).toFixed(1) + '% of ' + QUOTA_BYTES);
+  t.diagnostic('largest parts, bytes: ' + parts.slice(0, 6).map(p => p[0] + ' ' + p[1]).join(', '));
+  t.diagnostic('kept: ' + kept.coachLog.length + ' chat messages of the 1,460 written (the newest ' + Core.COACH_LOG_KEEP + ' are kept), ' + Object.keys(kept.log).length +
+    ' ticks (never trimmed), ' + Object.keys(kept.foodLog).length + ' days of food, ' + Object.keys(kept.water).length +
+    ' days of water, ' + Object.keys(kept.sentDays).length + ' sent days');
+  const draw = TABS.map(tab => { at0 = Date.now(); A.go(tab); return tab + ' ' + (Date.now() - at0); });
+  t.diagnostic('ms on this machine: save ' + saveMs + ', draw ' + draw.join(', '));
+  for (const tab of TABS) { A.go(tab); assert.strictEqual(badText(A.T.screen()), null, tab + ' after a year'); }
+  assert.ok(Object.keys(kept.foodLog).length <= 36 && Object.keys(kept.water).length <= 36, 'food and water are trimmed to about 5 weeks');
+  assert.strictEqual(kept.coachLog.length, Core.COACH_LOG_KEEP, 'the chat is cut to its newest messages');
+  assert.strictEqual(kept.coachLog[kept.coachLog.length - 1].id, 'r364-1', 'the newest message is the last one kept');
+  assert.strictEqual(Object.keys(kept.log).length, 365 * 5, 'every tick of the year is still there');
+  assert.ok(bytes < QUOTA_BYTES, bytes + ' bytes is over the ' + QUOTA_BYTES + ' a browser allows');
+});
+
+// What save() does when the phone will not take the write: nothing throws,
+// the tick shows for now, and the client is told (item 42 has the detail).
+test('tier 4a: when storage is full, a tick does not throw and the client is told', async t => {
+  const A = await open('day1Token');
+  const id = idOf(A, 'Creatine');
+  const before = A.T.store.get('bm2.client');
+  A.T.quota = true; A.T.toasts.length = 0;
+  assert.strictEqual(await press(A, "toggleItem('" + id + "','" + TODAY + "')"), null);
+  const inMemory = A.BeastCore.isDone(A.state.log, id, TODAY);
+  const onDisk = A.T.store.get('bm2.client') !== before;
+  const B = loadApp(dump(A), { routes: ROUTES });
+  await B.T.settle();
+  const afterReopen = B.BeastCore.isDone(B.state.log, id, TODAY);
+  t.diagnostic('setItem threw ' + A.T.setItemThrows + ' time(s); save() caught each one');
+  t.diagnostic('the tick shows on screen: ' + inMemory + '; written to storage: ' + onDisk +
+    '; still there after the app is reopened: ' + afterReopen);
+  t.diagnostic('told the client: ' + (A.T.toasts.length + A.T.alerts.length ? JSON.stringify(A.T.toasts.concat(A.T.alerts)) : 'nothing'));
+  assert.ok(A.T.setItemThrows > 0, 'the write was refused');
+  assert.strictEqual(inMemory, true);
+  assert.strictEqual(afterReopen, false, 'a refused write is not there on reopen, which is why the client has to be told');
+  assert.deepStrictEqual(A.T.toasts, ['Your phone could not save that']);
+});
+
+/* (b) No promise without code. If the page tells a client that hitting their
+   steps earns points, the page has to score steps, and the scoring lives in
+   BeastCore.judgeSteps and BeastCore.stepPoints. */
+test('tier 4b: a promise of points for steps is backed by the step scoring',
+  { todo: 'index.html HOW_SLIDES ~4546 says "Hit your steps to earn points and move up the ranks." but the page never calls BeastCore.judgeSteps or stepPoints, and progress() ~2826 passes no step log' },
+  async () => {
+    const A = await open('mid');
+    const said = A.HOW_SLIDES.map(s => [s.title].concat(s.lines).join(' ')).join(' ');
+    const promised = /steps?\b[^.]*\bearn (bonus )?points/i.test(said);
+    assert.strictEqual(typeof A.BeastCore.judgeSteps, 'function');
+    assert.strictEqual(typeof A.BeastCore.stepPoints, 'function');
+    if (promised) assert.ok(/BeastCore\.(judgeSteps|stepPoints)\b/.test(APP_CODE), 'the page promises points for steps and never scores a step');
+  });
+
+module.exports = { loadApp, SCREENS, open, seed };

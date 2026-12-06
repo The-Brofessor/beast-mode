@@ -21,7 +21,7 @@ function fakeStorage(init) {
   return { Storage, ls, data };
 }
 
-function run({ native = true, prefs = {}, local = {}, launchUrl = null, slow = 0, fastTimeout = false, extra = {} } = {}) {
+function run({ native = true, prefs = {}, local = {}, launchUrl = null, slow = 0, fastTimeout = false, extra = {}, info = null } = {}) {
   const store = new Map(Object.entries(prefs));
   const listeners = {};
   const Preferences = {
@@ -32,7 +32,8 @@ function run({ native = true, prefs = {}, local = {}, launchUrl = null, slow = 0
   };
   const App = {
     getLaunchUrl: async () => (launchUrl ? { url: launchUrl } : {}),
-    addListener: (name, fn) => { listeners[name] = fn; }
+    addListener: (name, fn) => { listeners[name] = fn; },
+    ...(info ? { getInfo: async () => info } : {})
   };
   const { Storage, ls, data } = fakeStorage(local);
   const reloads = [];
@@ -217,4 +218,17 @@ test('an empty list clears what was waiting, as after an account is deleted', as
   await native.ready;
   assert.strictEqual(await native.setReminders([]), 0);
   assert.strictEqual(local.waiting().length, 0);
+});
+
+test('the build number is read from iOS for the daily status, and is empty on the web or in an older shell', async () => {
+  const a = run({ info: { name: 'Beast Mode', id: 'coach.thebrofessor.beastmode', build: '57', version: '1.0.2' } });
+  assert.strictEqual(a.native.build, '', 'empty until iOS answers');
+  await tick();
+  assert.strictEqual(a.native.build, '57');
+  const old = run({});
+  await tick();
+  assert.strictEqual(old.native.build, '', 'a shell whose App plugin has no getInfo');
+  const web = run({ native: false });
+  await tick();
+  assert.strictEqual(web.native.build, '');
 });

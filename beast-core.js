@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.31.0';
+  var VERSION = '2.32.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -208,6 +208,15 @@ var BeastCore = (function () {
   function daysBetween(fromYmd, toYmd) {
     var ms = localToDate(toYmd).getTime() - localToDate(fromYmd).getTime();
     return Math.round(ms / 86400000);
+  }
+
+  // The day of the program on a date, the start date being day 1. Never
+  // below 1: a phone whose date is before the start (a clock set back, a
+  // flight west on day 1) once showed "Day -2" and sent a status the server
+  // refused. The header and the status both read it from here.
+  function dayNumber(startYmd, todayYmd) {
+    var n = daysBetween(startYmd, todayYmd) + 1;
+    return n >= 1 ? n : 1;
   }
 
   // Inclusive list of local dates.
@@ -1888,6 +1897,140 @@ var BeastCore = (function () {
       .slice(0, STATUS_MAX_STEPS);
   }
 
+  // ── Which build a phone runs, and what went wrong on it ───────────────────
+  // (hardening items 40 to 42, 2026-12-06.) The status carries the core's
+  // version, so the server knows which build each phone runs and can ask an
+  // old one to update, and a count of the errors the app caught that day.
+
+  // '2.32.0' as [2, 32, 0]; '2.32' and '2' read with zeros. Null for
+  // anything else, so a stray string is never compared as a version.
+  function versionParts(v) {
+    var m = /^(\d{1,5})(?:\.(\d{1,5}))?(?:\.(\d{1,5}))?$/.exec(typeof v === 'string' ? v.trim() : '');
+    return m ? [Number(m[1]), Number(m[2] || 0), Number(m[3] || 0)] : null;
+  }
+  // -1 when a is older than b, 1 when newer, 0 when the same, by number
+  // ('2.9.0' is older than '2.10.0'). Null when either cannot be read.
+  function compareVersions(a, b) {
+    var x = versionParts(a), y = versionParts(b);
+    if (!x || !y) return null;
+    for (var i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+    return 0;
+  }
+  // Whether a phone on `have` is behind `min`. False when either is missing
+  // or unreadable: an app that says nothing is never told to update on a guess.
+  function versionOlder(have, min) { return compareVersions(have, min) === -1; }
+
+  // The native build number, as the iPhone app reports it: a short plain
+  // token, or null.
+  function cleanBuild(v) {
+    var s = typeof v === 'number' && isFinite(v) ? String(v) : typeof v === 'string' ? v.trim() : '';
+    return /^[A-Za-z0-9._-]{1,24}$/.test(s) ? s : null;
+  }
+
+  // One error, as it is kept and sent: the error's own message and where it
+  // was thrown, 'message (file.js:123)', cut short. Only the file's name is
+  // kept, never the address it came from. Nothing of the client's state.
+  var ERROR_MAX = 160;
+  var ERROR_COUNT_MAX = 9999;
+  // An error's message can quote what it choked on, which may be the
+  // client's own words ('Unexpected token 'h', "hello my secret words" is
+  // not valid JSON'). So anything in quotes goes, and so does any run of 20
+  // or more characters with no space, which is what a token or a code looks
+  // like. What is left is the shape of the error, enough to find it. A long
+  // name ('BeastCore.someLongFunctionName') is lost with the rest; the file
+  // and line still say where.
+  var ERROR_GONE = '...';
+  var ERROR_QUOTED = '"' + ERROR_GONE + '"';
+  function scrubErrorText(text) {
+    var s = String(text === undefined || text === null ? '' : text).replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim();
+    // Quoted in pairs: "x", `x`, curly quotes, and 'x' when the opening
+    // quote does not sit inside a word (an apostrophe is left alone). Then a
+    // quote that opens and never closes (the message was cut): to the end.
+    var GONE = '\u0001';
+    s = s.replace(/"[^"]*"|`[^`]*`|\u201c[^\u201d]*\u201d|\u2018[^\u2019]*\u2019/g, GONE);
+    s = s.replace(/(^|[^A-Za-z0-9])'[^']*'/g, function (all, before) { return before + GONE; });
+    s = s.replace(/["`\u201c\u2018].*$/, GONE);
+    s = s.replace(/(^|[^A-Za-z0-9])'.*$/, function (all, before) { return before + GONE; });
+    s = s.replace(/[^\s\u0001]{20,}/g, ERROR_GONE);
+    s = s.replace(/\u0001/g, ERROR_QUOTED);
+    return s.replace(/\s+/g, ' ').trim();
+  }
+  var ERROR_PLACE = /^[A-Za-z0-9._-]{1,40}(?::\d{1,7})?$/;
+  // Joins a scrubbed message and its place, the place kept whole.
+  function errorJoin(msg, where) {
+    var tail = where ? ' (' + where + ')' : '';
+    return (msg.slice(0, Math.max(0, ERROR_MAX - tail.length)).trim() + tail).slice(0, ERROR_MAX);
+  }
+  function errorLine(message, file, line) {
+    var msg = scrubErrorText(message) || 'Error';
+    var name = String(file || '').split(/[?#]/)[0].split('/').pop();
+    if (!ERROR_PLACE.test(name)) name = '';
+    var where = name ? name + (posInt(line) ? ':' + posInt(line) : '') : '';
+    return errorJoin(msg, where);
+  }
+  // A line that came from somewhere else (the status a phone sent): scrubbed
+  // the same way, so nothing but an error's shape reaches the coach's side
+  // whatever the phone's version or whoever holds its token. A closing
+  // '(file.js:123)' is kept as it is.
+  function scrubErrorLine(text) {
+    var s = String(text === undefined || text === null ? '' : text).replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim();
+    var m = /^(.*?)\s*\(([^()\s]+)\)$/.exec(s);
+    if (m && ERROR_PLACE.test(m[2])) return errorJoin(scrubErrorText(m[1]) || 'Error', m[2]);
+    return errorJoin(scrubErrorText(s), '');
+  }
+  // The day's errors after one more: { date, count, last }. A new day starts
+  // the count again.
+  function noteError(errors, today, line) {
+    var same = errors && errors.date === today && posInt(errors.count);
+    return { date: today, count: Math.min(ERROR_COUNT_MAX, (same ? posInt(errors.count) : 0) + 1), last: String(line || '').slice(0, ERROR_MAX) };
+  }
+  // What the status says of them: { count, last } for today's, else null.
+  function errorsOn(errors, today) {
+    if (!errors || errors.date !== today || !posInt(errors.count)) return null;
+    return { count: Math.min(ERROR_COUNT_MAX, posInt(errors.count)), last: String(errors.last || '').slice(0, ERROR_MAX) };
+  }
+  function cleanErrors(raw) {
+    if (!raw || typeof raw !== 'object' || typeof raw.count !== 'number' || !isFinite(raw.count) || raw.count < 1) return null;
+    return { count: Math.min(ERROR_COUNT_MAX, Math.floor(raw.count)),
+      last: typeof raw.last === 'string' ? scrubErrorLine(raw.last.slice(0, ERROR_MAX * 4)) : '' };
+  }
+
+  // Whether a form field holds something other than what was drawn into it:
+  // text typed, a box ticked, another choice picked, a file chosen. Both
+  // apps ask before a redraw or a reload that would take it away. Reads only
+  // what a browser keeps on the element (value beside defaultValue, and so
+  // on), so anything shaped like one can be handed in.
+  function fieldChanged(el) {
+    if (!el) return false;
+    var tag = String(el.tagName || '').toUpperCase();
+    var type = String(el.type || '').toLowerCase();
+    if (tag === 'SELECT') {
+      var options = el.options;
+      if (!options || !options.length) return false;
+      if (el.multiple) {
+        for (var i = 0; i < options.length; i++) if (!!options[i].selected !== !!options[i].defaultSelected) return true;
+        return false;
+      }
+      // Drawn with no option marked, a list shows its first.
+      var drawn = 0;
+      for (var j = 0; j < options.length; j++) if (options[j].defaultSelected) { drawn = j; break; }
+      return el.selectedIndex !== drawn;
+    }
+    if (type === 'checkbox' || type === 'radio') return !!el.checked !== !!el.defaultChecked;
+    if (type === 'file') return !!(el.files && el.files.length);
+    if (type === 'hidden' || type === 'button' || type === 'submit' || type === 'reset' || type === 'image') return false;
+    return String(el.value === undefined || el.value === null ? '' : el.value) !==
+      String(el.defaultValue === undefined || el.defaultValue === null ? '' : el.defaultValue);
+  }
+
+  // The chat kept on the phone: the newest messages only. The server keeps
+  // a consented client's chats; the phone's copy is for reading back.
+  var COACH_LOG_KEEP = 400;
+  function trimCoachLog(log) {
+    var list = Array.isArray(log) ? log : [];
+    return list.length > COACH_LOG_KEEP ? list.slice(list.length - COACH_LOG_KEEP) : list;
+  }
+
   // ── Daily status ──────────────────────────────────────────────────────────
   // What the phone sends the server about the day (routine change loop brief,
   // 3a): the numbers already on the client's screen, nothing else. Built here
@@ -1937,7 +2080,7 @@ var BeastCore = (function () {
         ? { date: y, gate: yr.gate, done: doneOf(scheduledOn(items, y), y), scheduled: yr.scheduled, points: yr.points }
         : null,
       startDate: start || null,
-      day: start ? daysBetween(start, today) + 1 : null,
+      day: start ? dayNumber(start, today) : null,
       pushId: opts.pushId || null,
       // Where the app is running: the home screen, or a browser tab. On
       // iPhone only the home-screen app keeps a plan and can be pushed to,
@@ -1947,7 +2090,14 @@ var BeastCore = (function () {
       // shows it apart from the web app on the home screen.
       native: opts.native === true ? true : null,
       sharing: opts.sharing !== false,
-      nudges: opts.nudges === true ? true : opts.nudges === false ? false : null
+      nudges: opts.nudges === true ? true : opts.nudges === false ? false : null,
+      // Which build this phone runs (item 40): the core's version, and the
+      // iPhone app's own build number when it is known.
+      core: VERSION,
+      build: cleanBuild(opts.build),
+      // Errors the app caught today (item 41): a count and the last one's
+      // message and place. Null on a day with none.
+      errors: errorsOn(state && state.errors, today)
     };
     // Step results and the pace, only when the app asks for them: the server
     // stores them from build step 6, and a result is marked sent only after
@@ -2013,6 +2163,11 @@ var BeastCore = (function () {
   var STATUS_MAX_POINTS = 10000000;
   var STATUS_MAX_DAYS = 3660;       // ten years of streak or program
 
+  // A phone's date can stand before its plan's start date: a clock set back,
+  // a flight west on day 1. Up to this many days the status is taken, as
+  // day 1; further out it is refused.
+  var STATUS_START_AHEAD_DAYS = 7;
+
   var RANKS_BEFORE = { 'Bro Bro': 'Big Bro' };
   function validateStatus(raw, opts) {
     opts = opts || {};
@@ -2031,22 +2186,31 @@ var BeastCore = (function () {
       var today = todayIn(out.tz || 'UTC', opts.now);
       if (daysBetween(today, out.date) > 1 || daysBetween(out.date, today) > 1) return { error: 'That date is not today.' };
     }
+    // The start date is read first: when it is a few days after the status
+    // date, the day is 1 whatever was sent (an app before 2.32.0 sent 0 or a
+    // negative number there, and was refused for it).
+    out.startDate = ymd.test(String(raw.startDate || '')) && !isNaN(localToDate(raw.startDate).getTime()) ? raw.startDate : null;
+    var span = out.startDate ? daysBetween(out.startDate, out.date) + 1 : null;
+    if (span !== null && span < 1 - STATUS_START_AHEAD_DAYS) return { error: 'Bad startDate.' };
+    var early = span !== null && span < 1;
     var limits = { streak: STATUS_MAX_DAYS, bestStreak: STATUS_MAX_DAYS, points: STATUS_MAX_POINTS, dayPoints: STATUS_MAX_POINTS,
       level: LEVELS.length, scheduled: STATUS_MAX_COUNT, done: STATUS_MAX_COUNT, scheduledCore: STATUS_MAX_COUNT, doneCore: STATUS_MAX_COUNT, day: STATUS_MAX_DAYS };
     for (var i = 0; i < STATUS_FIELDS.length; i++) {
       var k = STATUS_FIELDS[i], v = raw[k];
+      if (k === 'day' && early) { out[k] = 1; continue; }
       if (v === null || v === undefined) { out[k] = null; continue; }
       if (!whole(v, limits[k])) return { error: 'Bad ' + k + '.' };
       out[k] = v;
     }
     if (out.done !== null && out.scheduled !== null && out.done > out.scheduled) return { error: 'Bad done.' };
     if (out.doneCore !== null && out.scheduledCore !== null && out.doneCore > out.scheduledCore) return { error: 'Bad doneCore.' };
-    if (out.startDate = ymd.test(String(raw.startDate || '')) ? raw.startDate : null) {
-      // A streak cannot be longer than the program.
-      var span = daysBetween(out.startDate, out.date) + 1;
-      if (span < 1) return { error: 'Bad startDate.' };
-      if (out.streak !== null && out.streak > span) return { error: 'Bad streak.' };
-      if (out.bestStreak !== null && out.bestStreak > span) return { error: 'Bad bestStreak.' };
+    if (out.startDate) {
+      // A streak cannot be longer than the program. On a phone whose date
+      // is before the start, the days already lived are not known: no more
+      // than the days the date can be out by.
+      var most = early ? STATUS_START_AHEAD_DAYS : span;
+      if (out.streak !== null && out.streak > most) return { error: 'Bad streak.' };
+      if (out.bestStreak !== null && out.bestStreak > most) return { error: 'Bad bestStreak.' };
     }
     if (raw.rank !== undefined && raw.rank !== null) {
       // The vocabulary is LEVELS; nothing else reaches the digest as a rank.
@@ -2075,6 +2239,12 @@ var BeastCore = (function () {
     out.native = raw.native === true ? true : null;
     out.sharing = raw.sharing !== false;
     out.nudges = raw.nudges === true ? true : raw.nudges === false ? false : null;
+    // The build and the day's errors are a help, never a reason to refuse
+    // the day's numbers: anything off the shape reads as not said. An app
+    // from before 2.32.0 sends none of them.
+    out.core = versionParts(raw.core) ? raw.core.trim() : null;
+    out.build = cleanBuild(raw.build);
+    out.errors = cleanErrors(raw.errors);
     if (raw.steps !== undefined && raw.steps !== null) {
       var sv = validateSteps(raw.steps);
       if (sv.error) return { error: sv.error };
@@ -4317,6 +4487,8 @@ var BeastCore = (function () {
     dayLayout: dayLayout, doseEach: doseEach, doseLine: doseLine,
 
     GATES: GATES, dayResult: dayResult, dayComplete: dayComplete, programStart: programStart,
+    compareVersions: compareVersions, versionOlder: versionOlder, ERROR_MAX: ERROR_MAX, errorLine: errorLine, scrubErrorLine: scrubErrorLine, fieldChanged: fieldChanged, dayNumber: dayNumber, STATUS_START_AHEAD_DAYS: STATUS_START_AHEAD_DAYS,
+    noteError: noteError, errorsOn: errorsOn, COACH_LOG_KEEP: COACH_LOG_KEEP, trimCoachLog: trimCoachLog,
     STATUS_VERSION: STATUS_VERSION, statusPayload: statusPayload, validateStatus: validateStatus, todayIn: todayIn,
     currentStreak: currentStreak, bestStreak: bestStreak,
     totalPoints: totalPoints, perfectWeek: perfectWeek,
