@@ -266,6 +266,18 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .foodrow .ft { flex: 1; min-width: 0; font-size: 14px; line-height: 1.35; color: var(--text); }
 .foodrow .ft small { display: block; color: var(--text2); font-size: 12.5px; margin-top: 1px; }
 .foodrow button.ft { text-align: left; padding: 4px 0; }
+/* The header's way into Profile (Chris, 2026-12-07): a gear to the right of
+   the date, set well apart from it, and the name itself. */
+.hsub { display: flex; align-items: center; }
+.hgear { margin: -14px 0 -14px 14px; width: 44px; height: 44px; display: grid; place-items: center; color: inherit; flex: 0 0 auto; }
+.hgear svg.i { width: 19px; height: 19px; stroke-width: 2; }
+button.hname { display: block; text-align: left; max-width: 100%; }
+/* The Food tab. */
+.foodtab { margin-top: 14px; }
+.foodtab .daynav b { flex: 1; min-width: 0; text-align: center; font: 700 20px/1.1 var(--display); text-transform: uppercase; color: var(--text); }
+.foodquick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 10px; }
+.foodquick button { min-height: 46px; border-radius: 14px; background: var(--surface2); color: var(--text); font-size: 14px; font-weight: 600; }
+.foodtab .foodend { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 20px; border-top: 1px solid var(--line); }
 .daynav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
 .daynav button { min-height: 40px; padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--acc-ink); }
 .daynav button:disabled { opacity: .35; }
@@ -394,6 +406,7 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .iright.stamp { font-size: 12px; color: var(--acc-ink); margin-top: 4px; }
 .iright.late { font-size: 12px; color: var(--warn); margin-top: 4px; }
 /* Tap targets are at least 44px tall, the size a thumb can hit reliably. */
+.logbtn + .logbtn { margin-left: 8px; }
 .logbtn { font-size: 13px; font-weight: 600; color: var(--acc-ink); margin: -12px 0 2px 54px; min-height: 44px; padding: 0 12px 0 0; display: inline-flex; align-items: center; }
 .values { padding: 0 14px 16px 54px; }
 .values .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 8px; }
@@ -966,6 +979,8 @@ var ICONS = {
   x:       '<path d="M6 6l12 12M18 6 6 18"/>',
   send:    '<path d="M12 19V5M5 12l7-7 7 7"/>',
   camera:  '<path d="M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13.5" r="3.5"/>',
+  food:    '<path d="M5 3v5a2.5 2.5 0 0 0 5 0V3M7.5 3v18M17.5 21v-8h-3.2V8.5c0-3 1.2-4.8 3.2-5.5z"/>',
+  gear:    '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   // The four things an iPhone client has to press, drawn as they look in
   // Safari, so the words are not the only thing to go on.
   // Drawn from Chris's own iPhone, 2026-09-22, so a client is looking for the
@@ -4220,7 +4235,7 @@ function render() {
   if (howView !== null) { root.innerHTML = howScreen(); return; }
 
   root.innerHTML = header() + '<div class="wrap">' +
-    (tab === 'today' ? todayTab() : tab === 'week' ? weekTab() :
+    (tab === 'today' ? todayTab() : tab === 'week' ? weekTab() : tab === 'food' ? foodTab() :
      tab === 'coach' ? coachTab() : profileTab()) +
     '</div>' + navBar();
   measureNav(root);
@@ -5015,8 +5030,8 @@ function header() {
   if (state.waiting) {
     var date = BeastCore.localToDate(BeastCore.todayLocal()).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
     return '<header><div class="wrap"><div class="hrow"><span>' + mark('sm', '') + '</span>' +
-      '<div class="hwho"><div class="hsub">' + esc(date) + '</div>' +
-      '<div class="hname">' + esc(p.name || 'Beast Mode') + '</div></div></div></div></header>';
+      '<div class="hwho"><div class="hsub"><span>' + esc(date) + '</span>' + profileGear() + '</div>' +
+      '<button class="hname" onclick="go(\'profile\')">' + esc(p.name || 'Beast Mode') + '</button></div></div></div></header>';
   }
   var today = BeastCore.todayLocal();
   var day = BeastCore.daysBetween(p.startDate || today, today) + 1;
@@ -5026,12 +5041,16 @@ function header() {
   // was). The badge is still the way into the ranks.
   return '<header' + (dayIsComplete(today) ? ' class="dayup"' : '') + '><div class="wrap"><div class="hrow">' +
     '<button class="hrank" onclick="openRanks()" aria-label="' + attr('Your rank: ' + progress().level.rank) + '">' + badge(progress().level.level) + '</button>' +
-    '<div class="hwho" onclick="sizeTap()"><div class="hsub">' + esc(when) + ' · Day ' + day + '</div>' +
-    '<div class="hname">' + esc(p.name || 'Beast Mode') + '</div>' + weekDots(today) + '</div>' +
+    '<div class="hwho"><div class="hsub"><span onclick="sizeTap()">' + esc(when) + ' · Day ' + day + '</span>' + profileGear() + '</div>' +
+    '<button class="hname" onclick="go(\'profile\')">' + esc(p.name || 'Beast Mode') + '</button>' + weekDots(today) + '</div>' +
     streakFlame() +
     '</div></div></header>';
 }
 
+// Profile has no tab (Chris, 2026-12-07): the gear and the name open it.
+function profileGear() {
+  return '<button class="hgear" aria-label="Profile" onclick="go(\'profile\')">' + icon('gear') + '</button>';
+}
 // The bottom bar's pictures (Chris, 2026-09-24): Home is the Beast Mode
 // gorilla, the Brofessor tab is his face, Profile is the client's own rank
 // badge. Week keeps its icon.
@@ -5049,12 +5068,14 @@ function navIcon(name) {
 function navBar() {
   // Every client gets the Brofessor tab (Chris, 2026-09-23: named for him,
   // not "Coach"). Without coaching it offers it.
+  // Chris, 2026-12-07: Today, Week, Food, and The Brofessor on the far
+  // right. Profile left the bar; the header's gear and name open it.
   var tabs = [['today', 'Today'], ['week', 'Week']];
+  if (BeastCore.foodEntry) tabs.push(['food', 'Food']);
   if (COACH_URL) tabs.push(['coach', 'Brofessor']);
-  tabs.push(['profile', 'Profile']);
-  // Before the plan: Home, the coach, and Profile for their answers to it
-  // and Delete my chats (first-client path, 4c; Chris, 2026-09-23).
-  if (state.waiting) tabs = [['today', 'Home'], ['coach', 'Brofessor'], ['profile', 'Profile']];
+  // Before the plan: Home and the coach. Profile, for their answers and
+  // Delete my chats, is behind the gear as well.
+  if (state.waiting) tabs = [['today', 'Home'], ['coach', 'Brofessor']];
   return '<nav><div class="in">' + tabs.map(function (t) {
     return '<button class="' + (tab === t[0] ? 'active' : '') + '" onclick="go(\'' + t[0] + '\')">' +
       navIcon(t[0]) + t[1] + '</button>';
@@ -5257,7 +5278,43 @@ function foodDay() {
   var t = BeastCore.todayLocal();
   return mealsDay && mealsDay < t && mealsDay >= BeastCore.addDays(t, -FOOD_BACK_DAYS) ? mealsDay : t;
 }
-function openMealsOn(day) { mealsDay = day || ''; openDayMeals(); }
+function openMealsOn(day) {
+  mealsDay = day || ''; foodFromCard = false; recipeMode = false;
+  if (tab !== 'food') go('food'); else render();
+}
+// The add row at the top of the Food tab.
+function foodQuick(kind) {
+  foodFromCard = false; recipeMode = false;
+  if (kind === 'photo') {
+    go('coach');
+    var pick = document.getElementById('coach-photo');
+    if (pick) pick.click();
+    return;
+  }
+  openFoodAdd('');
+  if (kind === 'scan') openFoodScan();
+  if (kind === 'recipe') openRecipe(true);
+}
+/* Logging from a meal's card on Today or the Week tab: the add sheet opens
+   for that meal on that day, and saving goes back to the card, not to the
+   meals sheet. */
+var foodFromCard = false;
+function canLogFoodOn(date) {
+  var t = BeastCore.todayLocal();
+  return date <= t && date >= BeastCore.addDays(t, -FOOD_BACK_DAYS);
+}
+function openFoodFor(mealId, date) {
+  if (!canLogFoodOn(date)) return;
+  mealsDay = date === BeastCore.todayLocal() ? '' : date;
+  foodFromCard = true;
+  recipeMode = false;
+  openFoodAdd(mealId);
+}
+// Where a finished food sheet goes back to.
+function foodDone(keepScroll) {
+  if (foodFromCard) { closeSheet(); render(); return; }
+  openDayMeals(keepScroll);
+}
 function stepMealsDay(by) {
   var t = BeastCore.todayLocal(), next = BeastCore.addDays(foodDay(), by);
   if (next > t || next < BeastCore.addDays(t, -FOOD_BACK_DAYS)) return;
@@ -5269,10 +5326,14 @@ function extrasOn(day) {
   state.items.forEach(function (x) { if (BeastCore.isMeal(x) && BeastCore.isAvailable(x, day)) ids[x.id] = true; });
   return BeastCore.dayFoods(state.foodLog, day).filter(function (f) { return !ids[f.meal]; });
 }
-function openDayMeals(keepScroll) {
+// Every food sheet ends here: the sheet closes and the screen under it is
+// drawn again (the Food tab, or the timeline it was opened from).
+function openDayMeals() { recipeMode = false; closeSheet(); }
+/* The Food tab (Chris, 2026-12-07). The day's numbers first, then the ways
+   to add, then each meal in time order, snacks and extras, and water. */
+function foodTab() {
   var real = BeastCore.todayLocal(), today = foodDay(), past = today !== real;
   var before = BeastCore.addDays(today, -1);
-  recipeMode = false;
   var meals = state.items.filter(function (it) { return BeastCore.isMeal(it) && BeastCore.isAvailable(it, today); });
   meals.sort(function (x, y) { return (BeastCore.minutesOfDay(x.dueBy) || 0) - (BeastCore.minutesOfDay(y.dueBy) || 0); });
   var canLog = !!BeastCore.foodEntry, W = FOOD_WORDING;
@@ -5299,14 +5360,14 @@ function openDayMeals(keepScroll) {
   var extras = canLog ? extrasOn(today) : [];
   var water = (state.water || {})[today] || 0;
   var title = past ? BeastCore.localToDate(today).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }) : MEAL_WORDING.bar;
-  var scrollers = function () { return Array.prototype.slice.call(document.querySelectorAll('#sheet .modal, #sheet .modal > div')); };
-  var y = keepScroll ? scrollers().map(function (el) { return el.scrollTop; }) : [];
-  showSheet((canLog ? '<div class="daynav"><button onclick="stepMealsDay(-1)"' + (before < BeastCore.addDays(real, -FOOD_BACK_DAYS) ? ' disabled' : '') + '>\u2039 ' + esc(W.dayBefore) + '</button>' +
-      '<button onclick="stepMealsDay(1)"' + (past ? '' : ' disabled') + '>' + esc(W.dayAfter) + ' \u203A</button></div>' : '') +
-    '<h2 style="font-size:20px;margin-bottom:8px">' + esc(title) + '</h2>' +
+  return '<div class="foodtab">' + (canLog ? '<div class="daynav"><button aria-label="' + attr(W.dayBefore) + '" onclick="stepMealsDay(-1)"' + (before < BeastCore.addDays(real, -FOOD_BACK_DAYS) ? ' disabled' : '') + '>\u2039 ' + esc(W.dayBeforeShort) + '</button>' +
+      '<b>' + esc(title) + '</b>' +
+      '<button aria-label="' + attr(W.dayAfter) + '" onclick="stepMealsDay(1)"' + (past ? '' : ' disabled') + '>' + esc(W.dayAfterShort) + ' \u203A</button></div>' : '<h2 style="font-size:20px;margin-bottom:8px">' + esc(title) + '</h2>') +
     (canLog ? '<div class="macros">' + box(t.caloriesEaten, t.calories, '', W.calLabel) + box(t.proteinEaten, t.protein, ' g', W.proLabel) +
       box(t.carbsEaten, t.carbs, ' g', W.carbLabel) + box(t.fatEaten, t.fat, ' g', W.fatLabel) + '</div>' +
-      '<button class="addfood" style="margin:2px 0 6px" onclick="openFoodMore()">' + esc(W.moreBtn) + '</button>' : '') +
+      '<div class="foodquick"><button onclick="foodQuick(\'search\')">' + esc(W.quickSearch) + '</button>' +
+      (window.BeastBarcode ? '<button onclick="foodQuick(\'scan\')">' + esc(W.quickScan) + '</button>' : '') +
+      (COACH_URL ? '<button onclick="foodQuick(\'photo\')">' + esc(W.quickPhoto) + '</button>' : '') + '</div>' : '') +
     meals.map(function (it) {
       var own = canLog ? BeastCore.mealFoods(state.foodLog, today, it.id) : [];
       var done = own.length > 0 || BeastCore.isDone(state.log, it.id, today);
@@ -5326,9 +5387,10 @@ function openDayMeals(keepScroll) {
       (extras.length ? '<button class="addfood" onclick="openMealSave(\'\')">' + esc(W.saveMeal) + '</button>' : copyBtn('', extrasOn(before).length)) + '</div>' +
       '<div class="weekmeal daymeal"><b>' + esc(W.water) + '</b><p class="water"><b>' + n(water) + ' oz</b><small>' + esc(past ? W.waterThen : W.waterToday) + '</small></p>' +
       '<div class="waterbtns">' + [8, 16, 24].map(function (oz) { return '<button class="addfood" onclick="addWater(' + oz + ')">+ ' + oz + ' oz</button>'; }).join('') +
-      (water ? '<button class="addfood" onclick="addWater(-8)">\u2212 8 oz</button>' : '') + '</div></div>' : '') +
-    '<button class="btn" style="margin-top:14px" onclick="closeSheet()">Done</button>');
-  scrollers().forEach(function (el, i) { if (y[i]) el.scrollTop = y[i]; });
+      (water ? '<button class="addfood" onclick="addWater(-8)">\u2212 8 oz</button>' : '') + '</div></div>' +
+      '<div class="foodend"><button class="addfood" onclick="openFoodMore()">' + esc(W.moreBtn) + '</button>' +
+      '<button class="addfood" onclick="foodQuick(\'recipe\')">' + esc(W.recipe) + '</button></div>' : '') +
+    '</div>';
 }
 
 /* ── the food log (2.30.0) ─────────────────────────────────────────────────
@@ -5362,6 +5424,8 @@ var FOOD_WORDING = {
   mealSaved: 'Meal saved', yourMeals: 'Your saved meals', oneFood: '1 food', manyFoods: ' foods',
   removeMeal: 'Remove ', removeMealAsk: 'Remove this saved meal? Food you already logged stays.',
   // 2.31.0, all DRAFT: edit, other days, copy, water, nutrients, history, recipes, photo.
+  cardAdd: 'Log what you ate',
+  quickSearch: 'Search', quickScan: 'Scan', quickPhoto: 'Photo', dayBeforeShort: 'Before', dayAfterShort: 'After',
   change: 'Change the amount of ', changed: 'Changed',
   dayBefore: 'Day before', dayAfter: 'Day after',
   copyYesterday: 'Same as yesterday', copyBefore: 'Same as the day before', copied: 'Copied',
@@ -5425,7 +5489,7 @@ function openFoodAdd(mealId) {
     '<div class="foodpick">' + foodPickList('m', W.recent) + '</div>' +
     '<button class="btn sec" style="margin-top:16px" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
     (recipeMode ? '' : '<button class="btn sec" onclick="openRecipe(true)">' + esc(W.recipe) + '</button>') +
-    '<button class="btn sec" onclick="' + (recipeMode ? 'openRecipe()' : 'openDayMeals()') + '">' + esc(W.back) + '</button>');
+    '<button class="btn sec" onclick="' + (recipeMode ? 'openRecipe()' : 'foodDone()') + '">' + esc(W.back) + '</button>');
 }
 async function runFoodSearch() {
   var W = FOOD_WORDING, input = document.getElementById('food-q'), out = document.getElementById('food-results');
@@ -5705,7 +5769,7 @@ function logSavedMeal(i) {
   if (!n) return;
   foodCtx.code = '';
   foodLogged();
-  openDayMeals();
+  foodDone();
 }
 function removeSavedMeal(i) {
   if (!confirm(FOOD_WORDING.removeMealAsk)) return;
@@ -5761,7 +5825,7 @@ function saveFood() {
   }
   if (foodCtx.edit ? !replaceFoodEntry(foodCtx.edit, p.food, p.qty, p.unit) : !logFood(p.food, p.qty, p.unit)) { toast(W.needAmount); return; }
   foodPicked = null;
-  openDayMeals(!!foodCtx.edit);
+  foodDone(!!foodCtx.edit);
 }
 /* The food behind a logged entry, at the amount it was logged at. The log
    keeps a food's numbers and not the food, so the food comes from the foods
@@ -5832,7 +5896,7 @@ function addWater(oz) {
   if (next) state.water[day] = next; else delete state.water[day];
   Object.keys(state.water).forEach(function (d) { if (d < keep) delete state.water[d]; });
   save();
-  openDayMeals(true);
+  render();
 }
 /* More nutrients and history (2.31.0). The day's fiber, sugar, sodium and the
    rest, from the foods that list them, and the last 14 days of calories,
@@ -5993,7 +6057,7 @@ function saveOwnFood() {
     return;
   }
   if (!logFood(food, Number(v('own-n')), 'serving')) { toast(FOOD_WORDING.needAmount); return; }
-  openDayMeals();
+  foodDone();
 }
 function removeFoodEntry(id) {
   if (!confirm(FOOD_WORDING.removeAsk)) return;
@@ -6190,6 +6254,12 @@ function itemCard(it, date, section) {
   // Foods logged in the meal's place (2.30.0) are what the card shows.
   var ate = meal && BeastCore.mealFoods ? BeastCore.mealFoods(state.foodLog, date, it.id) : [];
   if (ate.length) food = FOOD_WORDING.instead + ': ' + ate.map(function (f) { return f.name + ', ' + f.amount; }).join('; ');
+  // Food is logged from the meal's own card (Chris, 2026-12-07), for today
+  // or any day the food log reaches back to.
+  if (meal && BeastCore.foodEntry && !locked && canLogFoodOn(date)) {
+    values += '<button class="logbtn" onclick="openFoodFor(\'' + attr(it.id) + '\',\'' + attr(date) + '\')">' +
+      esc(ate.length ? FOOD_WORDING.more : FOOD_WORDING.cardAdd) + '</button>';
+  }
   var swapList = meal ? BeastCore.mealSwaps(it) : [];
   if (swapList.length) {
     values += '<button class="logbtn" aria-expanded="' + (openSwaps[it.id] ? 'true' : 'false') + '" onclick="toggleSwaps(\'' + attr(it.id) + '\')">' +
