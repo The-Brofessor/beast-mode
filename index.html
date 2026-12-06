@@ -277,7 +277,21 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .foodtab .daynav b { flex: 1; min-width: 0; text-align: center; font: 700 20px/1.1 var(--display); text-transform: uppercase; color: var(--text); }
 .foodquick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 10px; }
 .foodquick button { min-height: 46px; border-radius: 14px; background: var(--surface2); color: var(--text); font-size: 14px; font-weight: 600; }
-.foodtab .foodend { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0 20px; border-top: 1px solid var(--line); }
+.fmeal { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px 16px 14px; margin: 12px 0; }
+.fmeal .fh { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.fmeal .fh b { font: 700 26px/1 var(--display); text-transform: uppercase; letter-spacing: .01em; color: var(--text); padding-left: 10px; border-left: 4px solid var(--acc); }
+.fmeal .fh small { font: 700 15px/1 var(--display); color: var(--text2); white-space: nowrap; }
+.fmeal .st { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin: 0 0 2px; }
+.fmeal.done .st { color: var(--acc-ink); }
+.fmeal .foodrow .ft { font-size: 16px; font-weight: 600; }
+.fmeal .foodrow .ft small { font-size: 13px; font-weight: 400; }
+.fmeal .ftot { font-size: 14px; color: var(--text); font-weight: 700; margin: 0 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.fmeal .fplan { font-size: 14px; color: var(--text2); line-height: 1.4; margin: 4px 0 2px; }
+.fmeal .fplan b { display: block; font-size: 16px; font-weight: 600; color: var(--text); margin-bottom: 2px; }
+.fmeal .fplan i { display: block; font-style: normal; font-size: 13px; color: var(--text3); margin-top: 4px; }
+.fmeal .fplan.quiet { font-size: 12.5px; color: var(--text3); margin-top: 8px; }
+.fmeal .water { margin: 0 0 2px; }
+.foodtab .foodend { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 0 20px; }
 .daynav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
 .daynav button { min-height: 40px; padding: 0 4px; font-size: 13px; font-weight: 600; color: var(--acc-ink); }
 .daynav button:disabled { opacity: .35; }
@@ -5369,23 +5383,34 @@ function foodTab() {
       (window.BeastBarcode ? '<button onclick="foodQuick(\'scan\')">' + esc(W.quickScan) + '</button>' : '') +
       (COACH_URL ? '<button onclick="foodQuick(\'photo\')">' + esc(W.quickPhoto) + '</button>' : '') + '</div>' : '') +
     meals.map(function (it) {
+      /* One card a meal (Chris, 2026-12-07: "The meal should be in bigger
+         font and first. Breakfast, Lunch, snack, etc. then what they ate").
+         The heading is the meal, with its time. Under it: what was logged
+         and its total, with the plan as a quiet line; or, with nothing
+         logged, the plan itself and whether it is eaten. */
       var own = canLog ? BeastCore.mealFoods(state.foodLog, today, it.id) : [];
       var done = own.length > 0 || BeastCore.isDone(state.log, it.id, today);
       var pick = BeastCore.mealPick(it, state.mealPicks, today);
-      var line = [it.group, it.dueBy ? BeastCore.formatDueBy(it.dueBy) : '', BeastCore.mealLine(it)].filter(Boolean).join(' \u00B7 ');
-      return '<div class="weekmeal daymeal' + (done ? ' done' : '') + '"><b>' + esc(it.name) + '</b><span>' + esc(line) + '</span>' +
-        '<p>' + esc((pick ? MEAL_WORDING.swap + pick + ': ' : '') + BeastCore.mealFood(it, state.mealPicks, today)) + '</p>' +
-        '<p class="st" style="margin-top:6px">' + esc(own.length ? W.instead : done ? MEAL_WORDING.eaten : MEAL_WORDING.notYet) + '</p>' +
-        tapRows(own) +
-        (canLog ? '<button class="addfood" onclick="openFoodAdd(\'' + attr(it.id) + '\')">' + esc(own.length ? W.more : W.else) + '</button>' : '') +
+      var planFood = (pick ? MEAL_WORDING.swap + pick + ': ' : '') + BeastCore.mealFood(it, state.mealPicks, today);
+      var sum = { calories: 0, protein: 0, carbs: 0, fat: 0 };
+      own.forEach(function (f) { ['calories', 'protein', 'carbs', 'fat'].forEach(function (k) { sum[k] += Number(f[k]) || 0; }); });
+      return '<div class="fmeal' + (done ? ' done' : '') + '"><div class="fh"><b>' + esc(it.group || it.name) + '</b>' +
+        '<small>' + esc(it.dueBy ? BeastCore.formatDueBy(it.dueBy) : '') + '</small></div>' +
+        (own.length
+          ? '<p class="ftot">' + esc(BeastCore.macroLine(sum)) + '</p>' + '<p class="st">' + esc(W.youAte) + '</p>' + tapRows(own) +
+            '<p class="fplan quiet">' + esc(W.planWas + it.name + ', ' + BeastCore.mealLine(it) + '.') + '</p>'
+          : '<p class="ftot">' + esc(BeastCore.mealLine(it)) + '</p>' + '<p class="st">' + esc(done ? W.ateAsPlanned : MEAL_WORDING.notYet) + '</p>' +
+            '<p class="fplan"><b>' + esc(it.name) + '</b>' + esc(planFood) + '</p>') +
+        (canLog ? '<button class="addfood" onclick="openFoodAdd(\'' + attr(it.id) + '\')">' + esc(own.length ? W.more : W.cardAdd) + '</button>' : '') +
         (canLog && !own.length ? copyBtn(it.id, BeastCore.mealFoods(state.foodLog, before, it.id).length) : '') +
         (own.length ? '<button class="addfood" onclick="openMealSave(\'' + attr(it.id) + '\')">' + esc(W.saveMeal) + '</button>' : '') +
         '</div>';
     }).join('') +
-    (canLog ? '<div class="weekmeal daymeal"><b>' + esc(W.extras) + '</b>' + tapRows(extras) +
+    (canLog ? '<div class="fmeal"><div class="fh"><b>' + esc(W.extras) + '</b></div>' +
+      (extras.length ? '<p class="st">' + esc(W.youAte) + '</p>' : '') + tapRows(extras) +
       '<button class="addfood" onclick="openFoodAdd(\'\')">' + esc(W.extra) + '</button>' +
       (extras.length ? '<button class="addfood" onclick="openMealSave(\'\')">' + esc(W.saveMeal) + '</button>' : copyBtn('', extrasOn(before).length)) + '</div>' +
-      '<div class="weekmeal daymeal"><b>' + esc(W.water) + '</b><p class="water"><b>' + n(water) + ' oz</b><small>' + esc(past ? W.waterThen : W.waterToday) + '</small></p>' +
+      '<div class="fmeal"><div class="fh"><b>' + esc(W.water) + '</b></div><p class="water"><b>' + n(water) + ' oz</b><small>' + esc(past ? W.waterThen : W.waterToday) + '</small></p>' +
       '<div class="waterbtns">' + [8, 16, 24].map(function (oz) { return '<button class="addfood" onclick="addWater(' + oz + ')">+ ' + oz + ' oz</button>'; }).join('') +
       (water ? '<button class="addfood" onclick="addWater(-8)">\u2212 8 oz</button>' : '') + '</div></div>' +
       '<div class="foodend"><button class="addfood" onclick="openFoodMore()">' + esc(W.moreBtn) + '</button>' +
@@ -5425,6 +5450,7 @@ var FOOD_WORDING = {
   removeMeal: 'Remove ', removeMealAsk: 'Remove this saved meal? Food you already logged stays.',
   // 2.31.0, all DRAFT: edit, other days, copy, water, nutrients, history, recipes, photo.
   cardAdd: 'Log what you ate',
+  youAte: 'You ate', ateAsPlanned: 'Eaten as planned', planWas: 'The plan: ',
   quickSearch: 'Search', quickScan: 'Scan', quickPhoto: 'Photo', dayBeforeShort: 'Before', dayAfterShort: 'After',
   change: 'Change the amount of ', changed: 'Changed',
   dayBefore: 'Day before', dayAfter: 'Day after',
@@ -5489,7 +5515,7 @@ function openFoodAdd(mealId) {
     '<div class="foodpick">' + foodPickList('m', W.recent) + '</div>' +
     '<button class="btn sec" style="margin-top:16px" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
     (recipeMode ? '' : '<button class="btn sec" onclick="openRecipe(true)">' + esc(W.recipe) + '</button>') +
-    '<button class="btn sec" onclick="' + (recipeMode ? 'openRecipe()' : 'foodDone()') + '">' + esc(W.back) + '</button>');
+    '<button class="btn" onclick="' + (recipeMode ? 'openRecipe()' : 'foodDone()') + '">' + esc(W.back) + '</button>');
 }
 async function runFoodSearch() {
   var W = FOOD_WORDING, input = document.getElementById('food-q'), out = document.getElementById('food-results');
@@ -5561,7 +5587,7 @@ function openFoodScan() {
     '<div class="foodsearch" id="scan-row"><input id="scan-code" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="' + attr(W.scanPh) +
       '" onkeydown="if(event.key===\'Enter\')typedBarcode()"><button onclick="typedBarcode()">' + esc(W.lookUp) + '</button></div>' +
     '<div id="scan-out"></div>' +
-    '<button class="btn sec" style="margin-top:16px" onclick="openFoodAdd(foodCtx.meal)">' + esc(W.back) + '</button>');
+    '<button class="btn" style="margin-top:16px" onclick="openFoodAdd(foodCtx.meal)">' + esc(W.back) + '</button>');
   if (cam) startFoodScan();
 }
 function scanCameraOff() {
@@ -5935,7 +5961,7 @@ function openFoodMore() {
         (water.some(function (v) { return v > 0; }) ? chart(W.histWater, water, water.map(function () { return 0; }), ' oz of water') : '') +
         '<p class="imeta" style="font-size:12.5px">' + esc(W.histLine) + '</p>'
       : '<p class="imeta" style="margin-top:8px">' + esc(W.histNone) + '</p>') +
-    '<button class="btn sec" style="margin-top:16px" onclick="openDayMeals()">' + esc(W.back) + '</button>');
+    '<button class="btn" style="margin-top:16px" onclick="openDayMeals()">' + esc(W.back) + '</button>');
 }
 /* Recipes (2.31.0). A dish built from its ingredients and the number of
    servings it makes, saved as a food the client logs by the serving. Kept on
