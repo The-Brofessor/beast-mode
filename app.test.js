@@ -1018,8 +1018,16 @@ test('tier 3: ticking an item saves it, scores it and tells the coach; un-tickin
   assert.strictEqual(status.token, TOKENS.clientToken);
   assert.deepStrictEqual([status.status.date, status.status.done, status.status.points], [TODAY, 1, 20]);
 
-  // Its section is complete now, so it has shut itself with the tick inside.
+  // Its section is complete now. It is held open for a moment so the tick is
+  // seen landing (Chris, 2026-12-07), then it shuts with the tick inside.
+  // The fold itself is done on the live screen, which this harness has not
+  // got, so the redraw after it is asked for here.
   assert.match(text(A.T.html()), /Supplements Section complete/);
+  assert.ok(A.T.html().includes(' complete held" aria-expanded="true"'), 'held open');
+  assert.ok(onclicks(A.T.html()).includes(tick), 'the tick is still on the screen');
+  A.T.runTimers();
+  A.T.run('render()');
+  assert.ok(!A.T.html().includes(' held"'));
   assert.ok(!onclicks(A.T.html()).includes(tick));
   await tap(A, "toggleSection('supplements','" + TODAY + "',true)");
   await tap(A, tick);
@@ -1419,6 +1427,19 @@ test('a dot in the band opens that day on the Week tab', async () => {
   A.openDay(wk[0]);
   assert.strictEqual(A.T.run('tab'), 'week');
   assert.ok(A.T.html().includes(' sel" onclick="pickDay(\'' + wk[0] + '\')"'), 'that day is the one picked');
+});
+
+// Chris, 2026-12-07: "Grow with streak".
+test('the streak flame burns harder as the streak grows', async () => {
+  const A = await open('mid');
+  const flame = n => { A.T.run('progress = function () { return { streak: ' + n + ' }; }'); return /class="(hflame[^"]*)"/.exec(A.streakFlame())[1]; };
+  assert.strictEqual(flame(0), 'hflame cold');
+  assert.strictEqual(flame(1), 'hflame');
+  assert.strictEqual(flame(2), 'hflame');
+  assert.strictEqual(flame(3), 'hflame warm');
+  assert.strictEqual(flame(6), 'hflame warm');
+  assert.strictEqual(flame(7), 'hflame hot');
+  assert.strictEqual(flame(40), 'hflame hot');
 });
 
 test('the rank line at the top rank, and on a first day, still reads right', async () => {

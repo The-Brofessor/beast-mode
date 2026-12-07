@@ -717,29 +717,45 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } * { transition: none !important; } }
 /* A tick lands, and a section that has just been finished says so (Chris,
    2026-12-07: "More real time animations everywhere"). */
-@keyframes tickpop { 0% { transform: scale(.5); } 60% { transform: scale(1.22); } 100% { transform: scale(1); } }
-.tick.pop { animation: tickpop .34s ease-out; }
-@keyframes secdone { 0% { transform: scale(1); } 35% { transform: scale(1.07); } 100% { transform: scale(1); } }
-.group-label.justdone b, .group-label.justdone span.complete { animation: secdone .55s ease-out; transform-origin: left center; }
+/* Made louder the same day (Chris: "a bit more pronounced so you notice
+   them"): bigger swings, longer runs, a ring off the tick and a flash on its
+   row. */
+@keyframes tickpop { 0% { transform: scale(.3); box-shadow: 0 0 0 0 var(--acc); } 50% { transform: scale(1.5); } 75% { transform: scale(.9); } 100% { transform: scale(1); box-shadow: 0 0 0 14px transparent; } }
+.tick.pop { animation: tickpop .55s ease-out; }
+@keyframes rowhit { 0% { background: var(--complete-soft); } }
+.irow.hit, .fpick.hit { animation: rowhit .8s ease-out; }
+@keyframes secdone { 0% { transform: scale(1); } 35% { transform: scale(1.2); } 100% { transform: scale(1); } }
+.group-label.justdone b, .group-label.justdone span.complete { animation: secdone .75s ease-out; transform-origin: left center; }
 .group-label.justdone span.complete { transform-origin: right center; }
 /* The second set (Chris, 2026-12-07: "Build them"): the rank bar, the
    streak flame, the food totals, water, and changing tabs. */
-@keyframes tabin { from { opacity: 0; transform: translateY(10px); } }
-#root > .wrap.tabin { animation: tabin .22s ease-out; }
-@keyframes navpop { 0% { transform: scale(.8); } 60% { transform: scale(1.1); } 100% { transform: scale(1); } }
-nav button.navpop > :first-child { animation: navpop .3s ease-out; }
-@keyframes bump { 40% { transform: scale(1.16); } }
-.macros b.bump, .water b.bump, .rankrow span.bump { animation: bump .4s ease-out; }
+@keyframes tabin { from { opacity: 0; transform: translateY(24px); } }
+#root > .wrap.tabin { animation: tabin .32s ease-out; }
+@keyframes navpop { 0% { transform: scale(.6); } 55% { transform: scale(1.3); } 100% { transform: scale(1); } }
+nav button.navpop > :first-child { animation: navpop .42s ease-out; }
+@keyframes bump { 40% { transform: scale(1.4); } }
+.summary b.num.bump, .macros b.bump, .water b.bump, .rankrow span.bump { animation: bump .6s ease-out; }
 .water b.bump, .rankrow span.bump { display: inline-block; }
-@keyframes mealdone { 35% { transform: scale(1.02); box-shadow: 0 0 0 3px var(--complete-soft); } }
-.fmeal.justdone { animation: mealdone .6s ease-out; }
-@keyframes flicker { 0%, 100% { transform: scale(1) rotate(0); } 30% { transform: scale(1.05, 1.1) rotate(-2deg); } 60% { transform: scale(.97, 1.04) rotate(2deg); } }
+@keyframes mealdone { 35% { transform: scale(1.04); box-shadow: 0 0 0 6px var(--complete-soft); } }
+.fmeal.justdone { animation: mealdone .8s ease-out; }
+@keyframes flare { 0% { transform: scale(1); } 40% { transform: scale(1.8) rotate(-6deg); } 70% { transform: scale(.92) rotate(3deg); } 100% { transform: scale(1); } }
+/* The flame grows with the streak (Chris, 2026-12-07: "Grow with streak"):
+   still at 0, a slow flicker at 1 and 2 days, stronger from 3, and
+   strongest, larger and glowing, from 7. The first live flicker (5% and 2
+   degrees) could not be seen on Chris's phone at a 1 day streak, so even the
+   lowest level is a plain sway now. */
+@keyframes flicker { 0%, 100% { transform: scale(1) rotate(0); } 30% { transform: scale(1.1, 1.22) rotate(-5deg); } 60% { transform: scale(.94, 1.08) rotate(5deg); } }
+@keyframes flickerwarm { 0%, 100% { transform: scale(1.05) rotate(0); } 30% { transform: scale(1.18, 1.34) rotate(-7deg); } 60% { transform: scale(.98, 1.14) rotate(7deg); } }
+@keyframes flickerhot { 0%, 100% { transform: scale(1.14) rotate(0); } 25% { transform: scale(1.28, 1.5) rotate(-9deg); } 50% { transform: scale(1.06, 1.22) rotate(7deg); } 75% { transform: scale(1.22, 1.42) rotate(-5deg); } }
 .hflame svg { transform-origin: 50% 90%; }
-.hflame:not(.cold) svg { animation: flicker 2.4s ease-in-out infinite; }
-.hflame svg.lit { animation: tickpop .5s ease-out; }
+.hflame:not(.cold) svg { animation: flicker 2s ease-in-out infinite; }
+.hflame.warm svg { animation: flickerwarm 1.4s ease-in-out infinite; }
+.hflame.hot svg { animation: flickerhot .9s ease-in-out infinite; filter: drop-shadow(0 0 6px var(--acc)); }
+.hflame svg.lit, .hflame.warm svg.lit, .hflame.hot svg.lit { animation: flare .9s ease-out; }
 @media (prefers-reduced-motion: reduce) {
+  .irow.hit, .fpick.hit, .summary b.num.bump,
   .tick.pop, .group-label.justdone b, .group-label.justdone span.complete, #root > .wrap.tabin, nav button.navpop > :first-child,
-  .macros b.bump, .water b.bump, .rankrow span.bump, .fmeal.justdone, .hflame svg, .hflame:not(.cold) svg, .hflame svg.lit { animation: none; }
+  .macros b.bump, .water b.bump, .rankrow span.bump, .fmeal.justdone, .hflame svg, .hflame:not(.cold) svg, .hflame.warm svg, .hflame.hot svg, .hflame svg.lit { animation: none; }
 }
 .introlist { margin: 12px 0 18px 18px; font-size: 15px; line-height: 1.5; color: var(--text); }
 .introlist li { margin-bottom: 6px; }
@@ -2653,7 +2669,55 @@ function toggleItem(id, date) {
   if (remindersOn()) writeMirror();
   checkMilestones();
   motionTick = { id: id, date: date, on: !was };
+  holdSectionFor(id, date, !was);
   render();
+}
+
+/* A section shuts itself when its last tick lands, which hid the tick's own
+   pop (Chris, 2026-12-07: "you don't get a chance to see the tick pop"). So
+   the section is held open for a moment, then folds shut. Only where motion
+   runs: with reduced motion it shuts at once, as before. */
+var SECTION_HOLD_MS = 1100;
+var sectionHold = null;   // { k: 'date|section', t: its timer }
+function dropSectionHold() {
+  if (sectionHold) clearTimeout(sectionHold.t);
+  sectionHold = null;
+}
+function finishedSectionOf(id, date) {
+  var groups = BeastCore.dayLayout(state.items, date, { supplements: (state.intakeAnswers || {}).supplementsWhen });
+  for (var i = 0; i < groups.length; i++) {
+    var g = groups[i];
+    if (!g.name || !g.items.some(function (it) { return it.id === id; })) continue;
+    var owed = g.items.filter(function (it) { return !it.optional; });
+    if (!owed.length) owed = g.items;
+    return owed.every(function (it) { return BeastCore.isDone(state.log, it.id, date); }) ? String(g.name).toLowerCase() : null;
+  }
+  return null;
+}
+function holdSectionFor(id, date, on) {
+  dropSectionHold();
+  if (!on || !motionOK()) return;
+  var key = finishedSectionOf(id, date);
+  if (key === null || openedDone[date + '|' + key]) return;
+  sectionHold = { k: date + '|' + key, t: setTimeout(foldHeldSection, SECTION_HOLD_MS) };
+}
+// Folds the held section shut in place, to what the next redraw would draw.
+function foldHeldSection() {
+  sectionHold = null;
+  var head = document.querySelector('button.group-label.held');
+  var list = head && head.nextElementSibling;
+  if (!head) return;
+  head.classList.remove('held');
+  head.classList.add('shut');
+  head.setAttribute('aria-expanded', 'false');
+  if (!list || !list.classList.contains('list')) return;
+  list.style.height = list.offsetHeight + 'px';
+  list.getBoundingClientRect();
+  list.style.transition = 'height .35s ease, opacity .35s ease';
+  list.style.height = '0';
+  list.style.opacity = '0';
+  list.style.borderWidth = '0';
+  setTimeout(function () { if (list.parentNode) list.parentNode.removeChild(list); }, 370);
 }
 
 /* What moves when the screen changes: the rings and the rank bar sweep from
@@ -2717,13 +2781,13 @@ function motionAfter(was, tick) {
   if (rings.length === was.rings.length) rings.forEach(function (c, i) {
     var to = c.getAttribute('stroke-dashoffset'), from = was.rings[i];
     if (c.getAttribute('opacity') === '0' || !isFinite(from) || Number(to) === from) return;
-    motionSweep(c, 'strokeDashoffset', from, to, .6);
+    motionSweep(c, 'strokeDashoffset', from, to, .9);
   });
   var bars = motionAll('.bar i');
   if (bars.length === was.bars.length) bars.forEach(function (b, i) {
     var to = parseFloat(b.style.width), from = was.bars[i];
     if (!isFinite(from) || !isFinite(to) || from === to) return;
-    motionSweep(b, 'width', from + '%', to + '%', .7);
+    motionSweep(b, 'width', from + '%', to + '%', 1);
   });
   var nums = motionAll(MOTION_NUMS);
   if (nums.length === was.nums.length) nums.forEach(function (el, i) {
@@ -2731,9 +2795,9 @@ function motionAfter(was, tick) {
     if (!node) return;
     var end = node.nodeValue, a = motionParts(was.nums[i]), z = motionParts(end);
     if (!a || !z || a.n === z.n) return;
-    if (el.classList.contains('fl')) { var fl = el.querySelector('svg'); if (fl && z.n > a.n) fl.classList.add('lit'); }
-    else if (!el.classList.contains('num')) el.classList.add('bump');
-    var t0 = null, ms = 500;
+    if (el.classList.contains('fl')) { var fl = el.querySelector('svg'); if (fl && z.n > a.n) { fl.classList.add('lit'); fl.addEventListener('animationend', function () { fl.classList.remove('lit'); }); } }
+    else el.classList.add('bump');
+    var t0 = null, ms = 800;
     var step = function (now) {
       if (t0 === null) t0 = now;
       var k = Math.min(1, (now - t0) / ms);
@@ -2754,7 +2818,7 @@ function motionAfter(was, tick) {
     var tap = "toggleItem('" + tick.id + "','" + tick.date + "')";
     motionAll('.irow, .fpick').forEach(function (row) {
       var t = String(row.getAttribute('onclick') || '').indexOf(tap) !== -1 && row.querySelector('.tick');
-      if (t) t.classList.add('pop');
+      if (t) { t.classList.add('pop'); row.classList.add('hit'); }
     });
   }
 }
@@ -5397,9 +5461,12 @@ function blockWeek() {
 
 // The streak, on the band's right. Opens the Week tab.
 var FLAME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>';
+var FLAME_WARM_DAYS = 3, FLAME_HOT_DAYS = 7;
 function streakFlame() {
   var n = progress().streak || 0;
-  return '<button class="hflame' + (n ? '' : ' cold') + '" onclick="go(\'week\')" aria-label="' + attr(n + ' day streak. Open your week') + '">' +
+  // How hard it burns: see the flicker rules in the style sheet.
+  var heat = !n ? ' cold' : n >= FLAME_HOT_DAYS ? ' hot' : n >= FLAME_WARM_DAYS ? ' warm' : '';
+  return '<button class="hflame' + heat + '" onclick="go(\'week\')" aria-label="' + attr(n + ' day streak. Open your week') + '">' +
     '<span class="fl">' + FLAME + n + '</span><small>Streak</small></button>';
 }
 
@@ -5532,6 +5599,8 @@ var openedDone = {};   // 'date|section' -> true: a finished section opened by h
 function toggleSection(key, date, complete) {
   if (complete) {
     var k = date + '|' + key;
+    // A tap while it is being held open means "leave it open".
+    if (sectionHold && sectionHold.k === k) { dropSectionHold(); delete openedDone[k]; }
     if (openedDone[k]) delete openedDone[k]; else openedDone[k] = true;
     render();
     return;
@@ -5567,9 +5636,10 @@ function itemList(date) {
       var e = BeastCore.entryFor(state.log, it.id, date);
       return !!(e && e.done) && !BeastCore.isOnTime(it, e, date);
     });
-    var isShut = !!g.name && (complete ? !openedDone[date + '|' + key] : !!shut[key]);
+    var held = complete && !!sectionHold && sectionHold.k === date + '|' + key;
+    var isShut = !!g.name && !held && (complete ? !openedDone[date + '|' + key] : !!shut[key]);
     return (g.name
-      ? '<button class="group-label' + (isShut ? ' shut' : '') + (complete ? ' complete' : '') + (late ? ' late' : '') + '" aria-expanded="' + (isShut ? 'false' : 'true') +
+      ? '<button class="group-label' + (isShut ? ' shut' : '') + (complete ? ' complete' : '') + (late ? ' late' : '') + (held ? ' held' : '') + '" aria-expanded="' + (isShut ? 'false' : 'true') +
         '" onclick="toggleSection(\'' + attr(key) + '\',\'' + attr(date) + '\',' + complete + ')"><b>' + esc(g.name) + '</b>' +
         (complete
           ? '<span class="complete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>' + esc(SECTION_WORDING.complete) + '</span>'
