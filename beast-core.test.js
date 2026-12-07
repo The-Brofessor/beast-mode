@@ -2682,3 +2682,85 @@ test('the chat kept on the phone is the newest COACH_LOG_KEEP messages', () => {
   assert.deepStrictEqual(C.trimCoachLog(null), []);
   assert.deepStrictEqual(C.trimCoachLog('x'), []);
 });
+
+// ── 2.33.0: calories and macros worked out by code (methods 2 and 3) ───────
+const INTAKE_190 = { sex: 'female', birthday: '1984-06-01', height: 66, weight: 190, goalWeight: 150, job: 'at a desk', daysPerWeek: '3' };
+const targetsOf = over => C.nutritionTargets(Object.assign({}, INTAKE_190, over), '2026-12-07');
+
+test('targets: the methods file\'s worked example comes out as it is written there', () => {
+  const t = targetsOf();
+  assert.strictEqual(t.ok, true);
+  assert.deepStrictEqual([t.bmr, t.maintenance, t.percent, t.calories, t.protein, t.fat, t.carbs], [1540, 2118, -20, 1700, 150, 65, 130]);
+  assert.strictEqual(t.carbs, Math.round((1700 - 150 * 4 - t.fat * 9) / 4 / 5) * 5, 'carbs are the calories left');
+  assert.ok(t.working.every(w => /calories|percent| g\b/.test(w)), 'every line of the working carries its unit');
+});
+
+test('targets: the deficit row follows the pounds to lose, the pace moves it one row, a test caps it', () => {
+  assert.strictEqual(targetsOf({ goalWeight: 130 }).percent, -25, 'more than 50 lbs');
+  assert.strictEqual(targetsOf({ goalWeight: 150 }).percent, -20, '20 to 50 lbs');
+  assert.strictEqual(targetsOf({ goalWeight: 180 }).percent, -15, 'under 20 lbs');
+  assert.strictEqual(targetsOf({ goalWeight: 150, cutPace: 'aggressive' }).percent, -25);
+  assert.strictEqual(targetsOf({ goalWeight: 130, cutPace: 'aggressive' }).percent, -25, 'the top row stays');
+  assert.strictEqual(targetsOf({ goalWeight: 150, cutPace: 'slow' }).percent, -15);
+  assert.strictEqual(targetsOf({ goalWeight: 180, cutPace: 'slow' }).percent, -10, 'slow in the bottom row');
+  assert.strictEqual(targetsOf({ goalWeight: 130, testYes: 'yes' }).percent, -15, 'test prep never more than 15');
+});
+
+test('targets: a gain, maintenance, the activity rows and the floor', () => {
+  assert.strictEqual(targetsOf({ goalWeight: 200 }).percent, 10);
+  assert.strictEqual(targetsOf({ goalWeight: 200, bulkStyle: 'stay lean' }).percent, 5);
+  assert.strictEqual(targetsOf({ goalWeight: 200, experience: '2+ years on a program' }).percent, 5);
+  const hold = targetsOf({ goalWeight: '' });
+  assert.strictEqual(hold.percent, 0);
+  assert.strictEqual(hold.protein, 190, 'no goal weight: protein from the current weight');
+  assert.ok(hold.notes.length);
+  assert.strictEqual(targetsOf({ daysPerWeek: '2' }).multiplier, 1.2);
+  assert.strictEqual(targetsOf({ daysPerWeek: '4' }).multiplier, 1.375);
+  assert.strictEqual(targetsOf({ daysPerWeek: '5' }).multiplier, 1.55);
+  assert.strictEqual(targetsOf({ job: 'on my feet', daysPerWeek: '2' }).multiplier, 1.55);
+  assert.strictEqual(targetsOf({ job: 'physical: lifting, carrying' }).multiplier, 1.725);
+  assert.strictEqual(targetsOf({ job: 'driving', daysPerWeek: '3' }).multiplier, 1.375, 'driving is a desk job');
+  // A small woman on an aggressive cut lands under the floor.
+  const low = targetsOf({ weight: 150, goalWeight: 95, height: 60, daysPerWeek: '2' });
+  assert.strictEqual(low.calories, 1200);
+  assert.ok(low.notes.some(n => /floor/.test(n)));
+  const man = C.nutritionTargets({ sex: 'male', birthday: '1960-01-01', height: 64, weight: 190, goalWeight: 130, daysPerWeek: '2' }, '2026-12-07');
+  assert.strictEqual(man.calories, 1500, 'the floor for men');
+});
+
+test('targets: what is missing is named, and nothing is guessed', () => {
+  const t = C.nutritionTargets({ weight: 190 }, '2026-12-07');
+  assert.strictEqual(t.ok, false);
+  assert.deepStrictEqual(t.missing, ['height', 'date of birth', 'sex']);
+  assert.strictEqual(C.nutritionTargets(null).ok, false);
+  assert.strictEqual(targetsOf({ birthday: '1984-12-08' }).bmr, targetsOf({ birthday: '1985-06-01' }).bmr, 'a birthday tomorrow is still last year\'s age');
+});
+
+test('targets: the kept numbers are tidied, and the coach\'s block says to use them as they are', () => {
+  assert.strictEqual(C.normalizeTargets(null), null);
+  assert.strictEqual(C.normalizeTargets({ calories: 1700 }), null, 'calories alone are not targets');
+  assert.strictEqual(C.normalizeTargets({ calories: -5, protein: 150 }), null);
+  assert.deepStrictEqual(C.normalizeTargets({ calories: '1700', protein: 150.4, fat: 'x', by: 'coach', extra: 1 }),
+    { calories: 1700, protein: 150, fat: 0, carbs: 0, by: 'coach' });
+  const lines = C.targetsLines({ calories: 2950, protein: 210, fat: 65, carbs: 380 });
+  assert.match(lines[0], /^TARGETS .*do not work them out again/);
+  assert.deepStrictEqual(lines.slice(1), ['Calories: 2,950 a day', 'Protein: 210 g a day', 'Fat: about 65 g a day (a guide)', 'Carbs: about 380 g a day (a guide)']);
+  assert.deepStrictEqual(C.targetsLines(null), []);
+});
+
+test('targets: a plan\'s meals are added up a day at a time and held against them', () => {
+  const meal = (name, calories, protein, over) => Object.assign({ name, kind: 'meal', group: 'Lunch', detail: { food: 'x', calories, protein } }, over);
+  const items = C.normalizeItems([
+    meal('Oats', 600, 40), meal('Chicken and rice', 700, 60), meal('Steak', 400, 50),
+    meal('Protein shake, post-workout', 300, 50, { freq: 'weekly', days: [0, 2, 4] }),
+    { name: 'Squat', kind: 'exercise' }
+  ]);
+  const rows = C.mealDayCheck(items, { calories: 1700, protein: 150 }, '2026-12-07');
+  assert.deepStrictEqual(rows.map(r => r.day), ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+  assert.deepStrictEqual([rows[1].meals, rows[1].calories, rows[1].protein, rows[1].ok], [3, 1700, 150, true]);
+  assert.deepStrictEqual([rows[0].meals, rows[0].calories, rows[0].protein, rows[0].ok], [4, 2000, 200, false], 'a training day runs over');
+  assert.strictEqual(C.mealDayCheck(items, { calories: 1740, protein: 158 }, '2026-12-07')[1].ok, true, 'within 50 calories and 10 g');
+  assert.strictEqual(C.mealDayCheck(items, { calories: 1760, protein: 150 }, '2026-12-07')[1].ok, false);
+  assert.strictEqual(C.mealDayCheck(items, null, '2026-12-07')[1].ok, null, 'no targets: totals only');
+  assert.deepStrictEqual(C.mealDayCheck([{ name: 'Squat', kind: 'exercise' }], { calories: 1700, protein: 150 }), [], 'no meals, nothing to say');
+});

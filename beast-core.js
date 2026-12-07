@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.32.0';
+  var VERSION = '2.33.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -3887,6 +3887,154 @@ var BeastCore = (function () {
     };
   }
 
+  // ── Nutrition targets ─────────────────────────────────────────────────────
+  /* The day's calories and macros, worked out from the intake by the methods
+     file's own rules (section 2, Calories; section 3, Macros), so the
+     arithmetic is done by code and not by the coach (Chris, 2026-12-07: "I
+     also want to simplify this process"). The dashboard shows the working,
+     my boss can set any number by hand, and the numbers that stand are kept
+     on the client's record as `targets`. A draft's meals are then checked
+     against them (mealDayCheck).
+
+     The rules, as the methods file gives them:
+     - Maintenance: Mifflin-St Jeor, times an activity multiplier set by the
+       job and the training days.
+     - Losing: a deficit by pounds to lose (over 50: 25 percent; 20 to 50:
+       20; under 20: 15). The intake's pace moves it one row; slow in the
+       bottom row is 10. A fitness test coming up caps it at 15.
+     - Gaining: 5 percent for two or more years on a program or "stay lean",
+       otherwise 10.
+     - Floors: 1,200 calories for women, 1,500 for men.
+     - Protein: 1 g per pound of goal weight. Fat: 0.35 g per pound of current
+       weight. Carbs: the calories left.
+     What it does not know: a GLP-1, a recomp at the same weight, or anything
+     in the client's own words. Those are my boss's to set by hand. */
+  var ACTIVITY_ROWS = {
+    desk: { x: 1.2, label: 'desk job, trains under 3 days' },
+    desk3: { x: 1.375, label: 'desk job, trains 3 to 4 days' },
+    active: { x: 1.55, label: 'desk job training 5 days or more, or on their feet most of the day' },
+    physical: { x: 1.725, label: 'physical job, plus training' }
+  };
+  var DEFICIT_ROWS = [10, 15, 20, 25];
+  var CALORIE_FLOOR = { female: 1200, male: 1500 };
+  var MEAL_DAY_SLACK = { calories: 50, protein: 10 };
+  var FAT_PER_LB = 0.35;   // Chris, 2026-12-07: "Use 0.35 for fat"
+  function roundTo(n, step) { return Math.round(n / step) * step; }
+  function commas(n) { return Math.round(n).toLocaleString('en-US'); }
+  function ageOn(birthday, today) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(birthday || ''));
+    var t = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(today || todayLocal()));
+    if (!m || !t) return null;
+    var age = Number(t[1]) - Number(m[1]);
+    if (t[2] + t[3] < m[2] + m[3]) age--;
+    return age >= 0 && age < 130 ? age : null;
+  }
+  function nutritionTargets(answers, today) {
+    var a = answers || {};
+    var weight = Number(a.weight), inches = Number(a.height), age = ageOn(a.birthday, today);
+    var sex = a.sex === 'male' || a.sex === 'female' ? a.sex : '';
+    var missing = [];
+    if (!(weight > 0)) missing.push('current weight');
+    if (!(inches > 0)) missing.push('height');
+    if (age === null) missing.push('date of birth');
+    if (!sex) missing.push('sex');
+    if (missing.length) return { ok: false, missing: missing, working: [], notes: [] };
+
+    var notes = [], working = [];
+    var kg = weight / 2.2, cm = inches * 2.54;
+    var bmr = 10 * kg + 6.25 * cm - 5 * age + (sex === 'male' ? 5 : -161);
+    var days = Number(a.daysPerWeek) || 0, job = String(a.job || '');
+    var row = /^physical/.test(job) ? ACTIVITY_ROWS.physical
+      : job === 'on my feet' ? ACTIVITY_ROWS.active
+      : days >= 5 ? ACTIVITY_ROWS.active : days >= 3 ? ACTIVITY_ROWS.desk3 : ACTIVITY_ROWS.desk;
+    if (!job) notes.push('No job type on the intake, so it is counted as a desk job.');
+    if (!days) notes.push('No training days on the intake, so none are counted.');
+    var maintenance = bmr * row.x;
+    working.push('Resting burn: ' + commas(bmr) + ' calories (' + (sex === 'male' ? 'man' : 'woman') + ', ' + age + ', ' +
+      heightWords(inches) + ', ' + weight + ' lbs).');
+    working.push('Maintenance: ' + commas(bmr) + ' x ' + row.x + ' = ' + commas(maintenance) + ' calories (' + row.label + ').');
+
+    var goal = Number(a.goalWeight) > 0 ? Number(a.goalWeight) : 0;
+    var percent = 0;
+    if (!goal) notes.push('No goal weight on the intake, so this is maintenance, with protein from the current weight.');
+    else if (goal < weight) {
+      var toLose = weight - goal;
+      var r = toLose > 50 ? 3 : toLose >= 20 ? 2 : 1, was = r;
+      if (a.cutPace === 'aggressive') r = Math.min(r + 1, DEFICIT_ROWS.length - 1);
+      if (a.cutPace === 'slow') r = Math.max(r - 1, 0);
+      var why = commas(toLose) + ' lbs to lose is ' + DEFICIT_ROWS[was] + ' percent' +
+        (r !== was ? '; the client asked for ' + a.cutPace + ', so ' + DEFICIT_ROWS[r] + ' percent' : '');
+      if (a.testYes === 'yes' && r > 1) { r = 1; why += '; a fitness test is coming, so no more than ' + DEFICIT_ROWS[1] + ' percent'; }
+      percent = -DEFICIT_ROWS[r];
+      working.push('Deficit: ' + why + '.');
+    } else if (goal > weight) {
+      var lean = a.experience === '2+ years on a program' || a.bulkStyle === 'stay lean';
+      percent = lean ? 5 : 10;
+      working.push('Surplus: ' + percent + ' percent (' + (lean ? 'two or more years on a program, or wants to stay lean' : 'a beginner, or fine with some softness') + ').');
+    } else notes.push('The goal weight is the current weight, so this is maintenance. For a recomp, set a 10 to 15 percent deficit by hand.');
+
+    var raw = maintenance * (1 + percent / 100);
+    var calories = roundTo(raw, 50);
+    working.push('Calories: ' + commas(maintenance) + (percent ? (percent < 0 ? ' less ' : ' plus ') + Math.abs(percent) + ' percent' : '') +
+      ' = ' + commas(raw) + ', rounded to ' + commas(calories) + ' calories.');
+    var floor = CALORIE_FLOOR[sex];
+    if (calories < floor) {
+      notes.push('The formula gave ' + commas(calories) + ' calories, under the floor of ' + commas(floor) + ' calories. The floor is used.');
+      calories = floor;
+    }
+    var protein = roundTo(goal || weight, 5);
+    var fat = roundTo(weight * FAT_PER_LB, 5);
+    var carbs = Math.max(0, roundTo((calories - protein * 4 - fat * 9) / 4, 5));
+    working.push('Protein: 1 g per pound of ' + (goal ? 'goal weight (' + goal + ' lbs)' : 'current weight (' + weight + ' lbs)') + ' = ' + protein + ' g.');
+    working.push('Fat: ' + FAT_PER_LB + ' g per pound of current weight (' + weight + ' lbs) = ' + fat + ' g. A guide.');
+    working.push('Carbs: the calories left, ' + commas(Math.max(0, calories - protein * 4 - fat * 9)) + ' calories = ' + carbs + ' g. A guide.');
+    return { ok: true, missing: [], notes: notes, working: working,
+      bmr: Math.round(bmr), maintenance: Math.round(maintenance), multiplier: row.x, percent: percent,
+      calories: calories, protein: protein, fat: fat, carbs: carbs };
+  }
+  // The four numbers as the record keeps them, or null when calories or
+  // protein is missing. `by` says who set them: 'formula' or 'coach'.
+  function normalizeTargets(t) {
+    if (!t || typeof t !== 'object') return null;
+    var n = function (v, max) { v = Math.round(Number(v)); return isFinite(v) && v > 0 && v <= max ? v : 0; };
+    var calories = n(t.calories, 10000), protein = n(t.protein, 600);
+    if (!calories || !protein) return null;
+    return { calories: calories, protein: protein, fat: n(t.fat, 600), carbs: n(t.carbs, 1500),
+      by: t.by === 'coach' ? 'coach' : 'formula' };
+  }
+  // The lines the coach is given with the intake, so the draft is built on
+  // these numbers and they are not worked out a second time.
+  function targetsLines(t) {
+    t = normalizeTargets(t);
+    if (!t) return [];
+    return ['TARGETS (set on the dashboard. Use these numbers as they are; do not work them out again.)',
+      'Calories: ' + commas(t.calories) + ' a day',
+      'Protein: ' + t.protein + ' g a day']
+      .concat(t.fat ? ['Fat: about ' + t.fat + ' g a day (a guide)'] : [])
+      .concat(t.carbs ? ['Carbs: about ' + t.carbs + ' g a day (a guide)'] : []);
+  }
+  /* What each day's planned meals add up to, against the targets. One row a
+     weekday, Monday first: { day, meals, calories, protein, ok }. A day is ok
+     within 50 calories and 10 g of protein (methods 7B). With no targets a
+     row carries its totals and ok is null. A plan with no meals gives []. */
+  function mealDayCheck(items, targets, today) {
+    var t = normalizeTargets(targets);
+    var week = getWeekDates(today || todayLocal());
+    var meals = (items || []).filter(isMeal);
+    if (!meals.length) return [];
+    return week.map(function (ymd, i) {
+      var row = { day: DAYS[i], meals: 0, calories: 0, protein: 0, ok: null };
+      meals.forEach(function (it) {
+        if (!isAvailable(it, ymd)) return;
+        row.meals++;
+        row.calories += Number(it.detail && it.detail.calories) || 0;
+        row.protein += Number(it.detail && it.detail.protein) || 0;
+      });
+      if (t) row.ok = Math.abs(row.calories - t.calories) <= MEAL_DAY_SLACK.calories && Math.abs(row.protein - t.protein) <= MEAL_DAY_SLACK.protein;
+      return row;
+    });
+  }
+
   // ── Brofessor drafts ──────────────────────────────────────────────────────
   // A draft is hand-written JSON from the coach. It is checked strictly and
   // rejected with messages naming the offending item and field, because the
@@ -4497,6 +4645,7 @@ var BeastCore = (function () {
     encodePayload: encodePayload, decodePayload: decodePayload, extractCode: extractCode,
     packItem: packItem, unpackItem: unpackItem, shareUrlLength: shareUrlLength, linkFromText: linkFromText, needsInstallFirst: needsInstallFirst, heldWelcomeFits: heldWelcomeFits, welcomeOnFile: welcomeOnFile, STARTS: STARTS, STARTS_WORDING: STARTS_WORDING, startPoints: startPoints, heldStartsFit: heldStartsFit, welcomeStamp: welcomeStamp, iosSafari: iosSafari, hasAppHistory: hasAppHistory,
     validateDraft: validateDraft, mergeDraft: mergeDraft,
+    nutritionTargets: nutritionTargets, normalizeTargets: normalizeTargets, targetsLines: targetsLines, mealDayCheck: mealDayCheck,
     // Goals with steps and finding the time (goals brief, draft 3).
     PACES: PACES, DEFAULT_PACE: DEFAULT_PACE, MEASURES: MEASURES, FIT_SCALE: FIT_SCALE, BLOCK_DAYS: BLOCK_DAYS,
     WEIGHT_MARGIN: WEIGHT_MARGIN, PAYLOAD_STEPS: PAYLOAD_STEPS, STATUS_MAX_STEPS: STATUS_MAX_STEPS,
