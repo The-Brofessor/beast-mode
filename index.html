@@ -282,7 +282,9 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .fmeal .fh b { font: 700 26px/1 var(--display); text-transform: uppercase; letter-spacing: .01em; color: var(--text); padding-left: 10px; border-left: 4px solid var(--acc); }
 .fmeal .fh small { font: 700 15px/1 var(--display); color: var(--text2); white-space: nowrap; }
 .fmeal .st { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin: 0 0 2px; }
-.fmeal.done .st { color: var(--acc-ink); }
+.fmeal.done { border-color: var(--nav-on); }
+.fmeal.done .fh b { color: var(--nav-on); border-left-color: var(--nav-on); }
+.fmeal.done .st { color: var(--nav-on); }
 .fmeal .foodrow .ft { font-size: 16px; font-weight: 600; }
 .fmeal .foodrow .ft small { font-size: 13px; font-weight: 400; }
 .fmeal .ftot { font-size: 14px; color: var(--text); font-weight: 700; margin: 0 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
@@ -290,6 +292,11 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .fmeal .fplan b { display: block; font-size: 16px; font-weight: 600; color: var(--text); margin-bottom: 2px; }
 .fmeal .fplan i { display: block; font-style: normal; font-size: 13px; color: var(--text3); margin-top: 4px; }
 .fmeal .fplan.quiet { font-size: 12.5px; color: var(--text3); margin-top: 8px; }
+.fpick { display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left; padding: 6px 0 4px; color: inherit; }
+.fpick .fplan { display: block; margin: 0; }
+.fpick.on .tick { background: var(--acc); border-color: var(--acc); }
+.fpick.on .tick svg { opacity: 1; }
+.fmeal.done .fpick.on .tick { background: var(--nav-on); border-color: var(--nav-on); }
 .fmeal .water { margin: 0 0 2px; }
 .foodtab .foodend { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 0 20px; }
 .daynav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
@@ -470,13 +477,17 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 }
 .daypick button .dn { display: block; font: 700 19px/1.2 "Barlow Condensed", Inter, sans-serif; color: var(--text); }
 .daypick button.sel { border-color: var(--text); }
-.daypick button.complete::after, .daypick button.short::after {
-  content: ''; position: absolute; left: 50%; bottom: 5px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%;
-}
 /* Chris, 2026-12-04: a fully completed day gets the complete colour (red on
-   yellow), a day with anything missing the missed colour (blue). */
-.daypick button.complete::after { background: var(--complete-ink); }
-.daypick button.short::after { background: var(--missed-ink); }
+   yellow), a day with anything missing the missed colour (blue). The missed
+   day is the whole button, so the day that broke a streak cannot be
+   overlooked (Chris, 2026-12-07: "Make the whole day button blue"). */
+.daypick button.complete { background: var(--complete); border-color: var(--complete); color: #2A0E03; }
+.daypick button.complete .dn { color: #2A0E03; }
+.daypick button.short { background: var(--missed); border-color: var(--missed); color: #062A33; }
+.daypick button.short .dn { color: #062A33; }
+.daypick button.short.sel, .daypick button.complete.sel { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+/* The day before, while it can still be ticked (until 3am). */
+.daypick button.open { border-style: dashed; border-color: var(--acc); }
 .daypick button.future { opacity: .45; }
 
 .weekgrid { width: 100%; border-collapse: collapse; font-size: 14px; margin: 4px 0 18px; background: var(--surface); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
@@ -704,6 +715,32 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 @media (min-width: 769px) { .daypick { display: none; } }
 @media (max-width: 768px) { .weekgrid { display: none; } }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } * { transition: none !important; } }
+/* A tick lands, and a section that has just been finished says so (Chris,
+   2026-12-07: "More real time animations everywhere"). */
+@keyframes tickpop { 0% { transform: scale(.5); } 60% { transform: scale(1.22); } 100% { transform: scale(1); } }
+.tick.pop { animation: tickpop .34s ease-out; }
+@keyframes secdone { 0% { transform: scale(1); } 35% { transform: scale(1.07); } 100% { transform: scale(1); } }
+.group-label.justdone b, .group-label.justdone span.complete { animation: secdone .55s ease-out; transform-origin: left center; }
+.group-label.justdone span.complete { transform-origin: right center; }
+/* The second set (Chris, 2026-12-07: "Build them"): the rank bar, the
+   streak flame, the food totals, water, and changing tabs. */
+@keyframes tabin { from { opacity: 0; transform: translateY(10px); } }
+#root > .wrap.tabin { animation: tabin .22s ease-out; }
+@keyframes navpop { 0% { transform: scale(.8); } 60% { transform: scale(1.1); } 100% { transform: scale(1); } }
+nav button.navpop > :first-child { animation: navpop .3s ease-out; }
+@keyframes bump { 40% { transform: scale(1.16); } }
+.macros b.bump, .water b.bump, .rankrow span.bump { animation: bump .4s ease-out; }
+.water b.bump, .rankrow span.bump { display: inline-block; }
+@keyframes mealdone { 35% { transform: scale(1.02); box-shadow: 0 0 0 3px var(--complete-soft); } }
+.fmeal.justdone { animation: mealdone .6s ease-out; }
+@keyframes flicker { 0%, 100% { transform: scale(1) rotate(0); } 30% { transform: scale(1.05, 1.1) rotate(-2deg); } 60% { transform: scale(.97, 1.04) rotate(2deg); } }
+.hflame svg { transform-origin: 50% 90%; }
+.hflame:not(.cold) svg { animation: flicker 2.4s ease-in-out infinite; }
+.hflame svg.lit { animation: tickpop .5s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .tick.pop, .group-label.justdone b, .group-label.justdone span.complete, #root > .wrap.tabin, nav button.navpop > :first-child,
+  .macros b.bump, .water b.bump, .rankrow span.bump, .fmeal.justdone, .hflame svg, .hflame:not(.cold) svg, .hflame svg.lit { animation: none; }
+}
 .introlist { margin: 12px 0 18px 18px; font-size: 15px; line-height: 1.5; color: var(--text); }
 .introlist li { margin-bottom: 6px; }
 .revsec { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
@@ -777,7 +814,8 @@ header .hname { font: 700 30px/1 var(--display); text-transform: uppercase; lett
 .hflame svg { width: 30px; height: 30px; fill: var(--acc); stroke: none; }
 .hflame small { font: 600 10px/1.3 Inter, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,.55); }
 .hflame.cold svg { fill: rgba(255,255,255,.28); }
-.hdots { display: flex; gap: 6px; margin-top: 8px; }
+.hdots { display: flex; gap: 0; margin: 0 0 -8px -3px; }
+.hdots button, .hdots span { display: flex; padding: 8px 3px; background: none; border: 0; }
 .hdots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.16); }
 .hdots i.closed { background: var(--acc); }
 .hdots i.broken { background: var(--missed); }
@@ -819,6 +857,8 @@ button.group-label.complete b { color: var(--nav-on); }
 button.group-label.complete b::before { background: var(--nav-on); }
 button.group-label.complete svg { color: var(--nav-on); }
 button.group-label span.complete svg { width: 14px; height: 14px; margin: 0; color: inherit; transform: none; }
+button.group-label.complete.late b, button.group-label.complete.late span.complete, button.group-label.complete.late svg { color: var(--warn); }
+button.group-label.complete.late b::before { background: var(--warn); }
 
 /* The checklist: bigger ticks, heavier names. */
 .tick { width: 30px; height: 30px; border-width: 2.5px; }
@@ -2565,11 +2605,41 @@ function findItem(id) {
   return null;
 }
 
-// Only this week can be ticked: a past week is for looking back (Chris,
-// 2026-12-01: "Read-only"), and a day to come has not happened.
+// Only today can be ticked (Chris, 2026-12-07: "change the past days so you
+// can't tick anything off"). A past day is for looking back, as a past week
+// has been since 2026-12-01, and a day to come has not happened. The one
+// exception is a late night: until 3am the day before is still open (Chris,
+// 2026-12-07: "Allow ticking the day before until 3am").
+var LATE_NIGHT_HOUR = 3;
 function canTick(date) {
   var today = BeastCore.todayLocal();
-  return date <= today && date >= BeastCore.getWeekDates(today)[0];
+  if (date === today) return true;
+  return date === BeastCore.addDays(today, -1) && new Date().getHours() < LATE_NIGHT_HOUR;
+}
+// A tick made after midnight for the day before belongs to that day: it is
+// stamped at that day's last minute, so the streak, the dots and the week's
+// percentage count it there. When it was really tapped is kept beside it.
+function stampNightTick(id, date) {
+  var e = BeastCore.entryFor(state.log, id, date);
+  if (!e || !e.done || date >= BeastCore.todayLocal()) return;
+  var end = BeastCore.localToDate(date);
+  end.setHours(23, 59, 0, 0);
+  e.tickedAt = e.completedAt;
+  e.completedAt = end.toISOString();
+}
+
+// The log as it stood at the end of each day: only the ticks made on the day
+// they are for. The Week tab counts from this, so a week's percentage and
+// its full days say what was done on the day, not what was filled in after
+// (Chris, 2026-12-07). Points are not counted from it: a late tick's points
+// were earned and stay in the rank.
+function logOnTheDay() {
+  var out = {};
+  Object.keys(state.log || {}).forEach(function (k) {
+    var e = state.log[k];
+    if (BeastCore.isSameDay(e, k.slice(k.lastIndexOf('|') + 1))) out[k] = e;
+  });
+  return out;
 }
 
 function toggleItem(id, date) {
@@ -2578,10 +2648,122 @@ function toggleItem(id, date) {
   var was = BeastCore.isDone(state.log, id, date);
   var prev = BeastCore.entryFor(state.log, id, date);
   BeastCore.markDone(state.log, it, date, !was, prev && prev.values);
+  stampNightTick(id, date);
   save();
   if (remindersOn()) writeMirror();
   checkMilestones();
+  motionTick = { id: id, date: date, on: !was };
   render();
+}
+
+/* What moves when the screen changes: the rings and the rank bar sweep from
+   where they stood, the numbers count to their new value (points, the
+   streak, the food totals, water), a tick pops, and a section or a meal that
+   was just finished pulses once. The screen is redrawn whole on every
+   change, so render() reads the old values before the redraw and plays them
+   forward after it, whatever caused the change. Nothing here changes what is
+   on the screen once it settles, and a phone set to reduce motion gets none
+   of it. */
+function motionOK() {
+  try {
+    return !!(document.querySelectorAll && window.requestAnimationFrame) &&
+      !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  } catch (e) { return false; }
+}
+function motionAll(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+function motionNumber(text) {
+  var n = Number(String(text).replace(/,/g, ''));
+  return /^[\d,]+$/.test(String(text)) && isFinite(n) ? n : null;
+}
+var motionTick = null;   // the tick the next redraw is for, set by toggleItem
+var MOTION_NUMS = '.summary b.num, .hflame .fl, .macros b, .water b, .rankrow span';
+// Numbers are only played forward on the same screen they were read from.
+function motionView() {
+  return [tab, weekAt || '', pickedDay || '', tab === 'food' ? foodDay() : ''].join('|');
+}
+function motionTextOf(el) {
+  for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 3 && /\d/.test(n.nodeValue)) return n;
+  return null;
+}
+// "7,230 to Big Bro" -> the number, with what stands before and after it.
+function motionParts(text) {
+  var m = /^(\D*?)([\d,]+)([\s\S]*)$/.exec(String(text));
+  var n = m ? Number(m[2].replace(/,/g, '')) : NaN;
+  return m && isFinite(n) ? { pre: m[1], n: n, post: m[3] } : null;
+}
+function motionBefore() {
+  if (!motionOK() || !state || !document.querySelector('#root > .wrap')) return null;
+  return {
+    view: motionView(),
+    rings: motionAll('.ring circle + circle').map(function (c) {
+      return c.getAttribute('opacity') === '0' ? 226.2 : Number(c.getAttribute('stroke-dashoffset'));
+    }),
+    bars: motionAll('.bar i').map(function (b) { return parseFloat(b.style.width); }),
+    nums: motionAll(MOTION_NUMS).map(function (el) { var t = motionTextOf(el); return t ? t.nodeValue : ''; }),
+    done: motionAll('button.group-label.complete b').map(function (b) { return b.textContent; }),
+    meals: motionAll('.fmeal.done .fh b').map(function (b) { return b.textContent; })
+  };
+}
+function motionSweep(el, prop, from, to, secs) {
+  el.style.transition = 'none';
+  el.style[prop] = from;
+  el.getBoundingClientRect();
+  el.style.transition = (prop === 'strokeDashoffset' ? 'stroke-dashoffset' : prop) + ' ' + secs + 's cubic-bezier(.2,.8,.2,1)';
+  el.style[prop] = to;
+}
+function motionAfter(was, tick) {
+  if (!was || !motionOK() || !state || was.view !== motionView()) return;
+  var rings = motionAll('.ring circle + circle');
+  if (rings.length === was.rings.length) rings.forEach(function (c, i) {
+    var to = c.getAttribute('stroke-dashoffset'), from = was.rings[i];
+    if (c.getAttribute('opacity') === '0' || !isFinite(from) || Number(to) === from) return;
+    motionSweep(c, 'strokeDashoffset', from, to, .6);
+  });
+  var bars = motionAll('.bar i');
+  if (bars.length === was.bars.length) bars.forEach(function (b, i) {
+    var to = parseFloat(b.style.width), from = was.bars[i];
+    if (!isFinite(from) || !isFinite(to) || from === to) return;
+    motionSweep(b, 'width', from + '%', to + '%', .7);
+  });
+  var nums = motionAll(MOTION_NUMS);
+  if (nums.length === was.nums.length) nums.forEach(function (el, i) {
+    var node = motionTextOf(el);
+    if (!node) return;
+    var end = node.nodeValue, a = motionParts(was.nums[i]), z = motionParts(end);
+    if (!a || !z || a.n === z.n) return;
+    if (el.classList.contains('fl')) { var fl = el.querySelector('svg'); if (fl && z.n > a.n) fl.classList.add('lit'); }
+    else if (!el.classList.contains('num')) el.classList.add('bump');
+    var t0 = null, ms = 500;
+    var step = function (now) {
+      if (t0 === null) t0 = now;
+      var k = Math.min(1, (now - t0) / ms);
+      node.nodeValue = k >= 1 ? end : z.pre + Math.round(a.n + (z.n - a.n) * k).toLocaleString() + z.post;
+      if (k < 1) window.requestAnimationFrame(step);
+    };
+    window.requestAnimationFrame(step);
+  });
+  motionAll('button.group-label.complete').forEach(function (h) {
+    var b = h.querySelector('b');
+    if (b && was.done.indexOf(b.textContent) === -1) h.classList.add('justdone');
+  });
+  motionAll('.fmeal.done').forEach(function (card) {
+    var b = card.querySelector('.fh b');
+    if (b && was.meals.indexOf(b.textContent) === -1) card.classList.add('justdone');
+  });
+  if (tick && tick.on) {
+    var tap = "toggleItem('" + tick.id + "','" + tick.date + "')";
+    motionAll('.irow, .fpick').forEach(function (row) {
+      var t = String(row.getAttribute('onclick') || '').indexOf(tap) !== -1 && row.querySelector('.tick');
+      if (t) t.classList.add('pop');
+    });
+  }
+}
+// A tab that was just opened slides up into place, and its icon lands.
+function motionTabIn() {
+  if (!motionOK()) return;
+  var w = document.querySelector('#root > .wrap'), b = document.querySelector('nav button.active');
+  if (w) w.classList.add('tabin');
+  if (b) b.classList.add('navpop');
 }
 
 function toggleValues(id) { openValues[id] = !openValues[id]; render(); }
@@ -2626,7 +2808,7 @@ function editWeight(date) { openWeight[date] = !openWeight[date]; render(); }
 
 function saveWeight(id, date) {
   var it = findItem(id), inp = document.getElementById('w-' + date);
-  if (!it || !inp || !canTick(date)) return;
+  if (!it || !inp || date !== BeastCore.todayLocal()) return;
   var lb = BeastCore.validWeight(inp.value);
   if (lb === null) {
     var err = document.getElementById('werr-' + date);
@@ -2747,10 +2929,12 @@ function resetAll() {
 }
 
 function go(t) {
+  var changed = tab !== t;
   if (t === 'week' && tab !== 'week') { weekAt = null; pickedDay = null; }
   tab = t;
   window.scrollTo(0, 0);
   render();
+  if (changed) motionTabIn();
   // Consents live on the server; check them whenever they are about to show.
   if (t === 'coach' || t === 'profile') refreshCoachStatus();
 }
@@ -2822,7 +3006,7 @@ function songsBack(btn) {
 var SONG_WORDING = {
   like: 'Like this song', dislike: 'Not this song',
   none: 'No song today. The Brofessor has been told.', back: 'Bring them back',
-  thisWeek: 'Back to this week', pastWeek: 'Prior week. For review only.',
+  thisWeek: 'Back to current week', pastWeek: 'For review only.', openLate: 'Update prior day until 3am.',
   tunes: 'Ask The Brofessor for tunes', tunesAsk: 'Give me a new song for {item} today.'
 };
 // Chris, 2026-12-03: "an 'Ask the Brofessor for Tunes' button". It asks in
@@ -4331,7 +4515,17 @@ function installCard() {
 function esc(s) { return BeastCore.escapeHtml(s); }
 function attr(s) { return BeastCore.escHTMLAttr(s); }
 
+// Every redraw goes through here, so whatever changed is played forward
+// (motionBefore, motionAfter) whoever asked for the redraw.
 function render() {
+  var before = motionBefore();
+  renderNow();
+  var tick = motionTick;
+  motionTick = null;
+  motionAfter(before, tick);
+}
+
+function renderNow() {
   var root = document.getElementById('root');
 
   if (BeastCore.VERSION !== BUILT_AGAINST) {
@@ -5173,10 +5367,23 @@ function weekDots(today) {
   var words = [];
   var dots = BeastCore.getWeekDates(today).map(function (d, i) {
     var cls = d === today ? 'now' : (d > today || d < start) ? '' : BeastCore.dayResult(state.items, state.log, d).gate;
+    // Until 3am the day before can still be finished, so it is not missed yet.
+    if (cls === 'broken' && canTick(d)) cls = '';
     if (cls === 'closed' || cls === 'broken') words.push(BeastCore.DAYS[i] + (cls === 'closed' ? ' done' : ' missed'));
-    return '<i class="' + cls + '"></i>';
+    // A dot opens its day on the Week tab (Chris, 2026-12-07). A day before
+    // the plan started has nothing to open.
+    if (d < start) return '<span><i class="' + cls + '"></i></span>';
+    return '<button onclick="openDay(\'' + d + '\')" aria-label="' + attr(BeastCore.DAYS[i] + (cls === 'closed' ? ', done' : cls === 'broken' ? ', missed' : cls === 'now' ? ', today' : '') + '. Open this day') + '"><i class="' + cls + '"></i></button>';
   }).join('');
-  return '<div class="hdots" role="img" aria-label="' + attr('This week: ' + (words.join(', ') || 'no days finished yet')) + '">' + dots + '</div>';
+  return '<div class="hdots" role="group" aria-label="' + attr('This week: ' + (words.join(', ') || 'no days finished yet')) + '">' + dots + '</div>';
+}
+function openDay(d) {
+  tab = 'week';
+  weekAt = d;
+  pickedDay = d;
+  window.scrollTo(0, 0);
+  render();
+  motionTabIn();
 }
 
 // Which week of the four-week block today is in, 1 to 4. The Today card
@@ -5354,9 +5561,15 @@ function itemList(date) {
     // A section with no name has no header to tap, so it is always open.
     var key = String(g.name || '').toLowerCase();
     var complete = !!g.name && d === owed.length;
+    // Finished, but with a tick that reads "Late": the header takes the late
+    // colour (Chris, 2026-12-07).
+    var late = complete && g.items.some(function (it) {
+      var e = BeastCore.entryFor(state.log, it.id, date);
+      return !!(e && e.done) && !BeastCore.isOnTime(it, e, date);
+    });
     var isShut = !!g.name && (complete ? !openedDone[date + '|' + key] : !!shut[key]);
     return (g.name
-      ? '<button class="group-label' + (isShut ? ' shut' : '') + (complete ? ' complete' : '') + '" aria-expanded="' + (isShut ? 'false' : 'true') +
+      ? '<button class="group-label' + (isShut ? ' shut' : '') + (complete ? ' complete' : '') + (late ? ' late' : '') + '" aria-expanded="' + (isShut ? 'false' : 'true') +
         '" onclick="toggleSection(\'' + attr(key) + '\',\'' + attr(date) + '\',' + complete + ')"><b>' + esc(g.name) + '</b>' +
         (complete
           ? '<span class="complete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>' + esc(SECTION_WORDING.complete) + '</span>'
@@ -5398,7 +5611,7 @@ var MEAL_WORDING = {
   timesShort: ' times'
 };
 // DRAFT wording for the week's progress (Chris, 2026-12-04).
-var WEEK_WORDING = { now: 'This week so far', past: 'How that week went', pct: 'Week', days: 'full days', points: 'weekly points' };
+var WEEK_WORDING = { now: 'This week so far', pct: 'Week', days: 'full days', points: 'weekly points' };
 // What is already in the cart, by week: { '<Monday>': { '<key>': true } }.
 // Weeks older than last week are dropped.
 var groceryWeek = null;   // the Monday of the list that is open
@@ -5558,7 +5771,13 @@ function foodTab() {
           ? '<p class="ftot">' + esc(BeastCore.macroLine(sum)) + '</p>' + '<p class="st">' + esc(W.youAte) + '</p>' + tapRows(own) +
             '<p class="fplan quiet">' + esc(W.planWas + it.name + ', ' + BeastCore.mealLine(it) + '.') + '</p>'
           : '<p class="ftot">' + esc(BeastCore.mealLine(it)) + '</p>' + '<p class="st">' + esc(done ? W.ateAsPlanned : MEAL_WORDING.notYet) + '</p>' +
-            '<p class="fplan"><b>' + esc(it.name) + '</b>' + esc(planFood) + '</p>') +
+            // The suggested meal is ticked here as it is on Today (Chris,
+            // 2026-12-07: "click off the suggested meal"), on a day that can
+            // still be ticked.
+            (canTick(today)
+              ? '<button class="fpick' + (done ? ' on' : '') + '" onclick="toggleItem(\'' + attr(it.id) + '\',\'' + attr(today) + '\')" aria-label="' + attr((done ? 'Undo ' : 'Complete ') + it.name) + '">' +
+                '<span class="tick">' + icon('check') + '</span><span class="fplan"><b>' + esc(it.name) + '</b>' + esc(planFood) + '</span></button>'
+              : '<p class="fplan"><b>' + esc(it.name) + '</b>' + esc(planFood) + '</p>')) +
         (canLog ? '<button class="addfood" onclick="openFoodAdd(\'' + attr(it.id) + '\')">' + esc(own.length ? W.more : W.cardAdd) + '</button>' : '') +
         (canLog && !own.length ? copyBtn(it.id, BeastCore.mealFoods(state.foodLog, before, it.id).length) : '') +
         (own.length ? '<button class="addfood" onclick="openMealSave(\'' + attr(it.id) + '\')">' + esc(W.saveMeal) + '</button>' : '') +
@@ -6293,14 +6512,15 @@ function openGrocery(weekStart, keepScroll) {
 // How the week on screen went, or is going: the same card as Today's.
 function weekHow(week, today) {
   if (!BeastCore.weekProgress || week[0] > today) return '';
-  var w = BeastCore.weekProgress(state.items, state.log, week, today);
+  var w = BeastCore.weekProgress(state.items, logOnTheDay(), week, today);
   if (!w.scheduled) return '';
+  w.points = BeastCore.weekProgress(state.items, state.log, week, today).points;
   var C = 226.2, over = week[6] < today;
   // The card turns the complete colour with the top of Today (Chris,
   // 2026-12-04): on this week, once today is complete and sent. A past week
   // takes it when all seven days were full.
   var up = week.indexOf(today) !== -1 ? dayIsComplete(today) : w.completeDays === 7;
-  return '<div class="weekhow"><h3>' + esc(over ? WEEK_WORDING.past : WEEK_WORDING.now) + '</h3><div class="summary' + (up ? ' dayup' : '') + '">' +
+  return '<div class="weekhow">' + (over ? '' : '<h3>' + esc(WEEK_WORDING.now) + '</h3>') + '<div class="summary' + (up ? ' dayup' : '') + '">' +
     '<div class="ring"><svg viewBox="0 0 84 84">' +
       '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--surface2)" stroke-width="8"/>' +
       '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--acc-line)" stroke-width="8" stroke-linecap="round" ' +
@@ -6375,7 +6595,10 @@ function itemCard(it, date, section) {
     right = '<span class="iright num' + (soon ? ' soon' : '') + '">' + esc(BeastCore.formatDueBy(dueOn)) + '</span>';
   }
 
-  var locked = date < BeastCore.getWeekDates(BeastCore.todayLocal())[0];
+  // A past day is read-only, but for a late night (canTick). Food can still
+  // be added to a past day's meal, as far back as the food log goes
+  // (canLogFoodOn; Chris, 2026-12-07). A weight cannot.
+  var locked = date < BeastCore.todayLocal() && !canTick(date);
   if (locked) lateFix = '';
   var values = '';
   if (done && fields.length && !locked) {
@@ -6416,7 +6639,7 @@ function itemCard(it, date, section) {
   if (BeastCore.isWeighIn(it) && date <= BeastCore.todayLocal()) {
     var lbv = BeastCore.validWeight((state.weightLog || {})[date]);
     var wargs = '\'' + attr(it.id) + '\',\'' + attr(date) + '\'';
-    if (locked) {
+    if (date < BeastCore.todayLocal()) {
       if (lbv !== null) values = '<div class="imeta" style="margin:-8px 0 12px 54px">' + lbv + ' lb</div>';
     } else if (lbv !== null && !openWeight[date]) {
       values = '<button class="logbtn" onclick="editWeight(\'' + attr(date) + '\')">' + lbv + ' lb. ' + esc(WEIGH_WORDING.change) + '</button>';
@@ -6440,7 +6663,7 @@ function itemCard(it, date, section) {
   if (ate.length) food = FOOD_WORDING.instead + ': ' + ate.map(function (f) { return f.name + ', ' + f.amount; }).join('; ');
   // Food is logged from the meal's own card (Chris, 2026-12-07), for today
   // or any day the food log reaches back to.
-  if (meal && BeastCore.foodEntry && !locked && canLogFoodOn(date)) {
+  if (meal && BeastCore.foodEntry && canLogFoodOn(date)) {
     values += '<button class="logbtn" onclick="openFoodFor(\'' + attr(it.id) + '\',\'' + attr(date) + '\')">' +
       esc(ate.length ? FOOD_WORDING.more : FOOD_WORDING.cardAdd) + '</button>';
   }
@@ -6478,6 +6701,16 @@ function itemCard(it, date, section) {
       (acts ? '<div class="iacts">' + acts + '</div>' : '') + lateFix + values + '</div>';
 }
 
+function dayPickClass(d, today, log) {
+  if (d > today) return 'future';
+  var full = BeastCore.dayComplete && BeastCore.dayComplete(state.items, log || logOnTheDay(), d);
+  // A day that can still be ticked is not judged yet: today, and the day
+  // before until 3am.
+  if (canTick(d)) return (full ? 'complete' : '') + (d < today ? ' open' : '');
+  var owed = state.items.some(function (it) { return BeastCore.isScheduled(it, d); });
+  return full ? 'complete' : owed ? 'short' : '';
+}
+
 function weekTab() {
   var today = BeastCore.todayLocal();
   var week = BeastCore.getWeekDates(weekAt || today);
@@ -6491,14 +6724,15 @@ function weekTab() {
       (here ? '' : '<small><button onclick="thisWeek()">' + esc(SONG_WORDING.thisWeek) + '</button></small>') + '</div>' +
     '<button class="arrow" onclick="shiftWeek(1)" aria-label="Next week"' + (week[0] >= b.last ? ' disabled' : '') + '>' + icon('next') + '</button></div>';
 
+  var onDay = logOnTheDay();
   var picker = '<div class="daypick">' + week.map(function (d, i) {
     // A day with everything ticked gets the complete colour, a past day
     // with anything missing the missed colour (Chris, 2026-12-04). Today is
     // still open, so it gets no dot until it is complete or over. A day with
-    // nothing owed gets none.
-    var full = BeastCore.dayComplete && BeastCore.dayComplete(state.items, state.log, d);
-    var owed = state.items.some(function (it) { return BeastCore.isScheduled(it, d); });
-    var cls = d > today ? 'future' : full ? 'complete' : (d === today || !owed) ? '' : 'short';
+    // nothing owed gets none. Only a tick made on the day itself counts, so
+    // a day filled in afterwards is the missed colour, as it is in the
+    // band's dots, and shows which day broke the streak (Chris, 2026-12-07).
+    var cls = dayPickClass(d, today, onDay);
     return '<button class="' + cls + (d === sel ? ' sel' : '') + '" onclick="pickDay(\'' + d + '\')">' +
       BeastCore.DAYS[i] + '<span class="dn">' + Number(d.slice(8)) + '</span></button>';
   }).join('') + '</div>';
@@ -6520,7 +6754,15 @@ function weekTab() {
     week.map(function (d, i) { return '<th>' + BeastCore.DAYS[i] + '<br>' + Number(d.slice(8)) + '</th>'; }).join('') +
     '</tr></thead><tbody>' + rows + '</tbody></table>';
 
-  var past = week[6] < today ? '<p class="imeta" style="text-align:center;margin:2px 0 10px">' + esc(SONG_WORDING.pastWeek) + '</p>' : '';
+  // Under a day that can no longer be ticked (Chris's wording, 2026-12-07).
+  var past = sel < today && !canTick(sel)
+    ? '<p class="imeta" style="text-align:center;margin:2px 0 10px">' + esc(SONG_WORDING.pastWeek) + '</p>' : '';
+  // After midnight the day before is still open: say so, whichever day is
+  // picked (Chris's wording, 2026-12-07).
+  var yest = BeastCore.addDays(today, -1);
+  if (canTick(yest) && week.indexOf(yest) !== -1) {
+    past += '<p class="imeta" style="text-align:center;margin:2px 0 10px">' + esc(SONG_WORDING.openLate) + '</p>';
+  }
   return bar + weekHow(week, today) + picker + past + weekMealsSection(week) + grid + itemList(sel);
 }
 

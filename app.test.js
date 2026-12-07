@@ -1220,12 +1220,15 @@ test('the rank line never names the rank the client already holds as the next on
   async () => {
     const A = await open('mid');
     assert.strictEqual(A.progress().level.rank, 'Big Bro');
-    // Un-tick this week's earliest ticks, as a client can from the Week tab,
-    // until the points sit under the rank already earned.
+    // Take this week's earliest ticks out of the log until the points sit
+    // under the rank already earned. A client gets there by un-ticking today
+    // on the day a rank was reached; past days are read-only (2026-12-07).
     const floor = A.progress().level.points;
     for (const d of A.BeastCore.getWeekDates(TODAY)) {
       for (const it of A.T.state().items) {
-        if (A.progress().points >= floor && A.canTick(d) && done(A, it.id, d)) A.toggleItem(it.id, d);
+        if (d <= TODAY && A.progress().points >= floor && done(A, it.id, d)) {
+          A.T.run("BeastCore.markDone(state.log, findItem('" + it.id + "'), '" + d + "', false)");
+        }
       }
     }
     assert.ok(A.progress().points < floor, 'the points are now under the rank');
@@ -1242,6 +1245,181 @@ test('the rank line never names the rank the client already holds as the next on
     assert.ok(text(A.T.overlay()).includes((above.points - p.points).toLocaleString() + ' points to Broton Beam'), text(A.T.overlay()));
     A.closeRankUp();
   });
+
+// The Week tab's day buttons went by "everything ticked", so a day finished a
+// day late read as complete beside a broken streak. The band's dots already
+// went by the streak rule (Chris, 2026-12-07).
+test('a past day finished late shows the missed colour on the Week tab, as the dots do', async () => {
+  const A = await open('mid');
+  const C = A.BeastCore;
+  const s = A.T.state();
+  let d = null;
+  for (let n = 1; n <= 14 && !d; n++) {
+    const x = C.addDays(TODAY, -n);
+    if (C.dayResult(s.items, s.log, x).gate === 'closed' && C.dayComplete(s.items, s.log, x)) d = x;
+  }
+  assert.ok(d, 'the seed has a past day closed on time');
+  assert.strictEqual(A.dayPickClass(d, TODAY), 'complete');
+  // The same ticks, made the morning after.
+  A.T.run("(function () { var d = '" + d + "';" +
+    "var at = new Date(BeastCore.localToDate(BeastCore.addDays(d, 1)).getTime() + 9 * 3600000).toISOString();" +
+    "state.items.forEach(function (it) { var e = state.log[BeastCore.logKey(it.id, d)]; if (e && e.done && it.core) e.completedAt = at; }); })()");
+  const t = A.T.state();
+  assert.ok(C.dayComplete(t.items, t.log, d), 'every item is still ticked');
+  assert.strictEqual(C.dayResult(t.items, t.log, d).gate, 'broken');
+  assert.strictEqual(A.dayPickClass(d, TODAY), 'short');
+  // The week's card counts what was ticked on the day: that day is no longer
+  // full, and its late ticks are out of the percentage. The points stay.
+  const wk = C.getWeekDates(d);
+  const real = C.weekProgress(t.items, t.log, wk, TODAY);
+  const onDay = C.weekProgress(t.items, A.logOnTheDay(), wk, TODAY);
+  assert.ok(onDay.done < real.done && onDay.completeDays === real.completeDays - 1);
+  A.T.run("weekAt = '" + d + "'; pickedDay = null");
+  A.go('week');
+  A.T.run("weekAt = '" + d + "'; pickedDay = null; render()");
+  assert.ok(A.T.html().includes('<b class="num">' + onDay.pct + '<i>%</i></b>') || A.T.html().includes('<b class="num full">' + onDay.pct + '<i>%</i></b>'), 'the ring shows the on-the-day percentage');
+  assert.ok(A.T.html().includes('<b class="num">' + onDay.completeDays + '<small class="of">of 7</small></b>'));
+  assert.ok(A.T.html().includes('<b class="num">' + Number(real.points).toLocaleString() + '</b>'), 'the points are the ones earned');
+  A.go('week');
+  assert.ok(A.T.html().includes('<button class="short" onclick="pickDay(\'' + d + '\')"'), 'the day button is the missed colour');
+  // Today is still open, and a day to come is dim.
+  assert.notStrictEqual(A.dayPickClass(TODAY, TODAY), 'short');
+  assert.strictEqual(A.dayPickClass(C.addDays(TODAY, 1), TODAY), 'future');
+});
+
+// Chris, 2026-12-07: "change the past days so you can't tick anything off".
+test('a past day cannot be ticked, un-ticked or edited; today still can', async () => {
+  const A = await open('mid');
+  const C = A.BeastCore;
+  const y = C.addDays(TODAY, -1);
+  assert.strictEqual(A.canTick(TODAY), true);
+  assert.strictEqual(A.canTick(y), false);
+  assert.strictEqual(A.canTick(C.addDays(TODAY, 1)), false);
+  const before = JSON.stringify(A.T.state().log);
+  for (const it of A.T.state().items) A.toggleItem(it.id, y);
+  assert.strictEqual(JSON.stringify(A.T.state().log), before, 'nothing on yesterday changed');
+  // Yesterday on the Week tab: every row is disabled, and the screen says so.
+  A.T.run("weekAt = null; pickedDay = '" + y + "'");
+  A.go('week');
+  A.T.run("pickedDay = '" + y + "'; render()");
+  const html = A.T.html();
+  if (C.getWeekDates(TODAY).indexOf(y) !== -1) {
+    assert.ok(html.includes('>For review only.<'));
+    assert.ok(!html.includes('Prior week'));
+    assert.ok(!html.includes("onclick=\"toggleItem('" + A.T.state().items[0].id + "','" + y + "')\""));
+    assert.ok(!/class="irow" onclick/.test(html.slice(html.indexOf('weekgrid'))), 'no row on a past day can be pressed');
+  }
+  // Today still ticks.
+  const it = A.T.state().items.find(i => C.isScheduled(i, TODAY));
+  const was = done(A, it.id, TODAY);
+  A.toggleItem(it.id, TODAY);
+  assert.strictEqual(done(A, it.id, TODAY), !was);
+});
+
+// Chris, 2026-12-07: "Allow ticking the day before until 3am."
+test('until 3am the day before can still be ticked, and the tick counts for that day', async () => {
+  const at = h => new Date(2026, 11, 9, h, 30, 0).getTime();
+  const A = await open('mid', { now: at(1) });
+  const C = A.BeastCore;
+  const y = C.addDays(TODAY, -1);
+  assert.strictEqual(C.todayLocal(), TODAY);
+  assert.strictEqual(A.canTick(y), true, 'at 1:30am yesterday is open');
+  assert.strictEqual(A.canTick(C.addDays(TODAY, -2)), false);
+  // Un-tick one of yesterday's streak items, then tick it again at 1:30am.
+  const it = A.T.state().items.find(i => i.core && C.isScheduled(i, y) && done(A, i.id, y));
+  assert.ok(it, 'the seed ticked a streak item yesterday');
+  A.toggleItem(it.id, y);
+  assert.strictEqual(done(A, it.id, y), false);
+  A.toggleItem(it.id, y);
+  const e = C.entryFor(A.T.state().log, it.id, y);
+  assert.ok(C.isSameDay(e, y), 'the tick belongs to yesterday');
+  assert.strictEqual(C.localDateOf(e.tickedAt), TODAY, 'when it was really tapped is kept');
+  const d = new Date(e.completedAt);
+  assert.deepStrictEqual([d.getHours(), d.getMinutes()], [23, 59]);
+  // Yesterday on the Week tab is not marked as review only while it is open:
+  // its button is marked open, not missed, and the screen says until when.
+  A.go('week');
+  A.T.run("pickedDay = '" + y + "'; render()");
+  assert.ok(!A.T.html().includes('>For review only.<'));
+  assert.ok(A.T.html().includes('>Update prior day until 3am.<'));
+  assert.match(A.dayPickClass(y, TODAY), /open$/);
+  assert.doesNotMatch(A.dayPickClass(y, TODAY), /short/);
+  // A weight for yesterday is not taken, even now.
+  const wi = A.T.state().items.find(i => C.isWeighIn(i));
+  if (wi) {
+    const before = JSON.stringify(A.T.state().weightLog || {});
+    A.saveWeight(wi.id, y);
+    assert.strictEqual(JSON.stringify(A.T.state().weightLog || {}), before);
+  }
+  // At 3:30am it has closed.
+  A.T.clock.t = at(3);
+  assert.strictEqual(A.canTick(y), false);
+  A.T.run('render()');
+  assert.ok(!A.T.html().includes('Update prior day until 3am.'));
+  assert.doesNotMatch(A.dayPickClass(y, TODAY), /open/);
+  assert.strictEqual(A.canTick(TODAY), true);
+});
+
+// Chris, 2026-12-07: "A section that has a late tick should be the late
+// Orange color when it's completed."
+test('a finished section with a late tick takes the late colour; an on-time one does not', async () => {
+  const A = await open('mid');
+  const C = A.BeastCore;
+  const s = A.T.state();
+  let d = null;
+  for (let n = 1; n <= 14 && !d; n++) {
+    const x = C.addDays(TODAY, -n);
+    if (C.dayComplete(s.items, s.log, x)) d = x;
+  }
+  assert.ok(d, 'the seed has a past day with everything ticked');
+  const show = () => { A.go('week'); A.T.run("weekAt = '" + d + "'; pickedDay = '" + d + "'; render()"); return A.T.html(); };
+  const lateHeads = h => (h.match(/class="group-label[^"]* complete late"/g) || []).length;
+  const was = lateHeads(show());
+  // One item's tick moved to the morning after.
+  const it = s.items.find(i => C.isScheduled(i, d));
+  A.T.run("state.log[BeastCore.logKey('" + it.id + "', '" + d + "')].completedAt = new Date(BeastCore.localToDate(BeastCore.addDays('" + d + "', 1)).getTime() + 9 * 3600000).toISOString()");
+  const html = show();
+  assert.strictEqual(lateHeads(html), was + 1, 'that item\'s section, and no other, turned late');
+  // A past week's card has no heading, and the way back says "current week".
+  if (C.getWeekDates(TODAY).indexOf(d) === -1) {
+    assert.ok(!html.includes('How that week went'));
+    assert.ok(html.includes('Back to current week'));
+  }
+});
+
+// Chris, 2026-12-07: "On the food tab I want to be able to click off the
+// suggested meal."
+test('the Food tab ticks the suggested meal, and un-ticks it; a locked day has no tick', async () => {
+  const A = await open('day1Token');
+  const C = A.BeastCore;
+  const meal = A.T.state().items.find(i => C.isMeal(i) && C.isAvailable(i, TODAY) && !C.mealFoods(A.T.state().foodLog, TODAY, i.id).length);
+  assert.ok(meal, 'the seed has a meal today with no food logged');
+  if (done(A, meal.id, TODAY)) A.toggleItem(meal.id, TODAY);
+  A.go('food');
+  const tap = "onclick=\"toggleItem('" + meal.id + "','" + TODAY + "')\"";
+  assert.ok(A.T.html().includes('<button class="fpick" ' + tap), 'the meal has an empty tick');
+  A.toggleItem(meal.id, TODAY);
+  assert.strictEqual(done(A, meal.id, TODAY), true);
+  assert.ok(A.T.html().includes('<button class="fpick on" ' + tap), 'the tick is filled');
+  assert.ok(A.T.html().includes('Eaten as planned'));
+  A.toggleItem(meal.id, TODAY);
+  assert.strictEqual(done(A, meal.id, TODAY), false);
+  // Two days back the meal can be read, and food added, but not ticked.
+  A.stepMealsDay(-1); A.stepMealsDay(-1);
+  assert.ok(!A.T.html().includes('class="fpick'), 'no tick on a day that is closed');
+});
+
+// Chris, 2026-12-07: the dots by the name open their day.
+test('a dot in the band opens that day on the Week tab', async () => {
+  const A = await open('mid');
+  const C = A.BeastCore;
+  const wk = C.getWeekDates(TODAY);
+  A.go('today');
+  for (const d of wk) assert.ok(A.T.html().includes('<button onclick="openDay(\'' + d + '\')"'), d + ' has a dot to press');
+  A.openDay(wk[0]);
+  assert.strictEqual(A.T.run('tab'), 'week');
+  assert.ok(A.T.html().includes(' sel" onclick="pickDay(\'' + wk[0] + '\')"'), 'that day is the one picked');
+});
 
 test('the rank line at the top rank, and on a first day, still reads right', async () => {
   const A = await open('day1');
