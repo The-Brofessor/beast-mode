@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.35.0';
+  var VERSION = '2.36.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -464,6 +464,15 @@ var BeastCore = (function () {
     if (!food) return [];
     if (food.own) return ['serving'];
     return food.serving ? ['serving', 'g', 'oz'] : ['g', 'oz'];
+  }
+  // Where the amount sheet starts. A serving (grams, and a label when the
+  // food has one) starts at one of those. Anything else that is weighed
+  // starts at 100 g, as it always has. A food the client typed is one serving.
+  function foodDefaultAmount(food) {
+    var serving = food && food.serving;
+    if (serving && Number(serving.grams) > 0) return { unit: 'serving', qty: 1 };
+    var unit = (foodUnits(food)[0]) || 'g';
+    return { unit: unit, qty: unit === 'g' ? 100 : 1 };
   }
   // What an amount of a food comes to, or null when the amount is no good.
   // `more` is on the result only when the food lists extra nutrients.
@@ -4960,7 +4969,7 @@ var BeastCore = (function () {
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
-    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodMacros: foodMacros, foodAmountText: foodAmountText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
+    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
     weekProgress: weekProgress, replyBlocks: replyBlocks, replyInline: replyInline, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     buildReport: buildReport, reportSummary: reportSummary,
     INTAKE_VERSION: INTAKE_VERSION, INTAKE_LEGACY: INTAKE_LEGACY, INTAKE_SECTIONS: INTAKE_SECTIONS, intakeFields: intakeFields,

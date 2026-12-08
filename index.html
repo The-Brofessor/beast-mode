@@ -60,6 +60,9 @@
   --text: #F4F5F7; --text2: #A0A8B4; --text3: #838B97;
   --warn: #F5A524; --bad: #E5484D; --bad-soft: #E5484D26;
   --scrim: rgba(0,0,0,.6); --shadow: none;
+  /* Fallback until the real tab bar is measured. The home-indicator inset
+     is in here so the first paint already clears it. */
+  --nav-h: calc(96px + env(safe-area-inset-bottom));
   color-scheme: dark;
 }
 :root[data-theme="light"] {
@@ -142,7 +145,9 @@ input:disabled { opacity: .6; }
 svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
 
 /* ── shell ─────────────────────────────────────────────────────────────── */
-.wrap { max-width: 520px; margin: 0 auto; padding: 0 16px 124px; }
+/* 36px past the tab bar, so the last card can scroll fully clear of it.
+   --nav-h is the measured bar, which already includes the home indicator. */
+.wrap { max-width: 520px; margin: 0 auto; padding: 0 16px calc(var(--nav-h) + 36px); }
 header { background: var(--bg); }
 /* A screen with no header (the intake, the paste box, the waiting screens)
    starts below the status bar and the notch, not under them (build 5). */
@@ -277,6 +282,11 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .foodtab .daynav b { flex: 1; min-width: 0; text-align: center; font: 700 20px/1.1 var(--display); text-transform: uppercase; color: var(--text); }
 .foodquick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 10px; }
 .foodquick button { min-height: 46px; border-radius: 14px; background: var(--surface2); color: var(--text); font-size: 14px; font-weight: 600; }
+/* Recent foods and saved meals. Hidden by the page when there are none.
+   The row scrolls sideways so eight chips still fit a phone. */
+.recentstrip { display: flex; gap: 8px; align-items: center; overflow-x: auto; margin: 0 0 12px; padding-bottom: 4px; }
+.recentstrip span { flex: 0 0 auto; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); }
+.recentstrip button { flex: 0 0 auto; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 40px; padding: 0 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--text); font-size: 14px; font-weight: 600; }
 .fmeal { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px 16px 14px; margin: 12px 0; }
 .fmeal .fh { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .fmeal .fh b { font: 700 26px/1 var(--display); text-transform: uppercase; letter-spacing: .01em; color: var(--text); padding-left: 10px; border-left: 4px solid var(--acc); }
@@ -1026,7 +1036,7 @@ nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; box-shadow: 0 
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.35.0';
+var BUILT_AGAINST = '2.36.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -3518,11 +3528,15 @@ function copyDay(t) {
 function showSheet(html) {
   // A tap on the dimmed area closes the sheet, as on every phone.
   stopFoodScan();   // the camera never outlives the scan sheet
+  stopFoodSearchTimer();
   document.getElementById('sheet').innerHTML =
     '<div class="modal" onclick="if(event.target===this)closeSheet()"><div>' + html + '</div></div>';
 }
 function closeSheet() {
   stopFoodScan();
+  stopFoodSearchTimer();
+  foodSearchSeq++;   // a search still in flight must not draw into the next sheet
+  foodAfterMeal = null;
   document.getElementById('sheet').innerHTML = '';
   render();
   maybeCompleteDay();
@@ -5746,9 +5760,72 @@ function foodQuick(kind) {
     if (pick) pick.click();
     return;
   }
+  // Search asks which meal first. Scan and a recipe still open on their own.
+  if (kind === 'search') { openFoodMealPick(); return; }
   openFoodAdd('');
   if (kind === 'scan') openFoodScan();
   if (kind === 'recipe') openRecipe(true);
+}
+// Today's planned meals, plus Snack. `after` runs once a meal is picked
+// (a recent food logged again). With no after, Search opens for that meal.
+function openFoodMealPick(after) {
+  foodAfterMeal = after || null;
+  var today = foodDay(), W = FOOD_WORDING;
+  var meals = state.items.filter(function (it) { return BeastCore.isMeal(it) && BeastCore.isAvailable(it, today); });
+  meals.sort(function (a, b) { return (BeastCore.minutesOfDay(a.dueBy) || 0) - (BeastCore.minutesOfDay(b.dueBy) || 0); });
+  var rows = meals.map(function (it) {
+    return '<button class="btn sec" style="margin-top:8px" onclick="chooseFoodMeal(\'' + attr(it.id) + '\')">' +
+      esc(it.group || it.name) + '</button>';
+  }).join('') +
+    '<button class="btn sec" style="margin-top:8px" onclick="chooseFoodMeal(\'\')">' + esc(W.extras) + '</button>';
+  showSheet('<h2 style="font-size:20px;margin-bottom:4px">' + esc(W.whichMeal) + '</h2>' +
+    '<p class="imeta" style="margin-bottom:4px">' + esc(W.whichMealText) + '</p>' + rows +
+    '<button class="btn" style="margin-top:16px" onclick="closeSheet()">' + esc(W.back) + '</button>');
+}
+function chooseFoodMeal(id) {
+  var after = foodAfterMeal;
+  foodAfterMeal = null;
+  var meal = id && findItem(id) ? id : '';
+  if (after) { after(meal); return; }
+  openFoodAdd(meal);
+}
+// Saved meals first (up to four), then foods logged before, eight chips in all.
+// Nothing when the phone has neither, so a new client does not see an empty row.
+function recentStrip() {
+  if (!state) return '';
+  var W = FOOD_WORDING, buttons = [];
+  (state.savedMeals || []).forEach(function (m, i) {
+    if (buttons.length >= 4) return;
+    if (!savedMealFoods(m).length) return;
+    buttons.push('<button onclick="relogSaved(' + i + ')">' + esc(m.name) + '</button>');
+  });
+  (state.foods || []).forEach(function (r, i) {
+    if (buttons.length >= 8) return;
+    var food = r && BeastCore.cleanFood(r.food);
+    if (!food) return;
+    buttons.push('<button onclick="relogRecent(' + i + ')">' + esc(food.name) + '</button>');
+  });
+  if (!buttons.length) return '';
+  return '<div class="recentstrip" aria-label="' + attr(W.recentStrip) + '"><span>' + esc(W.recentStrip) + '</span>' + buttons.join('') + '</div>';
+}
+function relogRecent(i) {
+  var r = (state.foods || [])[i];
+  var food = r && BeastCore.cleanFood(r.food);
+  if (!food || !BeastCore.foodMacros(food, r.qty, r.unit)) return;
+  openFoodMealPick(function (mealId) {
+    foodFromCard = false;
+    foodCtx = { meal: mealId };
+    if (!logFood(food, r.qty, r.unit)) { toast(FOOD_WORDING.needAmount); return; }
+    foodDone();
+  });
+}
+function relogSaved(i) {
+  if (!savedMealFoods((state.savedMeals || [])[i]).length) return;
+  openFoodMealPick(function (mealId) {
+    foodFromCard = false;
+    foodCtx = { meal: mealId };
+    logSavedMeal(i);
+  });
 }
 /* Logging from a meal's card on Today or the Week tab: the add sheet opens
    for that meal on that day, and saving goes back to the card, not to the
@@ -5822,7 +5899,8 @@ function foodTab() {
       box(t.carbsEaten, t.carbs, ' g', W.carbLabel) + box(t.fatEaten, t.fat, ' g', W.fatLabel) + '</div>' +
       '<div class="foodquick"><button onclick="foodQuick(\'search\')">' + esc(W.quickSearch) + '</button>' +
       (window.BeastBarcode ? '<button onclick="foodQuick(\'scan\')">' + esc(W.quickScan) + '</button>' : '') +
-      (COACH_URL ? '<button onclick="foodQuick(\'photo\')">' + esc(W.quickPhoto) + '</button>' : '') + '</div>' : '') +
+      (COACH_URL ? '<button onclick="foodQuick(\'photo\')">' + esc(W.quickPhoto) + '</button>' : '') + '</div>' +
+      recentStrip() : '') +
     meals.map(function (it) {
       /* One card a meal (Chris, 2026-12-07: "The meal should be in bigger
          font and first. Breakfast, Lunch, snack, etc. then what they ate").
@@ -5884,6 +5962,10 @@ var FOOD_WORDING = {
   failed: 'Food search is not answering right now. Try again, or enter the food yourself.',
   found: 'Found', recent: 'Foods you have logged', own: 'Enter it yourself', back: 'Back',
   source: 'Food data from USDA FoodData Central.',
+  sourceOffCredit: 'Open Food Facts (ODbL)',
+  whichMeal: 'Which meal?', whichMealText: 'This goes with that meal.',
+  recentStrip: 'Recent',
+  searchHint: 'Type at least 2 letters.',
   per100: 'Per 100 g: ', perServing: 'Per serving: ', last: 'Last time: ',
   howMuch: 'How much?', servings: 'servings', grams: 'grams', ounces: 'ounces',
   save: 'Save', needAmount: 'Enter an amount.',
@@ -5937,7 +6019,18 @@ var foodCtx = { meal: '' };                 // the meal the food is going under
 var foodChoices = { r: [], m: [] };         // r: search results, m: foods logged before
 var foodPicked = null;                      // { food, qty, unit } on the amount sheet
 var foodQuery = '';
+var foodSearchTimer = null;
+var foodSearchSeq = 0;
+var FOOD_SEARCH_WAIT = 450;   // pause after typing, so a search is not one request per letter
+var foodAfterMeal = null;     // after the meal picker: log this, or open search
 
+// USDA only for a USDA food, Open Food Facts only for one of theirs.
+// A food the client typed has no source line.
+function foodSourceCredit(src) {
+  if (src === 'usda') return FOOD_WORDING.source;
+  if (src === 'off') return FOOD_WORDING.sourceOffCredit;
+  return '';
+}
 function foodPickList(kind, title) {
   var list = foodChoices[kind];
   if (!list.length) return '';
@@ -5945,31 +6038,63 @@ function foodPickList(kind, title) {
     var f = c.food, m = f.per100 || f.own;
     var sub = (f.brand ? f.brand + ' \u00B7 ' : '') + (f.per100 ? FOOD_WORDING.per100 : FOOD_WORDING.perServing) + BeastCore.macroLine(m);
     if (kind === 'm') sub = FOOD_WORDING.last + BeastCore.foodAmountText(f, c.qty, c.unit) + ' \u00B7 ' + BeastCore.macroLine(BeastCore.foodMacros(f, c.qty, c.unit) || m);
+    else {
+      var credit = foodSourceCredit(f.src);
+      if (credit) sub += ' \u00B7 ' + credit;
+    }
     return '<button onclick="pickFood(\'' + kind + '\',' + i + ')"><b>' + esc(f.name) + '</b><small>' + esc(sub) + '</small></button>';
   }).join('');
+}
+function foodSearchHintHtml() {
+  return '<p class="imeta" style="margin-top:10px">' + esc(FOOD_WORDING.searchHint) + '</p>';
 }
 function openFoodAdd(mealId) {
   var W = FOOD_WORDING, it = mealId ? findItem(mealId) : null;
   foodCtx = { meal: it ? it.id : '' };
   foodChoices.m = (state.foods || []).filter(function (r) { return r && BeastCore.cleanFood(r.food); }).slice(0, 12);
+  var q = (foodQuery || '').trim();
   showSheet('<h2 style="font-size:20px;margin-bottom:4px">' + esc(recipeMode ? W.recipeAddTitle : W.addTitle) + '</h2>' +
     '<p class="imeta">' + esc(recipeMode ? W.recipeFor : it ? W.inPlace + it.name + '.' : W.asExtra) + '</p>' +
     '<div class="foodsearch"><input id="food-q" maxlength="60" enterkeyhint="search" autocomplete="off" placeholder="' + attr(W.searchPh) + '" value="' + attr(foodQuery) +
-      '" onkeydown="if(event.key===\'Enter\')runFoodSearch()"><button onclick="runFoodSearch()">' + esc(W.search) + '</button></div>' +
+      '" oninput="queueFoodSearch()" onkeydown="if(event.key===\'Enter\')runFoodSearch()"><button onclick="runFoodSearch()">' + esc(W.search) + '</button></div>' +
     (window.BeastBarcode ? '<button class="btn sec" style="margin-top:8px" onclick="openFoodScan()">' + esc(W.scan) + '</button>' : '') +
     (recipeMode ? '' : savedMealList() + recipeList()) +
-    '<div class="foodpick" id="food-results">' + foodPickList('r', W.found) + '</div>' +
+    '<div class="foodpick" id="food-results">' + (q.length >= 2 ? foodPickList('r', W.found) : foodSearchHintHtml()) + '</div>' +
     '<div class="foodpick">' + foodPickList('m', W.recent) + '</div>' +
     '<button class="btn sec" style="margin-top:16px" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
     (recipeMode ? '' : '<button class="btn sec" onclick="openRecipe(true)">' + esc(W.recipe) + '</button>') +
     '<button class="btn" onclick="' + (recipeMode ? 'openRecipe()' : 'foodDone()') + '">' + esc(W.back) + '</button>');
 }
+function stopFoodSearchTimer() {
+  if (foodSearchTimer) { clearTimeout(foodSearchTimer); foodSearchTimer = null; }
+}
+function foodQueryNow() {
+  var input = document.getElementById('food-q');
+  return ((input && input.value) || '').trim();
+}
+// Typing. Under two letters, say so and do not ask the server. At two or
+// more, wait a moment so a word is one search, not one search per letter.
+function queueFoodSearch() {
+  stopFoodSearchTimer();
+  var q = foodQueryNow();
+  if (q.length < 2) {
+    foodSearchSeq++;
+    foodQuery = q;
+    var el = document.getElementById('food-results');
+    if (el) el.innerHTML = foodSearchHintHtml();
+    return;
+  }
+  foodSearchTimer = setTimeout(function () { foodSearchTimer = null; runFoodSearch(); }, FOOD_SEARCH_WAIT);
+}
 async function runFoodSearch() {
-  var W = FOOD_WORDING, input = document.getElementById('food-q'), out = document.getElementById('food-results');
-  var q = ((input && input.value) || '').trim();
-  if (!out || q.length < 2) return;
-  foodQuery = q;
+  stopFoodSearchTimer();
+  var W = FOOD_WORDING, out = document.getElementById('food-results');
+  var q = foodQueryNow();
+  if (!out) return;
   var say = function (msg) { var el = document.getElementById('food-results'); if (el) el.innerHTML = '<p class="imeta" style="margin-top:10px">' + esc(msg) + '</p>'; };
+  if (q.length < 2) { foodSearchSeq++; foodQuery = q; say(W.searchHint); return; }
+  var seq = ++foodSearchSeq;
+  foodQuery = q;
   if (!canSendToCoach()) { say(W.noLink); return; }
   say(W.searching);
   var foods = null, msg = W.failed;
@@ -5982,12 +6107,13 @@ async function runFoodSearch() {
     if (res.ok && body && Array.isArray(body.foods)) foods = body.foods;
     else if (body && typeof body.error === 'string') msg = body.error;
   } catch (e) { foods = null; }
-  if (foodQuery !== q) return;   // a newer search is on its way
+  // A later keystroke, or a closed sheet, wins. This answer is dropped.
+  if (seq !== foodSearchSeq || foodQuery !== q) return;
   if (!foods) { say(msg); return; }
   foodChoices.r = foods.map(function (f) { return BeastCore.cleanFood(f); }).filter(Boolean).map(function (f) { return { food: f }; });
   if (!foodChoices.r.length) { say(W.none); return; }
   var el = document.getElementById('food-results');
-  if (el) el.innerHTML = foodPickList('r', W.found) + '<p class="imeta" style="margin-top:8px;font-size:12px">' + esc(W.source) + '</p>';
+  if (el) el.innerHTML = foodPickList('r', W.found);
 }
 /* Scanning a barcode (food log stage 2). The camera's picture is read on the
    phone by barcode.js and goes nowhere; the number under the bars is sent to
@@ -6013,8 +6139,10 @@ function rememberBarcode(code, food) {
 function openFoodAtLast(food) {
   var units = BeastCore.foodUnits(food), last = null;
   (state.foods || []).forEach(function (r) { if (!last && r && r.food && r.food.key === food.key) last = r; });
-  var unit = last && units.indexOf(last.unit) !== -1 ? last.unit : units[0];
-  openFoodAmount(food, (last && last.unit === unit && last.qty) || (unit === 'g' ? 100 : 1), unit);
+  var def = BeastCore.foodDefaultAmount(food);
+  var unit = last && units.indexOf(last.unit) !== -1 ? last.unit : def.unit;
+  var qty = (last && last.unit === unit && last.qty) || (unit === def.unit ? def.qty : (unit === 'g' ? 100 : 1));
+  openFoodAmount(food, qty, unit);
 }
 function canScanFood() { return !!(window.BeastBarcode && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
 function stopFoodScan() {
@@ -6125,8 +6253,10 @@ function pickFood(kind, i) {
   var c = foodChoices[kind][i];
   if (!c) return;
   var units = BeastCore.foodUnits(c.food);
-  var unit = c.unit && units.indexOf(c.unit) !== -1 ? c.unit : units[0];
-  openFoodAmount(c.food, c.qty || (unit === 'g' ? 100 : 1), unit);
+  var def = BeastCore.foodDefaultAmount(c.food);
+  var unit = c.unit && units.indexOf(c.unit) !== -1 ? c.unit : def.unit;
+  var qty = c.qty || (unit === def.unit ? def.qty : (unit === 'g' ? 100 : 1));
+  openFoodAmount(c.food, qty, unit);
 }
 function foodUnitLabel(food, unit) {
   var W = FOOD_WORDING;
@@ -6138,8 +6268,10 @@ function foodUnitLabel(food, unit) {
 function openFoodAmount(food, qty, unit) {
   var W = FOOD_WORDING, units = BeastCore.foodUnits(food);
   foodPicked = { food: food, qty: qty, unit: unit };
+  var credit = foodSourceCredit(food.src);
   showSheet('<h2 style="font-size:20px;margin-bottom:4px">' + esc(food.name) + '</h2>' +
     '<p class="imeta">' + esc((food.brand ? food.brand + ' \u00B7 ' : '') + (food.per100 ? W.per100 + BeastCore.macroLine(food.per100) : W.perServing + BeastCore.macroLine(food.own))) + '</p>' +
+    (credit ? '<p class="imeta" style="font-size:12px;margin:0 0 8px">' + esc(credit) + '</p>' : '') +
     '<div class="field" style="margin:14px 0 0"><label for="food-qty">' + esc(W.howMuch) + '</label><div class="foodamt" style="margin-top:0">' +
       '<input id="food-qty" type="number" inputmode="decimal" min="0" step="any" value="' + attr(qty) + '" oninput="foodLive()">' +
       '<select id="food-unit" onchange="foodLive()"' + (units.length < 2 ? ' disabled' : '') + '>' + units.map(function (u) {

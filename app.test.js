@@ -1086,6 +1086,163 @@ test('tier 3: a food found by search is logged under a meal, the day\'s totals m
   assert.strictEqual(A.T.saved().foodLog[TODAY], undefined);
 });
 
+test('tier 3: Search asks which meal, and a recent food or saved meal logs again in two taps', async () => {
+  const A = await open('day1Token');
+  await tap(A, "go('food')");
+  assert.ok(!A.T.html().includes('recentstrip'), 'nothing logged yet, so no Recent row');
+  await tap(A, "foodQuick('search')");
+  assert.match(text(A.T.sheet()), /Which meal\?/);
+  assert.match(text(A.T.sheet()), /Breakfast/);
+  assert.match(text(A.T.sheet()), /Snacks and extras/);
+  const meal = idOf(A, 'Breakfast');
+  await tap(A, "chooseFoodMeal('" + meal + "')");
+  assert.match(text(A.T.sheet()), /In place of Breakfast/);
+  assert.match(text(A.T.sheet()), /Type at least 2 letters/);
+
+  A.T.el('food-q').value = 'oats';
+  await A.T.run('runFoodSearch()');
+  await A.T.settle();
+  await tap(A, "pickFood('r',0)");
+  await tap(A, 'saveFood()');
+  assert.strictEqual(A.T.saved().foodLog[TODAY].length, 1);
+
+  await tap(A, "go('food')");
+  assert.match(A.T.html(), /class="recentstrip"/);
+  assert.match(text(A.T.html()), /Recent/);
+  assert.match(A.T.html(), /relogRecent\(0\)/);
+
+  // Second tap is the meal. Snack has no planned meal, so the food is an extra.
+  await tap(A, 'relogRecent(0)');
+  assert.match(text(A.T.sheet()), /Which meal\?/);
+  await tap(A, "chooseFoodMeal('')");
+  const logged = A.T.saved().foodLog[TODAY];
+  assert.strictEqual(logged.length, 2);
+  assert.strictEqual(logged[1].meal, '');
+  assert.strictEqual(logged[1].name, 'Rolled oats');
+
+  A.openMealSave(meal);
+  A.T.el('meal-name').value = 'Usual breakfast';
+  A.saveMealDraft();
+  A.go('food');
+  assert.match(A.T.html(), /relogSaved\(0\)/);
+  assert.match(text(A.T.html()), /Usual breakfast/);
+  const before = A.T.saved().foodLog[TODAY].length;
+  await tap(A, 'relogSaved(0)');
+  await tap(A, "chooseFoodMeal('" + meal + "')");
+  const again = A.T.saved().foodLog[TODAY];
+  assert.ok(again.length > before, 'the saved meal is logged under Breakfast');
+  assert.ok(again.slice(before).every(f => f.meal === meal));
+});
+
+test('tier 3: search waits after typing, ignores a late answer, and names the source', async () => {
+  const A = await open('day1Token');
+  await tap(A, "go('food')");
+  await tap(A, "foodQuick('search')");
+  await tap(A, "chooseFoodMeal('" + idOf(A, 'Breakfast') + "')");
+  A.T.fetches.length = 0;
+
+  A.T.el('food-q').value = 'o';
+  A.T.run('queueFoodSearch()');
+  A.T.runTimers();
+  await A.T.settle();
+  assert.strictEqual(sentTo(A, '/food/search').length, 0, 'one letter does not search');
+  assert.match(text(A.T.sheet()), /Type at least 2 letters/);
+
+  const timers = () => A.T.timers.size;
+  const waiting = timers();
+  A.T.el('food-q').value = 'oa';
+  A.T.run('queueFoodSearch()');
+  assert.strictEqual(timers(), waiting + 1, 'the search is waiting, not sent');
+  assert.strictEqual(sentTo(A, '/food/search').length, 0);
+  A.T.el('food-q').value = 'oats';
+  A.T.run('queueFoodSearch()');
+  assert.strictEqual(timers(), waiting + 1, 'a second letter replaces the wait, it does not add one');
+  A.T.runTimers();
+  await A.T.settle();
+  assert.strictEqual(sentTo(A, '/food/search').length, 1);
+  assert.strictEqual(sentTo(A, '/food/search')[0].body.q, 'oats');
+
+  // Enter still searches at once.
+  A.T.fetches.length = 0;
+  A.T.el('food-q').value = 'egg';
+  await A.T.run('runFoodSearch()');
+  await A.T.settle();
+  assert.strictEqual(sentTo(A, '/food/search').length, 1);
+  assert.strictEqual(sentTo(A, '/food/search')[0].body.q, 'egg');
+
+  // The first answer comes back after the second. The sheet keeps the second.
+  A.T.run(`
+    window.__held = [];
+    var real = fetch;
+    fetch = function (url, init) {
+      if (String(url).indexOf('/food/search') === -1) return real(url, init);
+      var shot = real(url, init);
+      return new Promise(function (ok) { window.__held.push(function () { shot.then(ok); }); });
+    };
+  `);
+  A.T.routes['/food/search'] = { body: { foods: [FOODS.oats] } };
+  A.T.el('food-q').value = 'oats';
+  const first = A.T.run('runFoodSearch()');
+  A.T.routes['/food/search'] = { body: { foods: [FOODS.egg] } };
+  A.T.el('food-q').value = 'egg';
+  const second = A.T.run('runFoodSearch()');
+  A.T.run('__held[1]()');
+  await A.T.settle();
+  assert.match(text(A.T.sheet()), /Egg, whole/);
+  A.T.run('__held[0]()');
+  await A.T.settle();
+  await first; await second;
+  assert.match(text(A.T.sheet()), /Egg, whole/);
+  assert.doesNotMatch(text(A.T.sheet()), /Rolled oats/);
+});
+
+test('tier 3: a serving starts at 1, grams stay at 100, and the credit matches the source', async () => {
+  const A = await open('day1Token');
+  await tap(A, "openFoodFor('" + idOf(A, 'Breakfast') + "','" + TODAY + "')");
+  const show = async (foods) => {
+    A.T.routes['/food/search'] = { body: { foods: foods } };
+    A.T.fetches.length = 0;
+    A.T.el('food-q').value = 'food';
+    await A.T.run('runFoodSearch()');
+    await A.T.settle();
+    return A.T.sheet();
+  };
+  let sheet = await show([FOODS.oats]);
+  assert.match(sheet, /Food data from USDA FoodData Central/);
+  assert.doesNotMatch(sheet, /Open Food Facts/);
+  await tap(A, "pickFood('r',0)");
+  assert.strictEqual(A.T.el('food-qty').value, '1');
+  assert.strictEqual(A.T.el('food-unit').value, 'serving');
+  assert.match(text(A.T.sheet()), /Food data from USDA FoodData Central/);
+
+  A.openFoodAdd(idOf(A, 'Breakfast'));
+  sheet = await show([FOODS.chicken]);
+  assert.match(sheet, /Food data from USDA FoodData Central/);
+  await tap(A, "pickFood('r',0)");
+  assert.strictEqual(A.T.el('food-qty').value, '100');
+  assert.strictEqual(A.T.el('food-unit').value, 'g');
+
+  const off = { key: 'off|123', name: 'Brand oats', src: 'off', per100: { calories: 380, protein: 13, carbs: 60, fat: 7 }, serving: { grams: 40, label: '1/2 cup' } };
+  A.openFoodAdd(idOf(A, 'Breakfast'));
+  sheet = await show([off]);
+  assert.match(sheet, /Open Food Facts \(ODbL\)/);
+  assert.doesNotMatch(sheet, /USDA/);
+
+  A.openFoodAdd(idOf(A, 'Breakfast'));
+  sheet = await show([FOODS.bar]);
+  assert.doesNotMatch(sheet, /USDA/);
+  assert.doesNotMatch(sheet, /Open Food Facts/);
+});
+
+test('the version in the core, the page and the service worker is the same, and the page clears the tab bar', () => {
+  const coreV = fs.readFileSync(path.join(__dirname, 'beast-core.js'), 'utf8').match(/var VERSION = '([^']+)'/)[1];
+  assert.match(HTML, new RegExp("var BUILT_AGAINST = '" + coreV + "'"));
+  const sw = fs.readFileSync(path.join(__dirname, 'sw.js'), 'utf8');
+  assert.match(sw, new RegExp("var CACHE = 'beast-mode-v" + coreV + "'"));
+  assert.match(HTML, /--nav-h: calc\(96px \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(HTML, /\.wrap \{[^}]*padding: 0 16px calc\(var\(--nav-h\) \+ 36px\)/);
+});
+
 test('tier 3: water adds up, comes back down and never goes below nothing', async () => {
   const A = await open('day1');
   await tap(A, "go('food')");
@@ -1620,7 +1777,7 @@ test('item 41: an error storm stops writing and sending after 20 in one opening 
   await flush(A);
   assert.strictEqual(A.T.saved().errors.count, 501);
   assert.strictEqual(lastStatus(A).errors.count, 501);
-  assert.strictEqual(lastStatus(A).errors.last, 'Error: and a promise');
+  assert.match(lastStatus(A).errors.last, /^Error: and a promise \(app\.test\.js:\d+\)$/);
 });
 
 test('a status the server refuses is sent once, not every few seconds, and goes again at the next real change', async () => {
