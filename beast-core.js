@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.33.0';
+  var VERSION = '2.34.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -4035,6 +4035,191 @@ var BeastCore = (function () {
     });
   }
 
+  // ── Lifting programs (2.34.0) ─────────────────────────────────────────────
+  /* Chris, 2026-12-07: "I want to build a library of programs. That I can
+     pick from."
+
+     A PROGRAM is which exercises go in which session, and the order of the
+     sessions through the training week:
+       { id, name, forWho, retired,
+         sessions: [{ name, lower, exercises: [name, ...], core: [name, name] }],
+         week: [session index, ...] }      one entry per training day, in order
+     The first exercise of a session is its main lift. `lower` marks a lower
+     day. `core` is the session's two movements done between exercises.
+
+     A program holds no sets, reps or warm-up: those are the session rules in
+     the methods file, section 4, and programItems writes them the same way
+     for every program. So a new program is only a list of names. */
+  var MAX_PROGRAM_NAME = 80, MAX_PROGRAM_FOR = 200, MAX_PROGRAM_SESSIONS = 7, MAX_SESSION_EXERCISES = 8;
+  var PROGRAM_WARMUP = 'Band warm-up', PROGRAM_SLANT = 'Slant board squats';
+  var PROGRAM_WARMUP_MINUTES = 8;
+  // The words a client reads on a program's items. DRAFT wording, from
+  // methods section 4; Chris approves.
+  var PROGRAM_WORDING = {
+    warmUpper: 'Upper body bands. Light, never to failure.',
+    warmLower: 'Lower body bands. Light, never to failure.',
+    slant: 'For leg strength and knee health. A couple of bodyweight sets to start, on the lowest incline.',
+    main: 'Warm-up: 3 to 4 sets of 5 to 8 reps, starting very light and climbing. Then 2 work sets of 8 to 15 reps.',
+    rest: 'Warm-up: 1 to 2 sets of 5 to 8 reps. Then 2 work sets of 12 to 20 reps.',
+    reserve: 'Two or three reps in reserve.',
+    coreReps: '10 to 15 reps of each. Light. Stop a couple of reps short.',
+    coreHolds: '20 to 30 seconds of each. Light.',
+    coreMixed: '10 to 15 reps, or 20 to 30 seconds for the hold. Light. Stop a couple of reps short.'
+  };
+  var PROGRAM_MAIN_REPS = 8, PROGRAM_REST_REPS = 12, PROGRAM_WORK_SETS = 2;
+
+  function programText(v, max) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max); }
+  function isHold(name) { return /plank|hold/i.test(String(name || '')); }
+  function isCalves(name) { return /calf|calves/i.test(String(name || '')); }
+
+  // A program rebuilt field by field. Never null: the editor shows what is
+  // there, and programProblems says what is missing.
+  function normalizeProgram(raw) {
+    var p = raw && typeof raw === 'object' ? raw : {};
+    var sessions = (Array.isArray(p.sessions) ? p.sessions : []).slice(0, MAX_PROGRAM_SESSIONS).map(function (s) {
+      s = s && typeof s === 'object' ? s : {};
+      var names = function (list, max) {
+        return (Array.isArray(list) ? list : []).map(function (n) { return programText(n, MAX_PROGRAM_NAME); })
+          .filter(Boolean).slice(0, max);
+      };
+      return { name: programText(s.name, MAX_PROGRAM_NAME), lower: s.lower === true,
+        exercises: names(s.exercises, MAX_SESSION_EXERCISES), core: names(s.core, 2) };
+    });
+    var week = (Array.isArray(p.week) ? p.week : []).map(Number).filter(function (i) {
+      return Number.isInteger(i) && i >= 0 && i < sessions.length;
+    }).slice(0, 7);
+    // With no order given, the week is each session once.
+    if (!week.length) week = sessions.map(function (s, i) { return i; }).slice(0, 7);
+    return { id: isValidId(p.id) ? String(p.id).slice(0, 100) : '', name: programText(p.name, MAX_PROGRAM_NAME),
+      forWho: programText(p.forWho, MAX_PROGRAM_FOR), retired: p.retired === true, sessions: sessions, week: week };
+  }
+
+  // What stops a program being saved, in plain words. Empty when it is fine.
+  function programProblems(raw) {
+    var p = normalizeProgram(raw), out = [], seen = {};
+    if (!p.name) out.push('Give the program a name.');
+    if (!p.sessions.length) out.push('Add at least one session.');
+    p.sessions.forEach(function (s, i) {
+      var label = s.name || 'Session ' + (i + 1);
+      if (!s.name) out.push('Session ' + (i + 1) + ' needs a name.');
+      else if (seen[s.name.toLowerCase()]) out.push('Two sessions are named ' + s.name + '. Each needs its own name.');
+      seen[s.name.toLowerCase()] = true;
+      if (!s.exercises.length) out.push(label + ' needs at least one exercise.');
+      if (s.core.length === 1) out.push(label + ' has one core movement. Give two, or none.');
+    });
+    p.sessions.forEach(function (s, i) {
+      if (s.name && p.week.indexOf(i) === -1) out.push(s.name + ' is not in the training week.');
+    });
+    return out;
+  }
+
+  function programDays(raw) { return normalizeProgram(raw).week.length; }
+
+  // "Mon Upper A, Tue Lower A, Thu Upper B". Without days, the sessions in order.
+  function programWeekText(raw, days) {
+    var p = normalizeProgram(raw);
+    var d = (Array.isArray(days) ? days : []).slice().sort(function (a, b) { return a - b; });
+    return p.week.map(function (si, i) {
+      return (d.length === p.week.length ? DAYS[d[i]] + ' ' : '') + p.sessions[si].name;
+    }).join(', ');
+  }
+
+  /* The plan items a program makes for a client: `days` are the weekdays
+     trained (0 Monday to 6 Sunday), one for each entry of the program's
+     week. Per session, in the order it is done: the band warm-up, slant board
+     squats on a lower day, the exercises with the main lift first, then one
+     core set for each gap between two exercises. The band warm-up, slant
+     board squats, the main lift and calves are core (methods 7E, Core).
+     Returns { ok, errors, items }; the items carry no id. */
+  function programItems(raw, days) {
+    var p = normalizeProgram(raw), errors = programProblems(p);
+    var d = (Array.isArray(days) ? days : []).filter(function (x, i, a) {
+      return Number.isInteger(x) && x >= 0 && x <= 6 && a.indexOf(x) === i;
+    }).sort(function (a, b) { return a - b; });
+    if (!errors.length && d.length !== p.week.length) {
+      errors.push(p.name + ' is ' + p.week.length + ' training days a week. Pick ' + p.week.length + ' days.');
+    }
+    if (errors.length) return { ok: false, errors: errors, items: [] };
+    var W = PROGRAM_WORDING, items = [];
+    p.sessions.forEach(function (s, si) {
+      var on = d.filter(function (day, i) { return p.week[i] === si; });
+      if (!on.length) return;
+      var base = function (name, kind, core) {
+        return { name: name, kind: kind, group: s.name, core: core, freq: 'weekly', days: on.slice() };
+      };
+      var warm = base(PROGRAM_WARMUP, 'exercise', true);
+      warm.detail = { metric: 'duration', target: { minutes: PROGRAM_WARMUP_MINUTES } };
+      warm.notes = s.lower ? W.warmLower : W.warmUpper;
+      items.push(warm);
+      var lifts = 0;
+      if (s.lower) {
+        var slant = base(PROGRAM_SLANT, 'exercise', true);
+        slant.detail = { metric: 'sets_reps', target: { sets: PROGRAM_WORK_SETS } };
+        slant.notes = W.slant;
+        items.push(slant);
+        lifts++;
+      }
+      s.exercises.forEach(function (name, i) {
+        var ex = base(name, 'exercise', i === 0 || isCalves(name));
+        ex.detail = { metric: 'sets_reps_weight', target: { sets: PROGRAM_WORK_SETS, reps: i === 0 ? PROGRAM_MAIN_REPS : PROGRAM_REST_REPS } };
+        ex.notes = i === 0 ? W.main : W.rest;
+        ex.trainerNotes = W.reserve;
+        items.push(ex);
+        lifts++;
+      });
+      if (s.core.length === 2) {
+        var holds = s.core.filter(isHold).length;
+        for (var k = 1; k < lifts; k++) {
+          var c = base('Core: ' + s.core[0] + ' / ' + s.core[1] + ', set ' + k, 'habit', false);
+          c.notes = holds === 2 ? W.coreHolds : holds === 1 ? W.coreMixed : W.coreReps;
+          items.push(c);
+        }
+      }
+    });
+    return { ok: true, errors: [], items: items };
+  }
+
+  // The PROGRAM block for the coach: what my boss picked, day by day.
+  function programLines(raw, days) {
+    var p = normalizeProgram(raw);
+    if (programProblems(p).length) return [];
+    var d = (Array.isArray(days) ? days : []).slice().sort(function (a, b) { return a - b; });
+    var withDays = d.length === p.week.length;
+    var out = ['PROGRAM MY BOSS PICKED: ' + p.name + ', ' + p.week.length + ' training days a week'];
+    p.week.forEach(function (si, i) {
+      var s = p.sessions[si];
+      out.push((withDays ? DAYS[d[i]] : 'Day ' + (i + 1)) + ': ' + s.name + (s.lower ? ' (lower day)' : '') + '. ' +
+        s.exercises.map(function (n, j) { return n + (j === 0 ? ' (main lift)' : ''); }).join(', ') + '.' +
+        (s.core.length === 2 ? ' Core between exercises: ' + s.core.join(', ') + '.' : ''));
+    });
+    return out;
+  }
+
+  /* Is this a lifting item: an exercise logged in sets, or the band warm-up.
+     Zone 2, steps, a run or a test event are not. */
+  function isLiftItem(it) {
+    if (!it || it.kind !== 'exercise') return false;
+    var m = it.detail && it.detail.metric;
+    return m === 'sets_reps' || m === 'sets_reps_weight' || m === 'reps' || String(it.name || '').trim().toLowerCase() === PROGRAM_WARMUP.toLowerCase();
+  }
+
+  /* A client's plan with a program put in: every item in a group that holds
+     a lifting item gives way to the program's items, and everything else
+     stays as it is. The answer is the whole plan as a draft's `incoming`
+     list, for mergeDraft, so an exercise the client already had keeps its
+     history and Chris sees what is added, changed and removed before it is
+     applied. The program's items go where the first old lifting item was. */
+  function withProgram(existing, programItemList) {
+    var groups = {}, at = -1, out = [];
+    (existing || []).forEach(function (it) { if (isLiftItem(it)) groups[it.group || ''] = true; });
+    (existing || []).forEach(function (it) {
+      if (groups[it.group || '']) { if (at === -1) at = out.length; return; }
+      out.push(it);
+    });
+    if (at === -1) at = out.length;
+    return out.slice(0, at).concat(programItemList || [], out.slice(at));
+  }
+
   // ── Brofessor drafts ──────────────────────────────────────────────────────
   // A draft is hand-written JSON from the coach. It is checked strictly and
   // rejected with messages naming the offending item and field, because the
@@ -4645,6 +4830,8 @@ var BeastCore = (function () {
     encodePayload: encodePayload, decodePayload: decodePayload, extractCode: extractCode,
     packItem: packItem, unpackItem: unpackItem, shareUrlLength: shareUrlLength, linkFromText: linkFromText, needsInstallFirst: needsInstallFirst, heldWelcomeFits: heldWelcomeFits, welcomeOnFile: welcomeOnFile, STARTS: STARTS, STARTS_WORDING: STARTS_WORDING, startPoints: startPoints, heldStartsFit: heldStartsFit, welcomeStamp: welcomeStamp, iosSafari: iosSafari, hasAppHistory: hasAppHistory,
     validateDraft: validateDraft, mergeDraft: mergeDraft,
+    normalizeProgram: normalizeProgram, programProblems: programProblems, programDays: programDays, programWeekText: programWeekText,
+    programItems: programItems, programLines: programLines, isLiftItem: isLiftItem, withProgram: withProgram,
     nutritionTargets: nutritionTargets, normalizeTargets: normalizeTargets, targetsLines: targetsLines, mealDayCheck: mealDayCheck,
     // Goals with steps and finding the time (goals brief, draft 3).
     PACES: PACES, DEFAULT_PACE: DEFAULT_PACE, MEASURES: MEASURES, FIT_SCALE: FIT_SCALE, BLOCK_DAYS: BLOCK_DAYS,

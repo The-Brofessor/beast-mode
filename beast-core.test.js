@@ -2764,3 +2764,127 @@ test('targets: a plan\'s meals are added up a day at a time and held against the
   assert.strictEqual(C.mealDayCheck(items, null, '2026-12-07')[1].ok, null, 'no targets: totals only');
   assert.deepStrictEqual(C.mealDayCheck([{ name: 'Squat', kind: 'exercise' }], { calories: 1700, protein: 150 }), [], 'no meals, nothing to say');
 });
+
+// ── 2.34.0: lifting programs (Chris, 2026-12-07: "a library of programs. That I can pick from") ──
+const UPPER_LOWER = {
+  id: 'p1', name: 'Upper / Lower', forWho: 'Four days a week in a full gym',
+  sessions: [
+    { name: 'Upper A', exercises: ['Dumbbell bench press', 'Cable row', 'Seated overhead press', 'Cable lateral raise'], core: ['Crunches', 'Reverse crunches'] },
+    { name: 'Lower A', lower: true, exercises: ['Leg press', 'Romanian deadlift', 'Leg curl', 'Standing calf raise'], core: ['Half Bosu ball crunches', 'Half Bosu ball side planks'] },
+    { name: 'Upper B', exercises: ['Incline dumbbell press', 'Chest-supported row', 'Assisted pull-up', 'Lateral raise'], core: ['Side plank', 'Hollow hold'] },
+    { name: 'Lower B', lower: true, exercises: ['Trap-bar deadlift', 'Leg extension', 'Seated calf raise'], core: ['Sit-ups', 'Reverse crunches'] }
+  ]
+};
+
+test('programs: a program is rebuilt field by field, and the week defaults to each session once', () => {
+  const p = C.normalizeProgram(Object.assign({ junk: 1 }, UPPER_LOWER));
+  assert.deepStrictEqual(Object.keys(p).sort(), ['forWho', 'id', 'name', 'retired', 'sessions', 'week']);
+  assert.deepStrictEqual(p.week, [0, 1, 2, 3]);
+  assert.strictEqual(C.programDays(p), 4);
+  assert.strictEqual(p.sessions[1].lower, true);
+  assert.strictEqual(p.sessions[0].lower, false);
+  assert.deepStrictEqual(C.programProblems(p), []);
+  const twice = C.normalizeProgram({ name: 'PPL twice', sessions: [{ name: 'Push', exercises: ['Bench press'] }, { name: 'Pull', exercises: ['Lat pulldown'] }], week: [0, 1, 0, 1, 9, -1, 'x'] });
+  assert.deepStrictEqual(twice.week, [0, 1, 0, 1], 'an entry that names no session is dropped');
+  assert.deepStrictEqual(C.normalizeProgram(null).sessions, []);
+});
+
+test('programs: what stops a save is said in plain words', () => {
+  const said = raw => C.programProblems(raw).join(' | ');
+  assert.match(said({}), /Give the program a name/);
+  assert.match(said({ name: 'X' }), /at least one session/);
+  assert.match(said({ name: 'X', sessions: [{ name: '', exercises: ['Squat'] }] }), /Session 1 needs a name/);
+  assert.match(said({ name: 'X', sessions: [{ name: 'Legs', exercises: [] }] }), /Legs needs at least one exercise/);
+  assert.match(said({ name: 'X', sessions: [{ name: 'Legs', exercises: ['Squat'], core: ['Crunches'] }] }), /Give two, or none/);
+  assert.match(said({ name: 'X', sessions: [{ name: 'Legs', exercises: ['Squat'] }, { name: 'legs', exercises: ['Squat'] }] }), /Two sessions are named/);
+  assert.match(said({ name: 'X', sessions: [{ name: 'Push', exercises: ['Bench press'] }, { name: 'Pull', exercises: ['Curls'] }], week: [0, 0] }), /Pull is not in the training week/);
+});
+
+test('programs: the items follow the session rules of methods section 4', () => {
+  const r = C.programItems(UPPER_LOWER, [3, 0, 1, 4]);
+  assert.strictEqual(r.ok, true);
+  const of = g => r.items.filter(i => i.group === g);
+  const upper = of('Upper A'), lower = of('Lower A'), lowerB = of('Lower B');
+  assert.deepStrictEqual(upper.map(i => i.name), ['Band warm-up', 'Dumbbell bench press', 'Cable row', 'Seated overhead press', 'Cable lateral raise',
+    'Core: Crunches / Reverse crunches, set 1', 'Core: Crunches / Reverse crunches, set 2', 'Core: Crunches / Reverse crunches, set 3']);
+  assert.ok(upper.every(i => i.freq === 'weekly' && JSON.stringify(i.days) === '[0]'), 'the first session lands on the first day picked');
+  assert.deepStrictEqual(of('Upper B')[0].days, [3]);
+  assert.deepStrictEqual(lower.map(i => i.name).slice(0, 3), ['Band warm-up', 'Slant board squats', 'Leg press'], 'slant board squats come before the main lift');
+  assert.strictEqual(lower.filter(i => /^Core: /.test(i.name)).length, 4, 'slant board squats count as an exercise for core sets');
+  assert.strictEqual(lowerB.filter(i => /^Core: /.test(i.name)).length, 3, 'Lower B is three exercises plus slant board squats');
+  // Core: the warm-up, slant board squats, the main lift and calves. Nothing else.
+  assert.deepStrictEqual(lower.filter(i => i.core).map(i => i.name), ['Band warm-up', 'Slant board squats', 'Leg press', 'Standing calf raise']);
+  assert.deepStrictEqual(upper.filter(i => i.core).map(i => i.name), ['Band warm-up', 'Dumbbell bench press']);
+  // Two work sets; the main lift starts at 8 reps, the rest at 12.
+  const main = upper[1], next = upper[2];
+  assert.deepStrictEqual(main.detail, { metric: 'sets_reps_weight', target: { sets: 2, reps: 8 } });
+  assert.deepStrictEqual(next.detail.target, { sets: 2, reps: 12 });
+  assert.match(main.notes, /3 to 4 sets of 5 to 8 reps.*2 work sets of 8 to 15 reps/);
+  assert.match(next.notes, /1 to 2 sets of 5 to 8 reps.*2 work sets of 12 to 20 reps/);
+  assert.deepStrictEqual(upper[0].detail, { metric: 'duration', target: { minutes: 8 } });
+  assert.match(of('Upper B').filter(i => /^Core: /.test(i.name))[0].notes, /20 to 30 seconds/, 'two holds are timed');
+  assert.match(lower.filter(i => /^Core: /.test(i.name))[0].notes, /10 to 15 reps, or 20 to 30 seconds/);
+  assert.ok(r.items.every(i => i.id === undefined), 'a program writes no ids');
+  // Every item is one the core accepts as it is.
+  r.items.forEach(i => { const n = C.normalizeItem(i); assert.strictEqual(n.kind, i.kind); assert.strictEqual(n.core, i.core); assert.deepStrictEqual(n.days, i.days); });
+});
+
+test('programs: a session used twice a week is one set of items on both days', () => {
+  const ppl = { name: 'PPL twice', sessions: [{ name: 'Push', exercises: ['Bench press', 'Overhead press'] }, { name: 'Pull', exercises: ['T-bar row', 'Curls'] },
+    { name: 'Legs', lower: true, exercises: ['Squat', 'Standing calf raise'] }], week: [0, 1, 2, 0, 1, 2] };
+  const r = C.programItems(ppl, [0, 1, 2, 3, 4, 5]);
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(r.items.filter(i => i.name === 'Bench press').map(i => i.days), [[0, 3]]);
+  assert.deepStrictEqual(r.items.filter(i => i.name === 'Squat')[0].days, [2, 5]);
+  assert.strictEqual(r.items.filter(i => /^Core: /.test(i.name)).length, 0, 'no core movements given, no core sets');
+  assert.strictEqual(C.programWeekText(ppl, [0, 1, 2, 3, 4, 5]), 'Mon Push, Tue Pull, Wed Legs, Thu Push, Fri Pull, Sat Legs');
+  assert.strictEqual(C.programWeekText(ppl), 'Push, Pull, Legs, Push, Pull, Legs');
+});
+
+test('programs: the wrong number of days is refused, in words', () => {
+  const r = C.programItems(UPPER_LOWER, [0, 1, 3]);
+  assert.strictEqual(r.ok, false);
+  assert.deepStrictEqual(r.items, []);
+  assert.match(r.errors[0], /Upper \/ Lower is 4 training days a week\. Pick 4 days\./);
+  assert.strictEqual(C.programItems(UPPER_LOWER, [0, 0, 1, 3]).ok, false, 'a repeated day is one day');
+  assert.strictEqual(C.programItems({ name: '' }, [0]).ok, false);
+});
+
+test('programs: the block for the coach names each day, its main lift and its core', () => {
+  const lines = C.programLines(UPPER_LOWER, [0, 1, 3, 4]);
+  assert.strictEqual(lines[0], 'PROGRAM MY BOSS PICKED: Upper / Lower, 4 training days a week');
+  assert.strictEqual(lines[2], 'Tue: Lower A (lower day). Leg press (main lift), Romanian deadlift, Leg curl, Standing calf raise. Core between exercises: Half Bosu ball crunches, Half Bosu ball side planks.');
+  assert.match(C.programLines(UPPER_LOWER)[1], /^Day 1: Upper A\./);
+  assert.deepStrictEqual(C.programLines({ name: 'Empty' }), []);
+});
+
+test('programs: putting one in a plan replaces the lifting and nothing else', () => {
+  const have = C.normalizeItems([
+    { id: 'wake', name: 'Wake up', kind: 'habit', group: 'Morning', freq: 'daily' },
+    { id: 'z2', name: 'Zone 2, fasted', kind: 'habit', group: 'Morning', freq: 'daily' },
+    { id: 'bw', name: 'Band warm-up', kind: 'exercise', group: 'Push Day', freq: 'weekly', days: [0], detail: { metric: 'duration', target: { minutes: 8 } } },
+    { id: 'bp', name: 'Bench press', kind: 'exercise', group: 'Push Day', freq: 'weekly', days: [0], detail: { metric: 'sets_reps_weight', target: { sets: 2, reps: 8, weight: 135 } } },
+    { id: 'c1', name: 'Core: Crunches / Reverse crunches, set 1', kind: 'habit', group: 'Push Day', core: false, freq: 'weekly', days: [0] },
+    { id: 'run', name: '1.5 mile run', kind: 'exercise', group: 'Conditioning', freq: 'weekly', days: [2], detail: { metric: 'distance_time', target: {} } },
+    { id: 'lunch', name: 'Lunch', kind: 'meal', group: 'Lunch', freq: 'daily', detail: { food: 'Chicken and rice', calories: 600, protein: 50 } },
+    { id: 'floss', name: 'Floss', kind: 'habit', group: 'Evening', freq: 'daily' }
+  ]);
+  assert.strictEqual(C.isLiftItem(have[3]), true);
+  assert.strictEqual(C.isLiftItem(have[5]), false, 'a run is not lifting');
+  assert.strictEqual(C.isLiftItem(have[1]), false);
+  const prog = C.programItems({ name: 'One day', sessions: [{ name: 'Push', exercises: ['Bench press', 'Overhead press'], core: ['Crunches', 'Reverse crunches'] }] }, [0]).items;
+  const incoming = C.withProgram(have, prog);
+  assert.deepStrictEqual(incoming.map(i => i.name), ['Wake up', 'Zone 2, fasted', 'Band warm-up', 'Bench press', 'Overhead press',
+    'Core: Crunches / Reverse crunches, set 1', '1.5 mile run', 'Lunch', 'Floss'], 'the program sits where the old lifting was');
+  const m = C.mergeDraft(have, incoming, '2026-12-07');
+  assert.deepStrictEqual(m.added, ['Overhead press']);
+  assert.deepStrictEqual(m.removed, []);
+  assert.deepStrictEqual(m.kept.sort(), ['1.5 mile run', 'Floss', 'Lunch', 'Wake up', 'Zone 2, fasted']);
+  const bench = m.items.filter(i => i.name === 'Bench press')[0];
+  assert.strictEqual(bench.id, 'bp', 'an exercise the client already had keeps its id and its history');
+  assert.strictEqual(bench.group, 'Push');
+  assert.strictEqual(m.items.filter(i => i.name === 'Lunch')[0].detail.calories, 600, 'a meal passes through untouched');
+  // A plan with no lifting yet: the program goes at the end.
+  const none = C.withProgram(have.filter(i => i.group !== 'Push Day'), prog);
+  assert.strictEqual(none[none.length - 1].name, 'Core: Crunches / Reverse crunches, set 1');
+});
