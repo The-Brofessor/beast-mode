@@ -3136,4 +3136,150 @@ test('unsent questions stay out of later history, and the one being retried is i
     { name: 'Eggs', amount: '3 eggs', calories: 210, protein: 18, carbs: 1, fat: 15, qty: 3, step: 1, base: { qty: 2 } }
   ] }]);
   assert.deepStrictEqual(foods[0].foods, [{ name: 'Eggs', amount: '3 eggs', calories: 210, protein: 18, carbs: 1, fat: 15 }]);
+  assert.deepStrictEqual(C.coachHistory([{ role: 'assistant', content: 'partial', id: 'live', live: true }]), [], 'a reply still arriving is not sent back');
+});
+
+// ── Live replies, action cards, past chats (2.39.0) ────────────────────────
+
+function feedSse(chunks) {
+  const push = C.coachSseParser();
+  const state = C.coachStreamBlank();
+  const events = [];
+  chunks.forEach(chunk => push(chunk).forEach(ev => { events.push(ev); C.applyCoachStream(state, ev); }));
+  return { events, state };
+}
+
+test('the SSE parser joins a event split across reads and several events in one chunk', () => {
+  const split = feedSse(['event: del', 'ta\ndata: {"text":"Hel', 'lo"}\n\n']);
+  assert.deepStrictEqual(split.events, [{ event: 'delta', data: { text: 'Hello' } }]);
+  assert.strictEqual(split.state.text, 'Hello');
+
+  const many = feedSse([
+    'event: delta\ndata: {"text":"You\'re " }\n\n' +
+    'event: delta\ndata: {"text":"82 g short."}\n\n' +
+    'event: foods\ndata: {"foods":[{"name":"Salmon","amount":"6 oz","calories":360,"protein":40,"carbs":0,"fat":18}]}\n\n' +
+    'event: action\ndata: {"action":{"type":"log_water","ounces":16}}\n\n'
+  ]);
+  assert.deepStrictEqual(many.events.map(e => e.event), ['delta', 'delta', 'foods', 'action']);
+  assert.strictEqual(many.state.text, "You're 82 g short.");
+  assert.strictEqual(many.state.foods[0].name, 'Salmon');
+  assert.strictEqual(many.state.actions[0].ounces, 16);
+  assert.strictEqual(many.state.done, null);
+});
+
+test('a crisis done drops the streamed chunks and keeps only the notice', () => {
+  const got = feedSse([
+    'event: delta\ndata: {"text":"Have a shake and keep going."}\n\n',
+    'event: done\ndata: {"notice":"If you are in crisis, call or text 988.","flag":"crisis","usage":{"messagesToday":4,"dailyCap":20}}\n\n'
+  ]);
+  assert.strictEqual(got.state.text, '');
+  assert.strictEqual(got.state.foods, null);
+  assert.deepStrictEqual(got.state.actions, []);
+  assert.strictEqual(got.state.dropped, true);
+  assert.strictEqual(got.state.notice, 'If you are in crisis, call or text 988.');
+  assert.strictEqual(got.state.flag, 'crisis');
+  assert.strictEqual(got.state.done.usage.messagesToday, 4);
+});
+
+test('replace, or a reply on done, sets the bubble to done.reply', () => {
+  const replaced = feedSse([
+    'event: delta\ndata: {"text":"Let me look that up."}\n\n',
+    'event: done\ndata: {"replace":true,"reply":"Swap dinner to salmon.","actions":[{"type":"log_water","ounces":8}]}\n\n'
+  ]);
+  assert.strictEqual(replaced.state.text, 'Swap dinner to salmon.');
+  assert.strictEqual(replaced.state.dropped, false);
+  assert.strictEqual(replaced.state.actions[0].ounces, 8);
+
+  const plain = feedSse([
+    'event: delta\ndata: {"text":"Eggs and oats."}\n\n',
+    'event: done\ndata: {"reply":"Eggs and oats."}\n\n'
+  ]);
+  assert.strictEqual(plain.state.text, 'Eggs and oats.');
+});
+
+test('an error event drops the chunks', () => {
+  const got = feedSse([
+    'event: delta\ndata: {"text":"Half a sentence"}\n\n',
+    'event: error\ndata: {"error":"No answer came back. Try again.","usage":{"messagesToday":3,"dailyCap":20},"messageId":"m","replyId":"r"}\n\n'
+  ]);
+  assert.strictEqual(got.state.text, '');
+  assert.strictEqual(got.state.foods, null);
+  assert.deepStrictEqual(got.state.actions, []);
+  assert.strictEqual(got.state.dropped, true);
+  assert.strictEqual(got.state.error.error, 'No answer came back. Try again.');
+  assert.strictEqual(got.state.error.usage.messagesToday, 3);
+  assert.strictEqual(got.state.done, null);
+});
+
+function dinnerPlan() {
+  return C.normalizeItems([{
+    id: 'dinner', name: 'Dinner', kind: 'meal', group: 'Dinner', freq: 'daily',
+    detail: { food: 'Chicken, rice and broccoli', calories: 640, protein: 42, carbs: 70, fat: 12 }
+  }]);
+}
+
+test('applying a meal swap changes that day only, and undo puts the plan back', () => {
+  const items = dinnerPlan();
+  const before = items[0].detail.calories;
+  const water = { '2026-10-01': 8, '2026-12-09': 12 };
+  const applied = C.applyCoachAction({
+    items, mealOverrides: {}, water, picks: {}
+  }, {
+    type: 'swap_meal', meal: 'Dinner', dish: 'Salmon, rice and asparagus',
+    calories: 700, protein: 70, carbs: 55, fat: 16, reason: 'More protein for the two meals left.'
+  }, '2026-12-09');
+  assert.strictEqual(applied.ok, true);
+  assert.strictEqual(items[0].detail.calories, before, 'the plan item itself is not rewritten');
+  assert.strictEqual(water['2026-10-01'], 8, 'water passed in is not changed');
+  assert.strictEqual(C.mealOnDay(items[0], {}, applied.mealOverrides, '2026-12-09').food, 'Salmon, rice and asparagus');
+  assert.strictEqual(C.mealOnDay(items[0], {}, applied.mealOverrides, '2026-12-09').calories, 700);
+  assert.strictEqual(C.mealOnDay(items[0], {}, applied.mealOverrides, '2026-12-08').food, 'Chicken, rice and broccoli');
+  assert.strictEqual(C.mealTotals(items, {}, '2026-12-09', {}, applied.mealOverrides).calories, 700);
+  assert.strictEqual(C.mealTotals(items, {}, '2026-12-08', {}, applied.mealOverrides).calories, 640);
+  const view = C.coachActionView(
+    Object.assign({ applied: true, prior: applied.prior }, applied.card),
+    items, {}, applied.mealOverrides, '2026-12-09');
+  assert.strictEqual(view.from, 'Chicken, rice and broccoli');
+  assert.strictEqual(view.to, 'Salmon, rice and asparagus');
+  assert.match(view.delta, /\+28 g protein/);
+  assert.match(view.delta, /\+60 cal/);
+
+  const back = C.undoCoachAction({ mealOverrides: applied.mealOverrides, water }, applied.prior);
+  assert.deepStrictEqual(back.mealOverrides, {});
+  assert.strictEqual(C.mealOnDay(items[0], {}, back.mealOverrides, '2026-12-09').food, 'Chicken, rice and broccoli');
+  assert.strictEqual(C.mealTotals(items, {}, '2026-12-09', {}, back.mealOverrides).calories, 640);
+});
+
+test('applying water uses the same add as the Food tab, and undo restores the exact log', () => {
+  const stale = '2026-10-01';
+  const water = {};
+  water[stale] = 8;
+  water['2026-12-09'] = 12;
+  const applied = C.applyCoachAction({ items: [], water }, { type: 'log_water', ounces: 16 }, '2026-12-09');
+  assert.strictEqual(applied.ok, true);
+  assert.strictEqual(applied.water['2026-12-09'], 28);
+  assert.strictEqual(applied.water[stale], undefined, 'a day older than five weeks is dropped, as Add water does');
+  assert.strictEqual(water[stale], 8, 'the log passed in is left as it was');
+  const back = C.undoCoachAction({ water: applied.water }, applied.prior);
+  assert.deepStrictEqual(back.water, water);
+});
+
+test('an unknown meal or an unknown card is a reason, not a throw', () => {
+  const items = dinnerPlan();
+  assert.strictEqual(C.coachActionIssue({ type: 'swap_meal', meal: 'Lunch', dish: 'Soup', calories: 200, protein: 10, carbs: 20, fat: 5, reason: 'Lighter.' }, items, '2026-12-09'), 'That meal is not on today\u2019s plan.');
+  assert.strictEqual(C.applyCoachAction({ items, mealOverrides: { keep: 1 } }, { type: 'swap_meal', meal: 'Lunch', dish: 'Soup', calories: 200, protein: 10, carbs: 20, fat: 5, reason: 'Lighter.' }, '2026-12-09').ok, false);
+  assert.strictEqual(C.coachActionIssue({ type: 'order_pizza' }, items, '2026-12-09'), 'This card cannot be applied.');
+  assert.strictEqual(C.coachActionIssue({ type: 'log_water', ounces: 0 }, items, '2026-12-09'), 'That amount of water cannot be logged.');
+  assert.strictEqual(C.coachActionIssue(null, items, '2026-12-09'), 'This card cannot be applied.');
+  assert.doesNotThrow(() => C.coachActionView({ type: 'nope' }, items, {}, {}, '2026-12-09'));
+  assert.strictEqual(C.normalizeCoachAction({ type: 'swap_meal', meal: 'Dinner' }), null);
+  const two = items.concat(Object.assign({}, items[0], { id: 'dinner-2', name: 'Dinner late' }));
+  assert.strictEqual(C.findCoachMeal(two, 'Dinner', '2026-12-09'), null, 'two meals with that name is not a guess');
+});
+
+test('a past chat is labelled today, yesterday, or the month and day', () => {
+  assert.strictEqual(C.coachChatWhen('2026-12-09T12:00:00.000Z', '2026-12-09'), 'Today');
+  assert.strictEqual(C.coachChatWhen('2026-12-08T12:00:00.000Z', '2026-12-09'), 'Yesterday');
+  assert.strictEqual(C.coachChatWhen('2026-12-05T12:00:00.000Z', '2026-12-09'), 'Dec 5');
+  assert.strictEqual(C.coachChatWhen('', '2026-12-09'), '');
 });

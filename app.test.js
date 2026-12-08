@@ -280,8 +280,29 @@ function loadApp(seed, opts) {
     const r = key ? T.routes[key] : null;
     const status = (r && r.status) || 200;
     const data = r && r.body !== undefined ? r.body : {};
+    const headerMap = {};
+    if (r && r.headers) {
+      for (const k of Object.keys(r.headers)) headerMap[String(k).toLowerCase()] = String(r.headers[k]);
+    }
+    let body = null;
+    if (r && Array.isArray(r.chunks)) {
+      const chunks = r.chunks.map(c => (typeof c === 'string' ? new TextEncoder().encode(c) : c));
+      body = {
+        getReader() {
+          let i = 0;
+          return {
+            read() {
+              if (i >= chunks.length) return Promise.resolve({ done: true });
+              return Promise.resolve({ done: false, value: chunks[i++] });
+            }
+          };
+        }
+      };
+    }
     return {
       ok: status < 400, status,
+      headers: { get(name) { const v = headerMap[String(name || '').toLowerCase()]; return v == null ? null : v; } },
+      body,
       json: async () => vm.runInContext('(' + JSON.stringify(data) + ')', ctx),
       text: async () => (typeof data === 'string' ? data : JSON.stringify(data))
     };
@@ -2483,6 +2504,186 @@ test('the Food photo button stays on Food until coaching is on and I’m in', as
   await tap(C, "foodQuick('photo')");
   assert.strictEqual(C.tab, 'coach');
   assert.doesNotMatch(text(C.T.html()), /Turn on coaching before a photo/);
+});
+
+test('a streamed reply fills in from split chunks, and a JSON reply still works on an older server', async () => {
+  const A = await open('day1Token');
+  await tap(A, "go('coach')");
+  A.T.routes['/coach'] = {
+    headers: { 'content-type': 'text/event-stream' },
+    chunks: [
+      'event: delta\ndata: {"text":"Hel',
+      'lo"}\n\nevent: delta\ndata: {"text":" there."}\n\n',
+      'event: done\ndata: {"reply":"Hello there.","usage":{"messagesToday":12,"dailyCap":20}}\n\n'
+    ]
+  };
+  A.T.el('coach-input').value = 'Say hello';
+  await tap(A, 'askCoach()');
+  const sent = sentTo(A, '/coach').pop().body;
+  assert.strictEqual(sent.stream, true);
+  assert.strictEqual(sent.actions, true);
+  assert.match(text(A.T.html()), /Hello there\./);
+  assert.doesNotMatch(A.T.html(), /bubble coach thinking/);
+  assert.match(text(A.T.html()), /12 \/ 20 today/);
+
+  const B = await open('day1Token');
+  await tap(B, "go('coach')");
+  B.T.routes['/coach'] = {
+    headers: { 'content-type': 'application/json' },
+    body: { reply: 'Eggs and oats get you there.', usage: { messagesToday: 2, dailyCap: 20 } }
+  };
+  B.T.el('coach-input').value = 'What should I eat?';
+  await tap(B, 'askCoach()');
+  assert.strictEqual(sentTo(B, '/coach').pop().body.stream, true);
+  assert.match(text(B.T.html()), /Eggs and oats get you there\./);
+  assert.match(text(B.T.html()), /2 \/ 20 today/);
+});
+
+test('a crisis drops the streamed words, and an error event shows Retry', async () => {
+  const A = await open('day1Token');
+  await tap(A, "go('coach')");
+  A.T.routes['/coach'] = {
+    headers: { 'content-type': 'text/event-stream' },
+    chunks: [
+      'event: delta\ndata: {"text":"Have a shake and keep going."}\n\n',
+      'event: done\ndata: {"notice":"If you are in crisis, call or text 988.","flag":"crisis","usage":{"messagesToday":4,"dailyCap":20}}\n\n'
+    ]
+  };
+  A.T.el('coach-input').value = 'I cannot do this';
+  await tap(A, 'askCoach()');
+  const html = text(A.T.html());
+  assert.match(html, /If you are in crisis, call or text 988\./);
+  assert.doesNotMatch(html, /Have a shake/);
+  assert.match(html, /4 \/ 20 today/);
+
+  const B = await open('day1Token');
+  await tap(B, "go('coach')");
+  B.T.routes['/coach'] = {
+    headers: { 'content-type': 'text/event-stream' },
+    chunks: [
+      'event: delta\ndata: {"text":"Half a sentence"}\n\n',
+      'event: error\ndata: {"error":"No answer came back. Try again.","usage":{"messagesToday":3,"dailyCap":20}}\n\n'
+    ]
+  };
+  B.T.el('coach-input').value = 'Can I have a shake too?';
+  await tap(B, 'askCoach()');
+  assert.match(text(B.T.html()), /Didn't send · Retry/);
+  assert.doesNotMatch(text(B.T.html()), /Half a sentence/);
+  assert.match(text(B.T.html()), /3 \/ 20 today/);
+  assert.strictEqual(B.T.saved().coachLog[0].unsent, true);
+});
+
+test('Apply swaps that meal for today and logs water, and Undo puts both back', async () => {
+  const A = await open('day1Token');
+  await tap(A, "go('coach')");
+  A.T.run("state.items.push(BeastCore.normalizeItems([{ id: 'dinner', name: 'Dinner', kind: 'meal', group: 'Dinner', freq: 'daily', detail: { food: 'Chicken, rice and broccoli', calories: 640, protein: 42, carbs: 70, fat: 12 } }])[0]);");
+  A.T.routes['/coach'] = {
+    headers: { 'content-type': 'text/event-stream' },
+    chunks: [
+      'event: delta\ndata: {"text":"You are 82 g short with two meals left."}\n\n',
+      'event: action\ndata: {"action":{"type":"swap_meal","meal":"Dinner","dish":"Salmon, rice and asparagus","calories":700,"protein":70,"carbs":55,"fat":16,"reason":"More protein for the meals left."}}\n\n' +
+      'event: action\ndata: {"action":{"type":"log_water","ounces":16}}\n\n' +
+      'event: action\ndata: {"action":{"type":"order_pizza","meal":"nope"}}\n\n',
+      'event: done\ndata: {"reply":"You are 82 g short with two meals left.","actions":[' +
+        '{"type":"swap_meal","meal":"Dinner","dish":"Salmon, rice and asparagus","calories":700,"protein":70,"carbs":55,"fat":16,"reason":"More protein for the meals left."},' +
+        '{"type":"log_water","ounces":16},' +
+        '{"type":"order_pizza"}' +
+      ']}\n\n'
+    ]
+  };
+  A.T.el('coach-input').value = 'I am way under on protein, help';
+  await tap(A, 'askCoach()');
+  let html = text(A.T.html());
+  assert.match(html, /Swap dinner/i);
+  assert.match(html, /Chicken, rice and broccoli/);
+  assert.match(html, /Salmon, rice and asparagus/);
+  assert.match(html, /\+28 g protein/);
+  assert.match(html, /Log water/);
+  assert.match(html, /16 oz/);
+  assert.match(html, /This card cannot be applied/);
+  assert.doesNotThrow(() => A.T.html());
+
+  await tap(A, /^applyCoachCard\(/);
+  const dinner = A.T.state().items.find(it => it.id === 'dinner');
+  assert.strictEqual(A.BeastCore.mealOnDay(dinner, A.T.state().mealPicks, A.T.state().mealOverrides, TODAY).food, 'Salmon, rice and asparagus');
+  assert.strictEqual(dinner.detail.food, 'Chicken, rice and broccoli', 'the plan item stays as it was');
+  await tap(A, "go('food')");
+  assert.match(text(A.T.html()), /\/ 700 cal/);
+  await tap(A, "go('coach')");
+  const waterBtn = onclicks(A.T.html()).filter(h => /^applyCoachCard\(/.test(h));
+  assert.ok(waterBtn.length, 'water still has Apply');
+  assert.strictEqual(await press(A, waterBtn[0]), null);
+  assert.strictEqual(A.T.saved().water[TODAY], 16);
+  assert.strictEqual(A.T.saved().coachLog.find(m => m.actions).actions[0].applied, true);
+  assert.match(text(A.T.html()), /Undo/);
+
+  const B = loadApp(dump(A), { routes: ROUTES });
+  await B.T.settle();
+  await tap(B, "go('coach')");
+  assert.match(text(B.T.html()), /Undo/);
+  assert.strictEqual(B.BeastCore.mealOnDay(B.T.state().items.find(it => it.id === 'dinner'), B.T.state().mealPicks, B.T.state().mealOverrides, TODAY).calories, 700);
+
+  const undos = onclicks(B.T.html()).filter(h => /^undoCoachCard\(/.test(h));
+  assert.strictEqual(undos.length, 2);
+  assert.strictEqual(await press(B, undos[0]), null);
+  assert.strictEqual(await press(B, onclicks(B.T.html()).find(h => /^undoCoachCard\(/.test(h))), null);
+  const back = B.T.saved();
+  assert.strictEqual(B.BeastCore.mealOnDay(back.items.find(it => it.id === 'dinner'), back.mealPicks, back.mealOverrides, TODAY).food, 'Chicken, rice and broccoli');
+  assert.ok(!back.water || !back.water[TODAY]);
+  assert.ok(back.coachLog.find(m => m.actions).actions.every(a => !a.applied));
+});
+
+test('past chats lists newest first and opens a chat with no Apply', async () => {
+  const A = await open('day1Token');
+  A.T.routes['/chats/list'] = { status: 404, body: {} };
+  await tap(A, "go('coach')");
+  assert.doesNotMatch(A.T.html(), /aria-label="Past chats"/);
+
+  const B = await open('day1Token');
+  B.T.routes['/chats/list'] = { body: { chats: [
+    { id: 'c-new', started: '2026-12-09T12:00:00.000Z', title: 'Protein gap', preview: 'You are 82 g short with two meals left.', cleared: false },
+    { id: 'c-y', started: '2026-12-08T12:00:00.000Z', title: 'Pre-workout meal', preview: 'Try oats and a banana about 90 minutes before training.', cleared: false },
+    { id: 'c-5', started: '2026-12-05T12:00:00.000Z', title: 'Knee pain on squats', preview: 'Back off the load today and swap in box squats.', cleared: false },
+    { id: 'c-3', started: '2026-12-03T12:00:00.000Z', title: 'Travel week plan', preview: 'Here is a hotel-friendly version of your week.', cleared: false }
+  ] } };
+  await tap(B, "go('coach')");
+  await tap(B, 'openPastChats()');
+  const sheet = text(B.T.sheet());
+  assert.match(sheet, /Past chats/);
+  assert.match(sheet, /Today · Protein gap/);
+  assert.match(sheet, /Yesterday · Pre-workout meal/);
+  assert.match(sheet, /Dec 5 · Knee pain on squats/);
+  assert.match(sheet, /Dec 3 · Travel week plan/);
+  assert.ok(sheet.indexOf('Protein gap') < sheet.indexOf('Pre-workout meal'));
+  B.T.type('past-q', 'knee');
+  assert.match(text(B.T.sheet()), /Knee pain on squats/);
+  assert.doesNotMatch(text(B.T.sheet()), /Protein gap/);
+  B.T.type('past-q', '');
+
+  B.T.routes['/chats/get'] = { body: {
+    id: 'c-new', title: 'Protein gap', started: '2026-12-09T12:00:00.000Z', cleared: false,
+    messages: [
+      { id: 'u1', role: 'user', content: 'I am way under on protein, help', day: '2026-12-09' },
+      { id: 'a1', role: 'assistant', content: 'Swap dinner to salmon.', day: '2026-12-09', actions: [
+        { type: 'swap_meal', meal: 'Dinner', dish: 'Salmon, rice and asparagus', calories: 700, protein: 70, carbs: 55, fat: 16, reason: 'More protein.' }
+      ] }
+    ]
+  } };
+  await tap(B, /^openPastChat\(/);
+  const read = text(B.T.sheet());
+  assert.match(read, /Swap dinner to salmon/);
+  assert.match(read, /Salmon, rice and asparagus/);
+  assert.doesNotMatch(B.T.sheet(), /onclick="applyCoachCard/);
+  assert.doesNotMatch(B.T.sheet(), />Apply</);
+
+  B.T.routes['/chats/get'] = { status: 404, body: {} };
+  await tap(B, 'openPastChats()');
+  await tap(B, /^openPastChat\(/);
+  assert.match(text(B.T.sheet()), /That chat could not be opened/);
+
+  B.T.offline = true;
+  await tap(B, 'openPastChats()');
+  assert.match(text(B.T.sheet()), /Could not load past chats/);
 });
 
 test('the photo line says the picture goes to Anthropic for that reply', () => {

@@ -1147,6 +1147,60 @@ nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; box-shadow: 0 
 .bubble.me.unsent { box-shadow: 0 0 0 2px var(--bad); }
 button.unsent { align-self: flex-end; background: none; color: var(--bad); font-size: 13px; font-weight: 700; padding: 0 2px; min-height: 28px; }
 .photonote { margin: 8px 2px 0; font-size: 13px; color: var(--text2); line-height: 1.4; }
+
+/* Live reply, action cards, past chats. */
+.crow { align-items: flex-start; }
+.stack { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.stack .rate { margin-left: 0; max-width: none; }
+.hbtn {
+  flex: 0 0 auto; align-self: flex-start; width: 34px; height: 34px; margin-top: 2px; border-radius: 50%;
+  background: var(--surface2); color: var(--text); display: grid; place-items: center;
+}
+.hbtn .i { width: 18px; height: 18px; }
+.cur { display: inline-block; width: 2px; height: 1em; margin-left: 2px; background: var(--acc); vertical-align: text-bottom; animation: curblink 1s steps(1) infinite; }
+@keyframes curblink { 50% { opacity: 0; } }
+.act {
+  background: var(--surface); border: 1.5px solid color-mix(in srgb, var(--acc) 55%, var(--line));
+  border-radius: 16px; padding: 12px 14px;
+}
+.act .at, .act .sl b { font: 700 18px/1 var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--acc-ink); }
+.act .as { font-size: 14.5px; font-weight: 600; margin-top: 7px; line-height: 1.35; }
+.act .arw { color: var(--acc-ink); margin: 0 3px; }
+.act .ad, .act .why { font-size: 13px; color: var(--text2); margin-top: 4px; }
+.act .abtn { display: flex; gap: 8px; margin-top: 11px; flex-wrap: wrap; }
+.act .abtn button, .act .ap {
+  height: 38px; border-radius: 10px; padding: 0 18px;
+  font: 700 18px/1 var(--display); letter-spacing: .05em; text-transform: uppercase;
+}
+.act .volt, .act .ap { background: var(--acc); color: var(--on-acc); }
+.act .ghost { border: 1.5px solid var(--line); color: var(--text); background: transparent; }
+.act.small { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 12px 10px 14px; }
+.act.small .why { flex: 1 0 100%; }
+.act.small .sl { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; }
+.act.small .sl span { font-size: 14.5px; font-weight: 600; }
+.act.off { border-color: var(--line); }
+.pastsheet { display: flex; flex-direction: column; min-height: 100%; }
+.pastsheet .grab { width: 40px; height: 5px; border-radius: 5px; background: var(--line); margin: 2px auto 12px; }
+.pastsheet .phead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pastsheet .phead b { font: 700 28px/1 var(--display); letter-spacing: .03em; text-transform: uppercase; }
+.pastsheet .phead .x { width: 34px; height: 34px; border-radius: 50%; background: var(--surface2); color: var(--text2); display: grid; place-items: center; }
+.pastsheet .psearch { margin-top: 12px; height: 46px; border-radius: 12px; background: var(--surface2); display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--text3); }
+.pastsheet .psearch .i { width: 18px; height: 18px; flex: 0 0 auto; }
+.pastsheet .psearch input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text); font-size: 15px; height: 44px; }
+.pastsheet .pgrp { margin: 16px 2px 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); }
+.pastsheet .pitem {
+  width: 100%; text-align: left; display: flex; align-items: center; gap: 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 12px 12px 14px; margin-bottom: 8px;
+}
+.pastsheet .pitem .pi { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; background: var(--surface2); color: var(--acc-ink); display: grid; place-items: center; }
+.pastsheet .pitem .pi .i { width: 16px; height: 16px; }
+.pastsheet .pitem .pn { flex: 1; min-width: 0; }
+.pastsheet .pitem .pn b { display: block; font-size: 15.5px; font-weight: 600; }
+.pastsheet .pitem .pn small { display: block; font-size: 12.5px; color: var(--text2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pastsheet .pitem .chev { width: 18px; height: 18px; color: var(--text3); flex: 0 0 auto; }
+.pastsheet .sheetfoot .btn { margin: 0; }
+.pastread { display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; }
+.pastread .back { align-self: flex-start; background: none; color: var(--text2); font-weight: 700; min-height: 36px; padding: 0; }
 </style>
 </head>
 <body>
@@ -1168,7 +1222,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.38.0';
+var BUILT_AGAINST = '2.39.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -3536,7 +3590,8 @@ function sendDay() {
     name: state.profile.name, gratitude: g,
     points: p.points, streak: p.streak, rank: p.level.rank,
     weight: (state.weightLog || {})[today],
-    foodLog: state.foodLog
+    foodLog: state.foodLog,
+    mealOverrides: state.mealOverrides
   });
   var code = BeastCore.encodePayload('report', report);
   var msg = (state.profile.name || 'Me') + ' - ' + today + '\n' +
@@ -3737,7 +3792,7 @@ function coachState() {
     // The meal plan, so the coach can always talk about it (methods 4b).
     meals: BeastCore.mealLines ? BeastCore.mealLines(state.items) : [],
     // Today's meals: which are eaten, and any swap picked (2.28.0).
-    mealsToday: BeastCore.mealDayLines ? BeastCore.mealDayLines(state.items, state.log, state.mealPicks, today, state.foodLog) : [],
+    mealsToday: BeastCore.mealDayLines ? BeastCore.mealDayLines(state.items, state.log, state.mealPicks, today, state.foodLog, state.mealOverrides) : [],
     // Water logged today, in ounces (2.31.0). Nothing until they log some.
     waterOz: (state.water || {})[today] || undefined,
     // Where day-one points come from, so the coach never guesses (step 5).
@@ -3857,6 +3912,7 @@ async function refreshCoachStatus() {
   if (applyCoachStatus(data)) coachError = '';
   else if (data.status || !state.coachConsent) coachError = coachFailure(data);
   // Offline with a copy on the phone: draw from the copy, say nothing.
+  if (tab === 'coach') await probePastChats();
   save();
   if (tab === 'coach' || tab === 'profile') renderKeepingDraft();
 }
@@ -3899,6 +3955,10 @@ function dropCoachMessage(id) {
 }
 
 var coachReplying = false;
+var coachStreamed = false;   // true once the first delta arrives, so Thinking stops
+var coachPastOk = null;      // true once /chats/list has answered, false on a 404
+var pastList = [];
+var pastFilter = '';
 
 // The box grows with what is typed, up to about five lines, then scrolls.
 function growCoachInput(el) {
@@ -3936,23 +3996,193 @@ function retryCoach(id) {
   return sendCoachTurn(mine, coachPhotoHold[id] || null);
 }
 
-async function sendCoachTurn(mine, photo) {
-  if (!state.coachConversation) newConversation();
-  coachBusy = true;
-  coachReplying = true;
-  coachError = '';
-  save();
-  render();
-
-  var data = await coachPost('/coach', {
+function coachTurnBody(mine, photo) {
+  return {
     conversationId: state.coachConversation, messageId: mine.id, replyId: mine.replyId,
     previousConversationId: state.coachPrevConversation || undefined,
     localDate: BeastCore.todayLocal(),
     messages: BeastCore.coachHistory(state.coachLog, mine.id),
     state: coachState(),
     foodCard: !!BeastCore.foodEntry,   // this app can show his food card
+    stream: true,
+    actions: true,
     photo: photo && photo.data ? { media_type: photo.media_type, data: photo.data } : undefined
+  };
+}
+
+// The raw response, so a stream can be read. Other coach calls stay on coachPost.
+async function coachFetch(path, body) {
+  return fetch(COACH_URL + path, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(Object.assign({ token: state.coachToken }, body || {}))
   });
+}
+
+function keptCoachActions(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 4).map(function (a) {
+    var card = BeastCore.normalizeCoachAction ? BeastCore.normalizeCoachAction(a) : null;
+    if (card) return card;
+    var type = a && typeof a.type === 'string' ? a.type.slice(0, 40) : '';
+    return type ? { type: type } : null;
+  }).filter(Boolean);
+}
+
+function liveReply(replyId) {
+  var hit = null;
+  (state.coachLog || []).forEach(function (m) {
+    if (m && m.id === replyId && m.role === 'assistant' && !m.notice) hit = m;
+  });
+  return hit;
+}
+function dropLiveReply(replyId) {
+  state.coachLog = (state.coachLog || []).filter(function (m) {
+    return !(m && m.id === replyId && m.role === 'assistant' && !m.notice);
+  });
+}
+function endCoachTurn() {
+  coachBusy = false;
+  coachReplying = false;
+  coachStreamed = false;
+  save();
+  render();
+  setTimeout(function () { window.scrollTo(0, document.body.scrollHeight); }, 30);
+}
+function finishCoachFail(mine) {
+  dropLiveReply(mine.replyId);
+  mine.unsent = true;
+  coachError = '';
+  endCoachTurn();
+}
+
+async function readCoachEvents(res, onEvent) {
+  var reader = res.body && res.body.getReader && res.body.getReader();
+  var push = BeastCore.coachSseParser();
+  if (!reader) {
+    var text = '';
+    try { text = await res.text(); } catch (e) { text = ''; }
+    push(text).forEach(onEvent);
+    return;
+  }
+  var dec = new TextDecoder();
+  for (;;) {
+    var step = await reader.read();
+    if (step.done) break;
+    push(dec.decode(step.value || new Uint8Array(), { stream: true })).forEach(onEvent);
+  }
+  var tail = dec.decode();
+  if (tail) push(tail).forEach(onEvent);
+}
+
+function paintCoachLive(mine, photo, acc) {
+  var said = liveReply(mine.replyId);
+  if (!said) {
+    said = { role: 'assistant', content: '', id: mine.replyId, live: true };
+    if (photo && photo.data) said.fromPhoto = true;
+    state.coachLog.push(said);
+  }
+  said.content = acc.text || '';
+  said.live = true;
+  if (photo && photo.data) said.fromPhoto = true;
+  var foods = coachFoods(acc.foods);
+  if (foods.length) { said.foods = foods; said.day = said.day || BeastCore.todayLocal(); }
+  var actions = keptCoachActions(acc.actions);
+  if (actions.length) said.actions = actions;
+  renderKeepingDraft();
+}
+
+function finishCoachDone(mine, photo, acc) {
+  var done = acc.done || {};
+  delete mine.unsent;
+  dropCoachPhotoHold(mine.id);
+  if (done.usage) state.coachUsage = done.usage;
+  if (done.flag === 'crisis') {
+    dropLiveReply(mine.replyId);
+    if ('boss' in done) state.coachBoss = done.boss || null;
+    state.coachLog.push({
+      role: 'assistant', content: typeof done.notice === 'string' ? done.notice : '',
+      id: mine.replyId + '-n', notice: true, flag: 'crisis'
+    });
+    endCoachTurn();
+    return;
+  }
+  var text = acc.text || '';
+  var foods = coachFoods(done.foods || acc.foods);
+  var actions = keptCoachActions(done.actions || acc.actions);
+  if (text || foods.length || actions.length) {
+    var said = liveReply(mine.replyId);
+    if (!said) {
+      said = { role: 'assistant', content: '', id: mine.replyId };
+      state.coachLog.push(said);
+    }
+    said.content = text;
+    delete said.live;
+    if (photo && photo.data) said.fromPhoto = true;
+    if (foods.length) { said.foods = foods; said.day = BeastCore.todayLocal(); }
+    else delete said.foods;
+    if (actions.length) said.actions = actions;
+    else delete said.actions;
+    state.coachPrevConversation = null;
+    earnStart('coach', '', true);
+  } else dropLiveReply(mine.replyId);
+  if (done.notice) {
+    if ('boss' in done) state.coachBoss = done.boss || null;
+    state.coachLog.push({
+      role: 'assistant', content: done.notice, id: mine.replyId + '-n',
+      notice: true, flag: done.flag || ''
+    });
+  }
+  if (done.error) coachError = done.error;
+  endCoachTurn();
+}
+
+async function sendCoachTurn(mine, photo) {
+  if (!state.coachConversation) newConversation();
+  coachBusy = true;
+  coachReplying = true;
+  coachStreamed = false;
+  coachError = '';
+  save();
+  render();
+
+  var res;
+  try {
+    res = await coachFetch('/coach', coachTurnBody(mine, photo));
+  } catch (e) {
+    finishCoachFail(mine);
+    return;
+  }
+  var ctype = '';
+  try { ctype = String((res.headers && res.headers.get && res.headers.get('content-type')) || ''); } catch (e2) { ctype = ''; }
+  // An older server answers with one JSON object, the same shape as before.
+  if (ctype.toLowerCase().indexOf('text/event-stream') === -1) {
+    var data = {};
+    try { data = await res.json(); } catch (e3) { data = {}; }
+    if (!data || typeof data !== 'object') data = {};
+    data.status = res.status;
+    finishCoachJson(mine, photo, data);
+    return;
+  }
+  var acc = BeastCore.coachStreamBlank();
+  try {
+    await readCoachEvents(res, function (ev) {
+      if (ev && ev.event === 'delta' && !coachStreamed) { coachStreamed = true; coachReplying = false; }
+      BeastCore.applyCoachStream(acc, ev);
+      if (!acc.dropped && ev && (ev.event === 'delta' || ev.event === 'foods' || ev.event === 'action')) paintCoachLive(mine, photo, acc);
+    });
+  } catch (e4) {
+    finishCoachFail(mine);
+    return;
+  }
+  if (acc.error) {
+    if (acc.error.usage) state.coachUsage = acc.error.usage;
+    finishCoachFail(mine);
+    return;
+  }
+  if (!acc.done) { finishCoachFail(mine); return; }
+  finishCoachDone(mine, photo, acc);
+}
+
+function finishCoachJson(mine, photo, data) {
   if (data.pilot) {
     // The coach closed since the tab last checked. The question was never
     // answered, so it does not stay in the chat.
@@ -3969,6 +4199,8 @@ async function sendCoachTurn(mine, photo) {
       if (photo && photo.data) said.fromPhoto = true;
       var card = coachFoods(data.foods);
       if (card.length) { said.foods = card; said.day = BeastCore.todayLocal(); }
+      var actions = keptCoachActions(data.actions);
+      if (actions.length) said.actions = actions;
       state.coachLog.push(said);
       state.coachPrevConversation = null;
       earnStart('coach', '', true);   // quiet: a toast would sit over his reply
@@ -3989,12 +4221,7 @@ async function sendCoachTurn(mine, photo) {
     coachError = '';
   }
 
-  coachBusy = false;
-  coachReplying = false;
-  save();
-  render();
-  // The chat scrolls with the page, so the newest message is at the bottom.
-  setTimeout(function () { window.scrollTo(0, document.body.scrollHeight); }, 30);
+  endCoachTurn();
 }
 
 // Approved wording, learning plan section 4. "Clear" read as "delete", and
@@ -4060,7 +4287,7 @@ async function deleteMyChats() {
 // empty or no question has been sent today, then it folds away.
 function briefingFacts() {
   var today = BeastCore.todayLocal();
-  var totals = BeastCore.mealTotals ? BeastCore.mealTotals(state.items, state.log, today, state.foodLog) : {};
+  var totals = BeastCore.mealTotals ? BeastCore.mealTotals(state.items, state.log, today, state.foodLog, state.mealOverrides) : {};
   var waiting = !!state.waiting;
   return {
     waiting: waiting,
@@ -4316,7 +4543,7 @@ function coachFoodCard(m) {
   var W = FOOD_WORDING, t = { calories: 0, protein: 0, carbs: 0, fat: 0 };
   m.foods.forEach(function (f) { ['calories', 'protein', 'carbs', 'fat'].forEach(function (k) { t[k] += Number(f[k]) || 0; }); });
   ['calories', 'protein', 'carbs', 'fat'].forEach(function (k) { t[k] = Math.round(t[k]); });
-  var editable = !m.foodsLogged && m.day === BeastCore.todayLocal();
+  var editable = !m.viewOnly && !m.foodsLogged && m.day === BeastCore.todayLocal();
   var rows = m.foods.map(function (f, i) {
     var qty = typeof f.qty === 'number' ? f.qty : BeastCore.parseCoachAmount(f.amount).qty;
     var step = editable
@@ -4393,6 +4620,216 @@ function coachBarNote(text) {
     esc(text) + '</p></div></div>';
 }
 
+function coachById(id) {
+  var hit = null;
+  (state.coachLog || []).forEach(function (m) { if (m && m.id === id) hit = m; });
+  return hit;
+}
+
+function coachOne(m) {
+  var view = !!m.viewOnly;
+  var mine = m.role === 'user';
+  var cls = mine ? 'me' + (!view && m.unsent ? ' unsent' : '') : (BeastCore.replyBlocks ? 'coach rich' : 'coach');
+  var inner = mine
+    ? esc(m.content) + (m.photo && !m.unsent ? '<span class="ph">' + esc(FOOD_WORDING.photoSent) + '</span>' : '')
+    : coachText(m.content) + (m.live ? '<span class="cur"></span>' : '');
+  var bubble = '<div class="bubble ' + cls + '">' + inner + '</div>';
+  if (mine && m.unsent && !view) bubble += '<button class="unsent" onclick="retryCoach(' + attr(jsq(m.id)) + ')">Didn\'t send \u00B7 Retry</button>';
+  if (mine) return bubble;
+  return '<div class="crow wide"><img class="bro sm" src="icons/brofessor.png" alt=""><div class="stack">' +
+    bubble + coachFoodCard(m) + coachActionCards(m) + (view || m.live ? '' : rateRow(m)) +
+    '</div></div>' + (m.notice ? bossButton() : '');
+}
+
+function coachActionCards(m) {
+  if (!m || !m.actions || !m.actions.length || !BeastCore.coachActionView) return '';
+  var day = m.day || BeastCore.todayLocal();
+  return m.actions.map(function (a, i) {
+    var view;
+    try { view = BeastCore.coachActionView(a, state.items, state.mealPicks, state.mealOverrides, day); }
+    catch (e) { view = { title: 'Card', disabled: 'This card cannot be applied.' }; }
+    if (!view) view = { title: 'Card', disabled: 'This card cannot be applied.' };
+    var why = a.applied ? '' : (view.disabled || a.disabled || '');
+    var id = attr(jsq(m.id));
+    if (view.compact || view.type === 'log_water') {
+      var side = '';
+      if (!m.viewOnly && !m.live && !why) {
+        side = a.applied
+          ? '<button class="ghost ap" onclick="undoCoachCard(' + id + ',' + i + ')">Undo</button>'
+          : '<button class="ap" onclick="applyCoachCard(' + id + ',' + i + ')">Apply</button>';
+      }
+      return '<div class="act small' + (why ? ' off' : '') + '"><div class="sl"><b>' + esc(view.title || 'Log water') + '</b><span>' +
+        esc(view.line || '') + '</span></div>' + side +
+        (why ? '<p class="why">' + esc(why) + '</p>' : '') + '</div>';
+    }
+    var line = view.from
+      ? esc(view.from) + ' <span class="arw">\u2192</span> ' + esc(view.to || '')
+      : esc(view.to || '');
+    var buttons = '';
+    if (!m.viewOnly && !m.live && !why) {
+      buttons = a.applied
+        ? '<div class="abtn"><button class="ghost" onclick="undoCoachCard(' + id + ',' + i + ')">Undo</button></div>'
+        : '<div class="abtn"><button class="volt" onclick="applyCoachCard(' + id + ',' + i + ')">Apply</button>' +
+          '<button class="ghost" onclick="editCoachCard(' + id + ',' + i + ')">Edit</button></div>';
+    }
+    return '<div class="act' + (why ? ' off' : '') + '"><div class="at">' + esc(view.title || 'Swap') + '</div>' +
+      (line ? '<div class="as">' + line + '</div>' : '') +
+      (view.delta ? '<div class="ad">' + esc(view.delta) + '</div>' : '') +
+      (view.reason ? '<div class="ad">' + esc(view.reason) + '</div>' : '') +
+      buttons + (why ? '<p class="why">' + esc(why) + '</p>' : '') + '</div>';
+  }).join('');
+}
+
+function applyCoachCard(id, index) {
+  var m = coachById(id);
+  var a = m && m.actions && m.actions[index];
+  if (!m || m.live || m.viewOnly || !a || a.applied) return;
+  var result = BeastCore.applyCoachAction({
+    items: state.items, mealOverrides: state.mealOverrides || {}, water: state.water || {}, picks: state.mealPicks || {}
+  }, a, BeastCore.todayLocal());
+  if (!result.ok) {
+    a.disabled = result.reason || 'This card cannot be applied.';
+    save();
+    render();
+    return;
+  }
+  if (result.water) state.water = result.water;
+  if (result.mealOverrides) state.mealOverrides = result.mealOverrides;
+  if (result.card) Object.keys(result.card).forEach(function (k) { a[k] = result.card[k]; });
+  a.applied = true;
+  a.prior = result.prior;
+  delete a.disabled;
+  save();
+  render();
+}
+
+function undoCoachCard(id, index) {
+  var m = coachById(id);
+  var a = m && m.actions && m.actions[index];
+  if (!m || !a || !a.applied || !a.prior) return;
+  var back = BeastCore.undoCoachAction({ mealOverrides: state.mealOverrides || {}, water: state.water || {} }, a.prior);
+  state.mealOverrides = back.mealOverrides;
+  state.water = back.water;
+  a.applied = false;
+  delete a.prior;
+  save();
+  render();
+}
+
+function editCoachCard(id, index) {
+  var m = coachById(id), a = m && m.actions && m.actions[index];
+  if (!m || m.live || m.viewOnly || !a || a.applied || a.type !== 'swap_meal') return;
+  showSheet(
+    '<h2>Edit swap</h2>' +
+    '<p class="imeta">Change the dish, then Apply on the card.</p>' +
+    '<div class="field"><label for="swap-dish">Dish</label><input id="swap-dish" maxlength="160" value="' + attr(a.dish || '') + '"></div>' +
+    '<button class="btn" onclick="saveCoachEdit(' + attr(jsq(id)) + ',' + index + ')">Save</button>' +
+    '<button class="btn sec" onclick="closeSheet()">Cancel</button>'
+  );
+}
+
+function saveCoachEdit(id, index) {
+  var m = coachById(id), a = m && m.actions && m.actions[index];
+  var el = document.getElementById('swap-dish');
+  var dish = el ? String(el.value || '').replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+  if (!a || a.applied) { closeSheet(); return; }
+  if (!dish) { toast('Name the dish first.'); return; }
+  a.dish = dish;
+  save();
+  closeSheet();
+}
+
+// Past chats exist only when this server answers /chats/list. A 404 is an
+// older server: the clock stays hidden. A missed call is asked again later.
+async function probePastChats() {
+  if (!coachAvailable() || state.coachOpen === false || !consentGiven(1)) return;
+  if (coachPastOk === true) return;
+  var data = await coachPost('/chats/list', {});
+  if (Array.isArray(data.chats)) coachPastOk = true;
+  else if (!data.status) return;
+  else coachPastOk = false;
+}
+
+function showPastSheet(mode, inner) {
+  if (mode === 'read') {
+    showSheet('<div class="pastsheet"><div class="sheetscroll">' + inner + '</div></div>', true);
+    return;
+  }
+  showSheet(
+    '<div class="pastsheet"><div class="sheetscroll">' +
+      '<div class="grab"></div>' +
+      '<div class="phead"><b>Past chats</b><button class="x" aria-label="Close" onclick="closeSheet()">' + icon('x') + '</button></div>' +
+      '<div class="psearch">' + icon('search') +
+        '<input id="past-q" placeholder="Search past chats" value="' + attr(pastFilter) + '" oninput="filterPastChats()"></div>' +
+      '<div class="pgrp">Your conversations</div>' +
+      '<div id="past-list">' + inner + '</div>' +
+    '</div><div class="sheetfoot"><button class="btn" onclick="openNewChat()">' + icon('plus') + ' Start a new chat</button></div></div>',
+    true);
+}
+
+function pastItemsHtml() {
+  var q = String(pastFilter || '').trim().toLowerCase();
+  var rows = (pastList || []).filter(function (c) {
+    if (!c || !c.id) return false;
+    if (!q) return true;
+    return (String(c.title || '') + ' ' + String(c.preview || '')).toLowerCase().indexOf(q) !== -1;
+  });
+  if (!rows.length) return '<p class="imeta">' + (q ? 'No chats match that.' : 'No past chats yet.') + '</p>';
+  var today = BeastCore.todayLocal();
+  return rows.map(function (c) {
+    var when = BeastCore.coachChatWhen ? BeastCore.coachChatWhen(c.started, today) : '';
+    var title = (when ? when + ' \u00B7 ' : '') + (c.title || 'Chat');
+    return '<button class="pitem" onclick="openPastChat(' + attr(jsq(c.id)) + ')">' +
+      '<span class="pi">' + icon('coach') + '</span>' +
+      '<span class="pn"><b>' + esc(title) + '</b><small>' + esc(c.preview || '') + '</small></span>' +
+      '<span class="chev">' + icon('next') + '</span></button>';
+  }).join('');
+}
+
+function filterPastChats() {
+  var el = document.getElementById('past-q');
+  pastFilter = el ? el.value : '';
+  var box = document.getElementById('past-list');
+  if (box) box.innerHTML = pastItemsHtml();
+}
+
+async function openPastChats() {
+  if (!coachAvailable()) return;
+  pastFilter = '';
+  showPastSheet('list', '<p class="imeta">Loading past chats\u2026</p>');
+  var data = await coachPost('/chats/list', {});
+  if (Array.isArray(data.chats)) {
+    coachPastOk = true;
+    pastList = data.chats;
+    showPastSheet('list', pastItemsHtml());
+    return;
+  }
+  if (data.status === 404) coachPastOk = false;
+  var msg = data.status === 404
+    ? 'Past chats are not available yet.'
+    : 'Could not load past chats. Check your signal and try again.';
+  showPastSheet('list', '<p class="imeta">' + esc(msg) + '</p>' +
+    (data.status === 404 ? '' : '<button class="btn sec" onclick="openPastChats()">Try again</button>'));
+}
+
+async function openPastChat(id) {
+  showPastSheet('read', '<button class="back" onclick="openPastChats()">Back</button><p class="imeta">Loading\u2026</p>');
+  var data = await coachPost('/chats/get', { conversationId: id });
+  var back = '<button class="back" onclick="openPastChats()">Back</button>';
+  if (!data || !Array.isArray(data.messages)) {
+    var msg = data && data.status === 404
+      ? 'That chat could not be opened.'
+      : 'Could not load that chat. Check your signal and try again.';
+    showPastSheet('read', back + '<p class="imeta">' + esc(msg) + '</p>');
+    return;
+  }
+  var title = data.title || 'Chat';
+  showPastSheet('read', back + '<h2>' + esc(title) + '</h2><div class="pastread">' +
+    data.messages.map(function (m) {
+      return m && m.role ? coachOne(Object.assign({ viewOnly: true }, m)) : '';
+    }).join('') + '</div>');
+}
+
 function coachTab() {
   // Every client sees the tab. Without coaching it is the pitch (Chris,
   // 2026-09-21). YES!! opens a text with the ask filled in; from B6 it goes
@@ -4405,11 +4842,13 @@ function coachTab() {
   }
 
   // Approved wording, learning plan section 4: the permanent line.
+  var pastBtn = (coachPastOk === true && state.coachOpen !== false && consentGiven(1) && consentGiven(2))
+    ? '<button class="hbtn" aria-label="Past chats" onclick="openPastChats()">' + icon('history') + '</button>' : '';
   var head = '<div class="coachhead"><img class="bro" src="icons/brofessor.png" alt=""><div class="who"><b>The Brofessor</b>' +
     '<span>I’m The Brofessor, your AI coach and guide to GAINZ. A human coach can read these chats ' +
-    'and will review anything I flag.</span></div>' + coachMeterHtml() + '</div>';
+    'and will review anything I flag.</span></div>' + coachMeterHtml() + pastBtn + '</div>';
 
-  var thinking = coachReplying ? withFace('<div class="bubble coach thinking">Thinking</div>') : '';
+  var thinking = coachReplying && !coachStreamed ? withFace('<div class="bubble coach thinking">Thinking</div>') : '';
   var error = coachError ? '<div class="bubble err">' + esc(coachError) + '</div>' : '';
   var log = function (inner, after) {
     return '<div id="coach-log" class="coachlog">' + inner + thinking + error + (after || '') + '</div>';
@@ -4446,14 +4885,7 @@ function coachTab() {
   }
 
   var body = state.coachLog.length
-    ? state.coachLog.map(function (m) {
-        var bubble = '<div class="bubble ' + (m.role === 'user' ? 'me' + (m.unsent ? ' unsent' : '') : BeastCore.replyBlocks ? 'coach rich' : 'coach') + '">' +
-          (m.role === 'user' ? esc(m.content) + (m.photo && !m.unsent ? '<span class="ph">' + esc(FOOD_WORDING.photoSent) + '</span>' : '') : coachText(m.content)) + '</div>';
-        if (m.role === 'user' && m.unsent) bubble += '<button class="unsent" onclick="retryCoach(' + attr(jsq(m.id)) + ')">Didn\'t send \u00B7 Retry</button>';
-        if (m.role !== 'user') bubble = withFace(bubble).replace('class="crow"', BeastCore.replyBlocks ? 'class="crow wide"' : 'class="crow"');
-        if (m.role !== 'user') bubble += coachFoodCard(m) + rateRow(m);
-        return m.notice ? bubble + bossButton() : bubble;
-      }).join('')
+    ? state.coachLog.map(coachOne).join('')
     : openerOnce();
   body = briefingCard() + body;
 
@@ -5971,7 +6403,7 @@ function pickSwap(id, date, n) {
 // The day's calories and protein, eaten of planned. Opens that day's meals.
 function mealBar(date, up) {
   if (!BeastCore.mealTotals) return '';
-  var t = BeastCore.mealTotals(state.items, state.log, date, state.foodLog);
+  var t = BeastCore.mealTotals(state.items, state.log, date, state.foodLog, state.mealOverrides);
   if (!t.meals) return '';
   var n = function (v) { return Number(v).toLocaleString(); };
   // Carbs and fat join once the plan gives them or a food is logged.
@@ -6145,8 +6577,17 @@ function logPlannedMeal(it) {
   if (!food) return false;
   var entry = BeastCore.foodEntry(food, 1, 'serving', { meal: it.id, at: new Date().toISOString() });
   if (!entry) return false;
-  var words = BeastCore.mealFood(it, state.mealPicks, foodDay());
-  if (words) entry.amount = String(words).slice(0, 200);
+  var onDay = BeastCore.mealOnDay(it, state.mealPicks, state.mealOverrides, foodDay());
+  if (onDay && onDay.swapped) {
+    food = BeastCore.cleanFood({
+      key: planKey(it.id), name: it.name,
+      own: { calories: onDay.calories, protein: onDay.protein, carbs: onDay.carbs, fat: onDay.fat }
+    });
+    if (!food) return false;
+    entry = BeastCore.foodEntry(food, 1, 'serving', { meal: it.id, at: new Date().toISOString() });
+    if (!entry) return false;
+  }
+  if (onDay && onDay.food) entry.amount = String(onDay.food).slice(0, 200);
   foodCtx = { meal: it.id };
   state.foodLog = BeastCore.addFood(state.foodLog || {}, foodDay(), entry);
   foodLogged();
@@ -6200,7 +6641,7 @@ function foodTab() {
   var meals = state.items.filter(function (it) { return BeastCore.isMeal(it) && BeastCore.isAvailable(it, today); });
   meals.sort(function (x, y) { return (BeastCore.minutesOfDay(x.dueBy) || 0) - (BeastCore.minutesOfDay(y.dueBy) || 0); });
   var canLog = !!BeastCore.foodEntry, W = FOOD_WORDING;
-  var t = BeastCore.mealTotals(state.items, state.log, today, state.foodLog);
+  var t = BeastCore.mealTotals(state.items, state.log, today, state.foodLog, state.mealOverrides);
   var n = function (v) { return Number(v).toLocaleString(); };
   var box = function (eaten, plan, unit, label) {
     return '<div><b>' + n(eaten) + '</b><span>' + esc(label) + '</span><small>' + (plan ? 'of ' + n(plan) + unit : unit ? unit.trim() : '&nbsp;') + '</small></div>';
@@ -6235,13 +6676,14 @@ function foodTab() {
     '<div class="meals">' + meals.map(function (it) {
       var own = canLog ? BeastCore.mealFoods(state.foodLog, today, it.id) : [];
       var sum = mealSums(own);
-      var planCal = Math.round(Number(it.detail && it.detail.calories) || 0);
-      var planPro = Math.round(Number(it.detail && it.detail.protein) || 0);
+      var onDay = BeastCore.mealOnDay ? BeastCore.mealOnDay(it, state.mealPicks, state.mealOverrides, today) : null;
+      var planCal = Math.round(Number(onDay ? onDay.calories : (it.detail && it.detail.calories)) || 0);
+      var planPro = Math.round(Number(onDay ? onDay.protein : (it.detail && it.detail.protein)) || 0);
       var ticked = BeastCore.isDone(state.log, it.id, today);
       var open = openMealCard === it.id;
       var yest = BeastCore.mealFoods(state.foodLog, before, it.id);
       var dish = it.name;
-      var recipe = BeastCore.mealFood(it, state.mealPicks, today);
+      var recipe = onDay ? onDay.food : BeastCore.mealFood(it, state.mealPicks, today);
       var label = (ticked ? 'Undo ' : 'Complete ') + (it.group || it.name);
       return '<div class="mrow' + (ticked ? ' ticked' : '') + (open ? ' mopen' : '') + '"><div class="mline">' +
         (canTick(today)
@@ -7008,14 +7450,12 @@ function copyFoodsFrom(mealId) {
   openDayMeals(true);
 }
 /* Water (2.31.0). A count of ounces for the day, kept on the phone and told
-   to the coach as one line. No goal: a plan that sets one does it as a habit. */
-var WATER_DAYS = 35, WATER_MAX_OZ = 500;
+   to the coach as one line. No goal: a plan that sets one does it as a habit.
+   The cap and the five-week trim live in BeastCore.addWaterOz, which a water
+   card uses too. */
 function addWater(oz) {
-  var day = foodDay(), keep = BeastCore.addDays(BeastCore.todayLocal(), -WATER_DAYS);
-  state.water = state.water || {};
-  var next = Math.max(0, Math.min(WATER_MAX_OZ, (Number(state.water[day]) || 0) + oz));
-  if (next) state.water[day] = next; else delete state.water[day];
-  Object.keys(state.water).forEach(function (d) { if (d < keep) delete state.water[d]; });
+  var day = foodDay();
+  state.water = BeastCore.addWaterOz(state.water, day, oz, BeastCore.todayLocal());
   save();
   render();
 }
@@ -7031,7 +7471,7 @@ function openFoodMore() {
   var note = !m.foods ? W.moreEmpty : !m.withMore ? W.moreNone : m.withMore === m.foods ? W.moreAll : m.withMore + ' of ' + m.foods + W.moreFrom;
   var days = [];
   for (var i = 13; i >= 0; i--) days.push(BeastCore.addDays(real, -i));
-  var totals = days.map(function (d) { return BeastCore.mealTotals(state.items, state.log, d, state.foodLog); });
+  var totals = days.map(function (d) { return BeastCore.mealTotals(state.items, state.log, d, state.foodLog, state.mealOverrides); });
   var chart = function (title, got, plan, unit) {
     var top = Math.max.apply(null, got.concat(plan).concat([1]));
     var used = got.filter(function (v) { return v > 0; });
@@ -7373,10 +7813,13 @@ function itemCard(it, date, section) {
   }
 
   var meal = BeastCore.isMeal && BeastCore.isMeal(it);
-  // The food shown is the plan's, or the swap picked for this day (2.28.0).
-  var pick = meal && BeastCore.mealPick ? BeastCore.mealPick(it, state.mealPicks, date) : 0;
-  var food = meal ? (pick ? BeastCore.mealFood(it, state.mealPicks, date) : it.detail.food) : '';
-  if (pick) meta = MEAL_WORDING.swap + pick + (meta ? ' \u00B7 ' + meta : '');
+  // The food shown is the plan's, a swap picked for this day, or a card the
+  // client applied for this day.
+  var onMeal = meal && BeastCore.mealOnDay ? BeastCore.mealOnDay(it, state.mealPicks, state.mealOverrides, date) : null;
+  var pick = meal && BeastCore.mealPick && !(onMeal && onMeal.swapped) ? BeastCore.mealPick(it, state.mealPicks, date) : 0;
+  var food = meal ? (onMeal ? onMeal.food : (it.detail && it.detail.food)) : '';
+  if (onMeal && onMeal.swapped) meta = BeastCore.mealLine({ detail: onMeal });
+  else if (pick) meta = MEAL_WORDING.swap + pick + (meta ? ' \u00B7 ' + meta : '');
   // Foods logged in the meal's place (2.30.0) are what the card shows.
   var ate = meal && BeastCore.mealFoods ? BeastCore.mealFoods(state.foodLog, date, it.id) : [];
   if (ate.length) food = FOOD_WORDING.instead + ': ' + ate.map(function (f) { return f.name + ', ' + f.amount; }).join('; ');

@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.38.0';
+  var VERSION = '2.39.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -338,7 +338,7 @@ var BeastCore = (function () {
      else"), ticked or not; a food logged under no meal adds to the day.
      `logged` is how many foods were logged; `extra` how many of those sit
      under no planned meal. Eaten can run past planned. */
-  function mealTotals(items, log, ymd, foodLog) {
+  function mealTotals(items, log, ymd, foodLog, overrides) {
     var t = { meals: 0, eaten: 0, calories: 0, protein: 0, carbs: 0, fat: 0,
       caloriesEaten: 0, proteinEaten: 0, carbsEaten: 0, fatEaten: 0, logged: 0, extra: 0 };
     var foods = dayFoods(foodLog, ymd), under = {};
@@ -349,11 +349,15 @@ var BeastCore = (function () {
     (items || []).forEach(function (it) {
       if (!isMeal(it) || !isAvailable(it, ymd)) return;
       under[it.id] = true;
-      t.meals++; t.calories += it.detail.calories; t.protein += it.detail.protein;
-      t.carbs += it.detail.carbs || 0; t.fat += it.detail.fat || 0;
+      t.meals++;
+      // A swap applied for this day changes the plan's numbers for this day
+      // only. With no override this is the meal's own detail, as before.
+      var on = mealOnDay(it, null, overrides, ymd);
+      t.calories += on.calories; t.protein += on.protein;
+      t.carbs += on.carbs || 0; t.fat += on.fat || 0;
       var own = foods.filter(function (f) { return f.meal === it.id; });
       if (own.length) { t.eaten++; own.forEach(add); }
-      else if (isDone(log, it.id, ymd)) { t.eaten++; add(it.detail); }
+      else if (isDone(log, it.id, ymd)) { t.eaten++; add(on); }
     });
     foods.forEach(function (f) {
       t.logged++;
@@ -558,27 +562,58 @@ var BeastCore = (function () {
   }
   // What the client is eating for that meal that day: the plan's food, or
   // the swap they picked.
-  function mealFood(it, picks, ymd) {
+  function mealFood(it, picks, ymd, overrides) {
+    if (!isMeal(it)) return '';
+    var o = overrides && overrides[it.id + '|' + ymd];
+    if (o && o.food != null && String(o.food).trim()) return String(o.food);
     var n = mealPick(it, picks, ymd);
     return n ? String(mealSwaps(it)[n - 1]) : String(((it && it.detail) || {}).food || '');
+  }
+  // The dish and the numbers for one meal on one day. An applied swap
+  // (overrides['<id>|<date>']) wins for that day. Anything else is the plan,
+  // or the swap they picked, and the numbers stay the plan's.
+  function mealOnDay(it, picks, overrides, ymd) {
+    if (!isMeal(it)) return null;
+    var base = it.detail || {};
+    var o = overrides && overrides[it.id + '|' + ymd];
+    if (o && typeof o === 'object') {
+      return {
+        food: mealFood(it, picks, ymd, overrides),
+        calories: mealNumber(o.calories, MAX_MEAL_CALORIES),
+        protein: mealNumber(o.protein, MAX_MEAL_PROTEIN),
+        carbs: mealNumber(o.carbs, MAX_MEAL_CARBS),
+        fat: mealNumber(o.fat, MAX_MEAL_FAT),
+        swapped: true
+      };
+    }
+    return {
+      food: mealFood(it, picks, ymd),
+      calories: base.calories || 0, protein: base.protein || 0,
+      carbs: base.carbs || 0, fat: base.fat || 0, swapped: false
+    };
   }
   // Today's meals for the coach: which are eaten, and any swap picked.
   // With a food log, a meal says what was eaten in its place, each extra
   // food has a line, and the last line is the day's total so far.
-  function mealDayLines(items, log, picks, ymd, foodLog) {
+  function mealDayLines(items, log, picks, ymd, foodLog, overrides) {
     var foodText = function (f) { return f.name + (f.brand ? ' (' + f.brand + ')' : '') + ', ' + f.amount + ': ' + macroLine(f); };
     var meals = (items || []).filter(function (it) { return isMeal(it) && isAvailable(it, ymd); });
     var lines = meals.map(function (it) {
       var n = mealPick(it, picks, ymd), own = mealFoods(foodLog, ymd, it.id);
+      var on = mealOnDay(it, picks, overrides, ymd);
       var head = (it.group ? it.group + ': ' : '') + it.name;
       if (own.length) return head + ', ate something else. ' + own.map(foodText).join('; ');
+      if (on && on.swapped) {
+        return head + ', swapped to ' + on.food + ' (' + Math.round(on.calories) + ' calories, ' +
+          Math.round(on.protein) + ' g protein)' + (isDone(log, it.id, ymd) ? ', eaten' : ', not yet');
+      }
       return head + (n ? ', swap ' + n + ' picked (' + mealFood(it, picks, ymd) + ')' : '') +
         (isDone(log, it.id, ymd) ? ', eaten' : ', not yet');
     });
     var ids = {};
     meals.forEach(function (it) { ids[it.id] = true; });
     dayFoods(foodLog, ymd).filter(function (f) { return !ids[f.meal]; }).forEach(function (f) { lines.push('Also logged: ' + foodText(f)); });
-    var t = mealTotals(items, log, ymd, foodLog);
+    var t = mealTotals(items, log, ymd, foodLog, overrides);
     if (t.logged) {
       lines.push('Eaten so far today: ' + macroLine({ calories: t.caloriesEaten, protein: t.proteinEaten, carbs: t.carbsEaten, fat: t.fatEaten }) +
         (t.meals ? '. Planned for the day: ' + t.calories + ' calories, ' + t.protein + ' g protein' +
@@ -2694,7 +2729,7 @@ var BeastCore = (function () {
     var extra = {};
     var lb = validWeight(opts.weight);
     if (lb !== null) extra.weight = lb;
-    var mt = mealTotals(items, log, date, opts.foodLog);
+    var mt = mealTotals(items, log, date, opts.foodLog, opts.mealOverrides);
     if (mt.meals || mt.logged) extra.meals = mt;
 
     return Object.assign({
@@ -5089,7 +5124,7 @@ var BeastCore = (function () {
   function coachHistory(log, sendingId) {
     var list = Array.isArray(log) ? log : [];
     var kept = list.filter(function (m) {
-      return m && !m.notice && !m.unsent && m.id !== sendingId;
+      return m && !m.notice && !m.unsent && !m.live && m.id !== sendingId;
     });
     if (sendingId) {
       var sending = null;
@@ -5097,6 +5132,260 @@ var BeastCore = (function () {
       if (sending) kept.push(sending);
     }
     return kept.slice(-20).map(coachWireMessage);
+  }
+
+  // ── Live replies, action cards (2.39.0) ───────────────────────────────────
+  // The coach server speaks server-sent events when the phone asks. The page
+  // paints each event; everything that decides what the bubble says lives here
+  // so a chunk split in half cannot change the answer.
+
+  var COACH_WATER_DAYS = 35, COACH_WATER_MAX = 500;
+
+  function clonePlain(v) {
+    if (v == null || typeof v !== 'object') return v;
+    try { return JSON.parse(JSON.stringify(v)); } catch (e) { return Array.isArray(v) ? [] : {}; }
+  }
+
+  // Ounces added to one day, capped, with days older than five weeks dropped.
+  // A new object comes back. `water` is not changed.
+  function addWaterOz(water, ymd, oz, today) {
+    var copy = {};
+    Object.keys(water || {}).forEach(function (k) {
+      var n = Math.round(Number(water[k]));
+      if (n > 0) copy[k] = n;
+    });
+    var keep = addDays(today || ymd, -COACH_WATER_DAYS);
+    var next = (Number(copy[ymd]) || 0) + Math.round(Number(oz) || 0);
+    if (!isFinite(next) || next <= 0) delete copy[ymd];
+    else copy[ymd] = Math.max(0, Math.min(COACH_WATER_MAX, next));
+    if (!copy[ymd]) delete copy[ymd];
+    Object.keys(copy).forEach(function (d) { if (d < keep) delete copy[d]; });
+    return copy;
+  }
+
+  // One event block at a time. A chunk may end in the middle of a line, and
+  // one chunk may hold several events. Returns the events completed by this
+  // chunk. Call it again with the next chunk.
+  function coachSseParser() {
+    var buf = '';
+    return function (chunk) {
+      buf += chunk == null ? '' : String(chunk);
+      var out = [];
+      while (buf) {
+        var n = buf.indexOf('\n\n');
+        var r = buf.indexOf('\r\n\r\n');
+        var at = -1, len = 0;
+        if (r !== -1 && (n === -1 || r < n)) { at = r; len = 4; }
+        else if (n !== -1) { at = n; len = 2; }
+        if (at === -1) break;
+        var raw = buf.slice(0, at).replace(/^\uFEFF/, '');
+        buf = buf.slice(at + len);
+        if (!raw.trim()) continue;
+        var event = 'message', dataLines = [];
+        raw.split(/\r?\n/).forEach(function (line) {
+          if (!line || line.charAt(0) === ':') return;
+          if (line.indexOf('event:') === 0) event = line.slice(6).trim();
+          else if (line.indexOf('data:') === 0) dataLines.push(line.slice(5).replace(/^ /, ''));
+        });
+        var data = null;
+        if (dataLines.length) {
+          try { data = JSON.parse(dataLines.join('\n')); } catch (e) { data = null; }
+        }
+        out.push({ event: event, data: data });
+      }
+      return out;
+    };
+  }
+
+  function coachStreamBlank() {
+    return { text: '', foods: null, actions: [], done: null, error: null, notice: null, flag: '', dropped: false };
+  }
+
+  // Fold one event into the reply being painted. A crisis drops every chunk
+  // and keeps only the notice. `replace` or a reply on done replaces the
+  // chunks. An error drops the chunks.
+  function applyCoachStream(state, ev) {
+    if (!state) state = coachStreamBlank();
+    if (!ev || state.dropped) return state;
+    var d = ev.data && typeof ev.data === 'object' ? ev.data : {};
+    if (ev.event === 'delta') {
+      if (typeof d.text === 'string') state.text += d.text;
+    } else if (ev.event === 'foods') {
+      if (Array.isArray(d.foods)) state.foods = d.foods;
+    } else if (ev.event === 'action') {
+      if (d.action && typeof d.action === 'object') state.actions.push(d.action);
+    } else if (ev.event === 'error') {
+      state.text = '';
+      state.foods = null;
+      state.actions = [];
+      state.error = d;
+      state.dropped = true;
+    } else if (ev.event === 'done') {
+      state.done = d;
+      if (d.flag === 'crisis') {
+        state.text = '';
+        state.foods = null;
+        state.actions = [];
+        state.dropped = true;
+        state.notice = typeof d.notice === 'string' ? d.notice : '';
+        state.flag = 'crisis';
+      } else {
+        if (d.replace === true || typeof d.reply === 'string') state.text = typeof d.reply === 'string' ? d.reply : '';
+        if (Array.isArray(d.foods)) state.foods = d.foods;
+        if (Array.isArray(d.actions)) state.actions = d.actions.slice();
+        if (typeof d.notice === 'string' && d.notice) { state.notice = d.notice; state.flag = d.flag || ''; }
+      }
+    }
+    return state;
+  }
+
+  function coachNum(v, max) {
+    if (typeof v !== 'number' || !isFinite(v) || v < 0 || v > max) return null;
+    return Math.round(v * 10) / 10;
+  }
+  function coachWords(v, max) {
+    return String(typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim().slice(0, max);
+  }
+
+  // A card the phone can apply, or null when a name or a number is no good.
+  // Unknown types are null too. Nothing here throws.
+  function normalizeCoachAction(action) {
+    if (!action || typeof action !== 'object') return null;
+    if (action.type === 'log_water') {
+      var oz = coachNum(action.ounces, COACH_WATER_MAX);
+      if (oz === null || oz <= 0) return null;
+      return { type: 'log_water', ounces: Math.round(oz) };
+    }
+    if (action.type === 'swap_meal') {
+      var meal = coachWords(action.meal, 80), dish = coachWords(action.dish, 160), reason = coachWords(action.reason, 200);
+      var calories = coachNum(action.calories, MAX_MEAL_CALORIES);
+      var protein = coachNum(action.protein, MAX_MEAL_PROTEIN);
+      var carbs = coachNum(action.carbs, MAX_MEAL_CARBS);
+      var fat = coachNum(action.fat, MAX_MEAL_FAT);
+      if (!meal || !dish || calories === null || protein === null || carbs === null || fat === null) return null;
+      return {
+        type: 'swap_meal', meal: meal, dish: dish, reason: reason,
+        calories: Math.round(calories), protein: protein, carbs: carbs, fat: fat
+      };
+    }
+    return null;
+  }
+
+  // The planned meal a card names: its id, or its name, or its group.
+  // Two meals with the same name is no match, so the card stays off.
+  function findCoachMeal(items, meal, ymd) {
+    var q = String(meal == null ? '' : meal).trim();
+    if (!q) return null;
+    var list = (items || []).filter(function (it) { return isMeal(it) && isAvailable(it, ymd); });
+    var byId = list.filter(function (it) { return it.id === q; });
+    if (byId.length === 1) return byId[0];
+    var ql = q.toLowerCase();
+    var byName = list.filter(function (it) {
+      return String(it.name || '').trim().toLowerCase() === ql || String(it.group || '').trim().toLowerCase() === ql;
+    });
+    return byName.length === 1 ? byName[0] : null;
+  }
+
+  // '' when Apply can run. Otherwise a short reason, and never a throw.
+  function coachActionIssue(action, items, ymd) {
+    if (!action || typeof action !== 'object') return 'This card cannot be applied.';
+    if (action.type !== 'log_water' && action.type !== 'swap_meal') return 'This card cannot be applied.';
+    if (!normalizeCoachAction(action)) {
+      return action.type === 'log_water' ? 'That amount of water cannot be logged.' : 'That swap is missing something it needs.';
+    }
+    if (action.type === 'swap_meal' && !findCoachMeal(items, action.meal, ymd)) return 'That meal is not on today\u2019s plan.';
+    return '';
+  }
+
+  function signedCount(n) {
+    var v = Math.round(Number(n) || 0);
+    if (v > 0) return '+' + v;
+    if (v < 0) return '\u2212' + Math.abs(v);
+    return '0';
+  }
+
+  // What a card shows. `from` is the dish already on that day, so the line
+  // can say what changes. An applied card reads the dish from before Apply.
+  function coachActionView(action, items, picks, overrides, ymd) {
+    var applied = !!(action && action.applied);
+    var issue = applied ? '' : coachActionIssue(action, items, ymd);
+    var card = normalizeCoachAction(action);
+    if (!card) return { type: action && action.type || '', title: 'Card', disabled: issue || 'This card cannot be applied.' };
+    if (card.type === 'log_water') {
+      return { type: 'log_water', title: 'Log water', ounces: card.ounces, line: card.ounces + ' oz', disabled: issue, compact: true };
+    }
+    var meal = findCoachMeal(items, card.meal, ymd);
+    var from = null;
+    if (meal) {
+      if (applied && action.prior && action.prior.kind === 'meal') {
+        var prev = action.prior.prev;
+        if (prev && typeof prev === 'object') {
+          from = { food: String(prev.food || ''), calories: Number(prev.calories) || 0, protein: Number(prev.protein) || 0 };
+        } else {
+          var base = meal.detail || {};
+          from = { food: mealFood(meal, picks, ymd), calories: base.calories || 0, protein: base.protein || 0 };
+        }
+      } else {
+        var on = mealOnDay(meal, picks, overrides, ymd);
+        from = on ? { food: on.food, calories: on.calories, protein: on.protein } : null;
+      }
+    }
+    var delta = from
+      ? signedCount(card.protein - from.protein) + ' g protein \u00B7 ' + signedCount(card.calories - from.calories) + ' cal'
+      : '';
+    return {
+      type: 'swap_meal',
+      title: 'Swap ' + (meal ? (meal.group || meal.name || 'meal') : 'meal'),
+      from: from && from.food ? from.food : '',
+      to: card.dish,
+      delta: delta,
+      reason: card.reason,
+      disabled: issue
+    };
+  }
+
+  // Apply one card. The meal's plan for other days is not touched: the swap
+  // is stored under that meal and that day. Water uses the same add the Food
+  // tab uses. `prior` is enough to put the phone back exactly.
+  function applyCoachAction(bag, action, ymd) {
+    bag = bag || {};
+    var card = normalizeCoachAction(action);
+    if (!card) return { ok: false, reason: coachActionIssue(action, bag.items, ymd) || 'This card cannot be applied.' };
+    if (card.type === 'log_water') {
+      var before = clonePlain(bag.water || {}) || {};
+      return { ok: true, water: addWaterOz(before, ymd, card.ounces, ymd), prior: { kind: 'water', water: before }, card: card };
+    }
+    var meal = findCoachMeal(bag.items, card.meal, ymd);
+    if (!meal) return { ok: false, reason: 'That meal is not on today\u2019s plan.' };
+    var key = meal.id + '|' + ymd;
+    var overrides = clonePlain(bag.mealOverrides || {}) || {};
+    var prev = overrides[key] ? clonePlain(overrides[key]) : null;
+    overrides[key] = { food: card.dish, calories: card.calories, protein: card.protein, carbs: card.carbs, fat: card.fat };
+    return { ok: true, mealOverrides: overrides, prior: { kind: 'meal', key: key, prev: prev }, card: card };
+  }
+
+  function undoCoachAction(bag, prior) {
+    bag = bag || {};
+    var overrides = clonePlain(bag.mealOverrides || {}) || {};
+    var water = clonePlain(bag.water || {}) || {};
+    if (prior && prior.kind === 'water' && prior.water && typeof prior.water === 'object') water = clonePlain(prior.water) || {};
+    if (prior && prior.kind === 'meal' && prior.key) {
+      if (prior.prev) overrides[prior.key] = clonePlain(prior.prev);
+      else delete overrides[prior.key];
+    }
+    return { mealOverrides: overrides, water: water };
+  }
+
+  // A past chat's day label, from when it started. Today and yesterday by
+  // the phone's own date; anything else is a short month and day.
+  function coachChatWhen(started, today) {
+    var day = localDateOf(started);
+    if (!day || !today) return '';
+    if (day === today) return 'Today';
+    if (day === addDays(today, -1)) return 'Yesterday';
+    var d = localToDate(day);
+    var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return months[d.getMonth()] + ' ' + d.getDate();
   }
 
   // ── Public surface ────────────────────────────────────────────────────────
@@ -5163,7 +5452,11 @@ var BeastCore = (function () {
     weekProgress: weekProgress, replyBlocks: replyBlocks, replyInline: replyInline, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     nextMealLabel: nextMealLabel, weighInWhen: weighInWhen, coachBriefing: coachBriefing,
     parseCoachAmount: parseCoachAmount, formatCoachQty: formatCoachQty, scaleCoachFood: scaleCoachFood,
-    coachMeter: coachMeter, coachHistory: coachHistory,
+    coachMeter: coachMeter, coachHistory: coachHistory, mealOnDay: mealOnDay, addWaterOz: addWaterOz,
+    coachSseParser: coachSseParser, coachStreamBlank: coachStreamBlank, applyCoachStream: applyCoachStream,
+    normalizeCoachAction: normalizeCoachAction, findCoachMeal: findCoachMeal, coachActionIssue: coachActionIssue,
+    coachActionView: coachActionView, applyCoachAction: applyCoachAction, undoCoachAction: undoCoachAction,
+    coachChatWhen: coachChatWhen,
     buildReport: buildReport, reportSummary: reportSummary,
     INTAKE_VERSION: INTAKE_VERSION, INTAKE_LEGACY: INTAKE_LEGACY, INTAKE_SECTIONS: INTAKE_SECTIONS, intakeFields: intakeFields,
     routineSections: routineSections, visibleSections: visibleSections, visibleFields: visibleFields, intakeVersionOf: intakeVersionOf, routineBaseline: routineBaseline,
