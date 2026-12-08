@@ -2,6 +2,8 @@
 
 The client app for The Brofessor. A link from the coach opens a daily checklist. The Food tab is where meals are ticked and food is logged. The plan stays on the phone.
 
+The Brofessor tab is the chat. On an empty day it shows a card of what the phone already knows: the streak, protein against the meal plan, the next meal not ticked, and a weigh-in when the plan has one. A reply that names foods can be changed before it is logged. A question that does not send can be retried. Sharing progress sends the streak, points and rank each day. A chat also sends your name, goals, checklist, meals and food, weight and water. A meal photo goes to the AI for that reply and is not kept after.
+
 Log what you ate has four tabs:
 
 - History: foods logged before, newest first. Plus adds one again.
