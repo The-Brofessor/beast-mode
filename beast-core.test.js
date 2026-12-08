@@ -2888,3 +2888,104 @@ test('programs: putting one in a plan replaces the lifting and nothing else', ()
   const none = C.withProgram(have.filter(i => i.group !== 'Push Day'), prog);
   assert.strictEqual(none[none.length - 1].name, 'Core: Crunches / Reverse crunches, set 1');
 });
+
+// ── 2.35.0: an exercise's own sets, reps and note (Chris, 2026-12-07) ──
+test('an exercise line is read: its own sets and reps, a range, a note, and a plain name', () => {
+  const ex = l => C.programExercise(l);
+  const none = { sets: 0, style: '', reps: 0, repsTo: 0, seconds: 0, secondsTo: 0, eachSide: false, note: '', bad: false };
+  const is = (line, want) => assert.deepStrictEqual(ex(line), Object.assign({}, none, want), line);
+  is('Leg press: 3 x 10 | Feet high', { name: 'Leg press', sets: 3, style: 'reps', reps: 10, note: 'Feet high' });
+  is(' Lateral raise :3x12-15 ', { name: 'Lateral raise', sets: 3, style: 'reps', reps: 12, repsTo: 15 });
+  is('Cable row: 4 sets of 8 to 10 reps', { name: 'Cable row', sets: 4, style: 'reps', reps: 8, repsTo: 10 });
+  is('Leg curl | Slow on the way down', { name: 'Leg curl', note: 'Slow on the way down' });
+  is('Squat', { name: 'Squat' });
+  // A hyphen in a name is only a hyphen: the colon and the bar do the work.
+  is('T-bar row: 3 x 10 | Close-grip handle', { name: 'T-bar row', sets: 3, style: 'reps', reps: 10, note: 'Close-grip handle' });
+  is('Single-arm row', { name: 'Single-arm row' });
+  // The other ways Chris writes a set (2026-12-07), and how the client reads each.
+  const reads = (line, tidy, words) => {
+    assert.strictEqual(C.programExerciseLine(ex(line)), tidy, line);
+    assert.strictEqual(C.programExerciseWords(ex(line)), words, line);
+  };
+  reads('Push-up: 3 x 10', 'Push-up: 3 x 10', 'Then 3 work sets of 10 reps.');
+  reads('Push-up: 3 x 8-12', 'Push-up: 3 x 8-12', 'Then 3 work sets of 8 to 12 reps.');
+  reads('Push-up: 3 x AMRAP', 'Push-up: 3 x AMRAP', 'Then 3 work sets of as many reps as possible.');
+  reads('Push-up: 3 x amrap', 'Push-up: 3 x AMRAP', 'Then 3 work sets of as many reps as possible.');
+  reads('Plank: 3 x 30 sec', 'Plank: 3 x 30 sec', 'Then 3 work sets of 30 seconds.');
+  reads('Plank: 3 x 30-45 seconds', 'Plank: 3 x 30-45 sec', 'Then 3 work sets of 30 to 45 seconds.');
+  reads('Curls: 4 x to failure', 'Curls: 4 x to failure', 'Then 4 work sets to failure.');
+  reads('Curls: 1 x failure', 'Curls: 1 x to failure', 'Then 1 work set to failure.');
+  reads('Single-arm row: 3 x 8-10 each side', 'Single-arm row: 3 x 8-10 each side', 'Then 3 work sets of 8 to 10 reps on each side.');
+  reads('Side plank: 2 x 20 sec per side', 'Side plank: 2 x 20 sec each side', 'Then 2 work sets of 20 seconds on each side.');
+  assert.strictEqual(C.programExerciseWords(ex('Squat')), '');
+  for (const bad of ['Bench press: heavy', 'Bench press: 0 x 10', 'Bench press: 11 x 10', 'Bench press: 3 x 0', 'Bench press: 3 x 12-10', 'Bench press: 3 x 500',
+    'Bench press: 3 x lots', 'Plank: 3 x 0 sec', 'Plank: 3 x 700 sec', 'Plank: 3 x 45-30 sec']) {
+    assert.strictEqual(ex(bad).bad, true, bad);
+  }
+  // Written back tidy, and reading that gives the same again.
+  for (const l of ['Leg press: 3 x 10 | Feet high', 'Lateral raise: 3 x 12-15', 'Leg curl | Slow', 'Squat']) {
+    assert.strictEqual(C.programExerciseLine(ex(l)), l);
+  }
+  assert.strictEqual(ex('x'.repeat(200) + ' | ' + 'n'.repeat(300)).note.length, 140);
+});
+
+test('a program keeps an exercise\'s own numbers, and says so when they are not readable', () => {
+  const p = { name: 'Mine', sessions: [{ name: 'Legs', lower: true, exercises: ['Leg press: 3 x 10 | Feet high', 'Leg curl:  1x1', 'Seated calf raise: 3 x 12-15', 'Leg extension'] }] };
+  assert.deepStrictEqual(C.normalizeProgram(p).sessions[0].exercises, ['Leg press: 3 x 10 | Feet high', 'Leg curl: 1 x 1', 'Seated calf raise: 3 x 12-15', 'Leg extension']);
+  assert.deepStrictEqual(C.programProblems(p), []);
+  const items = C.programItems(p, [0]).items;
+  const by = n => items.find(i => i.name === n);
+  assert.deepStrictEqual(by('Leg press').detail, { metric: 'sets_reps_weight', target: { sets: 3, reps: 10 } });
+  assert.strictEqual(by('Leg press').notes, 'Warm-up: 3 to 4 sets of 5 to 8 reps, starting very light and climbing. Then 3 work sets of 10 reps. Feet high.');
+  assert.strictEqual(by('Leg press').core, true, 'the main lift is still core');
+  assert.strictEqual(by('Leg curl').notes, 'Warm-up: 1 to 2 sets of 5 to 8 reps. Then 1 work set of 1 rep.');
+  assert.deepStrictEqual(by('Seated calf raise').detail.target, { sets: 3, reps: 12 });
+  assert.match(by('Seated calf raise').notes, /Then 3 work sets of 12 to 15 reps\.$/);
+  assert.strictEqual(by('Seated calf raise').core, true, 'calves are core by name, not by line');
+  // One without numbers keeps the session rule.
+  assert.deepStrictEqual(by('Leg extension').detail.target, { sets: 2, reps: 12 });
+  assert.strictEqual(by('Leg extension').notes, C.PROGRAM_WORDING ? C.PROGRAM_WORDING.rest : by('Leg extension').notes);
+  // Every item still passes the plan's own check.
+  for (const it of items) assert.ok(C.normalizeItem(Object.assign({ id: C.newId ? C.newId() : 'x1' }, it)), it.name);
+  // The coach is told the numbers.
+  assert.match(C.programLines(p, [0])[1], /Leg press \(main lift\) 3 x 10 \[Feet high\], Leg curl 1 x 1, Seated calf raise 3 x 12-15, Leg extension\./);
+  assert.strictEqual(C.programProblems({ name: 'M', sessions: [{ name: 'Lower A', exercises: ['Bench press: heavy'] }] })[0],
+    'Lower A, "Bench press: heavy": write the sets and reps after the colon, like 3 x 10, 3 x 8-12, 3 x AMRAP or 3 x 30 sec.');
+});
+
+test('a program writes each kind of set the way the app tracks it, with one warm-up wording', () => {
+  const p = { name: 'Styles', sessions: [{ name: 'A', exercises: ['Bench press: 3 x 8-10', 'Push-up: 3 x AMRAP', 'Curls: 2 x to failure', 'Plank: 3 x 90 sec | Squeeze', 'Single-arm row: 3 x 10 each side', 'Lat pulldown'] }] };
+  const made = C.programItems(p, [2]);
+  assert.strictEqual(made.ok, true);
+  const by = n => made.items.find(i => i.name === n);
+  const main = 'Warm-up: 3 to 4 sets of 5 to 8 reps, starting very light and climbing.', rest = 'Warm-up: 1 to 2 sets of 5 to 8 reps.';
+  assert.strictEqual(by('Bench press').notes, main + ' Then 3 work sets of 8 to 10 reps.');
+  assert.strictEqual(by('Push-up').notes, rest + ' Then 3 work sets of as many reps as possible.');
+  assert.deepStrictEqual(by('Push-up').detail, { metric: 'sets_reps_weight', target: { sets: 3 } });
+  assert.strictEqual(by('Curls').notes, rest + ' Then 2 work sets to failure.');
+  assert.strictEqual(by('Single-arm row').notes, rest + ' Then 3 work sets of 10 reps on each side.');
+  // The same warm-up words on an exercise that keeps the session rule.
+  assert.strictEqual(by('Lat pulldown').notes, rest + ' Then 2 work sets of 12 to 20 reps.');
+  assert.strictEqual(C.programItems({ name: 'S', sessions: [{ name: 'A', exercises: ['Squat'] }] }, [0]).items[1].notes, main + ' Then 2 work sets of 8 to 15 reps.');
+  // A timed set is tracked as a time, with no warm-up reps and no reps in reserve.
+  assert.deepStrictEqual(by('Plank').detail, { metric: 'sets_duration', target: { sets: 3, minutes: 1, seconds: 30 } });
+  assert.strictEqual(by('Plank').notes, '3 work sets of 90 seconds. Squeeze.');
+  // "Reps in reserve" is not said beside a set taken to its end.
+  assert.strictEqual(by('Bench press').trainerNotes, 'Two or three reps in reserve.');
+  assert.strictEqual(by('Lat pulldown').trainerNotes, 'Two or three reps in reserve.');
+  for (const n of ['Push-up', 'Curls', 'Plank']) assert.ok(!by(n).trainerNotes, n);
+  // Every item passes the plan's own check and survives it whole.
+  const kept = C.normalizeItems(made.items.map((it, i) => Object.assign({ id: 'x' + i }, it)));
+  assert.strictEqual(kept.length, made.items.length);
+  assert.deepStrictEqual(kept.find(i => i.name === 'Plank').detail.target, { sets: 3, minutes: 1, seconds: 30 });
+  assert.match(C.programLines(p, [2])[1], /Bench press \(main lift\) 3 x 8-10, Push-up 3 x AMRAP, Curls 2 x to failure, Plank 3 x 90 sec \[Squeeze\], Single-arm row 3 x 10 each side, Lat pulldown\./);
+});
+
+test('a session holds twenty exercises, and still two core movements', () => {
+  const p = C.normalizeProgram({ name: 'Long', sessions: [{ name: 'A', exercises: Array.from({ length: 23 }, (x, i) => 'Lift ' + (i + 1)), core: ['a', 'b', 'c'] }] });
+  assert.strictEqual(p.sessions[0].exercises.length, 20);
+  assert.strictEqual(p.sessions[0].core.length, 2);
+  const items = C.programItems(p, [0]).items;
+  assert.strictEqual(items.filter(i => i.kind === 'exercise').length, 21, 'the band warm-up and twenty lifts');
+  assert.strictEqual(items.filter(i => /^Core:/.test(i.name)).length, 19, 'a core set for each gap');
+});

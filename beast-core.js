@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.34.0';
+  var VERSION = '2.35.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -4047,10 +4047,20 @@ var BeastCore = (function () {
      The first exercise of a session is its main lift. `lower` marks a lower
      day. `core` is the session's two movements done between exercises.
 
-     A program holds no sets, reps or warm-up: those are the session rules in
-     the methods file, section 4, and programItems writes them the same way
-     for every program. So a new program is only a list of names. */
-  var MAX_PROGRAM_NAME = 80, MAX_PROGRAM_FOR = 200, MAX_PROGRAM_SESSIONS = 7, MAX_SESSION_EXERCISES = 8;
+     A program need hold no sets, reps or warm-up: those are the session
+     rules in the methods file, section 4, and programItems writes them the
+     same way for every program. So a new program can be only a list of names.
+
+     2.35.0 (Chris, 2026-12-07, on loading his old programs): an exercise may
+     carry its own work sets, reps and a note, written on its line the way
+     Chris types it, in a file or in the dashboard's editor:
+         Leg press: 3 x 10 | Feet high
+         Lateral raise: 3 x 12-15
+         Leg curl | Slow on the way down
+     programExercise reads a line. An exercise with its own numbers uses them
+     in place of the session rule; one without keeps the rule. */
+  var MAX_PROGRAM_NAME = 80, MAX_PROGRAM_FOR = 200, MAX_PROGRAM_SESSIONS = 7, MAX_SESSION_EXERCISES = 20;
+  var MAX_EXERCISE_NOTE = 140, MAX_EXERCISE_SETS = 10, MAX_EXERCISE_REPS = 100, MAX_EXERCISE_SECONDS = 600;
   var PROGRAM_WARMUP = 'Band warm-up', PROGRAM_SLANT = 'Slant board squats';
   var PROGRAM_WARMUP_MINUTES = 8;
   // The words a client reads on a program's items. DRAFT wording, from
@@ -4059,18 +4069,101 @@ var BeastCore = (function () {
     warmUpper: 'Upper body bands. Light, never to failure.',
     warmLower: 'Lower body bands. Light, never to failure.',
     slant: 'For leg strength and knee health. A couple of bodyweight sets to start, on the lowest incline.',
-    main: 'Warm-up: 3 to 4 sets of 5 to 8 reps, starting very light and climbing. Then 2 work sets of 8 to 15 reps.',
-    rest: 'Warm-up: 1 to 2 sets of 5 to 8 reps. Then 2 work sets of 12 to 20 reps.',
+    // One warm-up wording, whether the work sets are the session rule's or
+    // the exercise's own (Chris, 2026-12-07: "the client only ever sees one
+    // warm-up wording"). `main` and `rest` are built from these below.
+    mainWarm: 'Warm-up: 3 to 4 sets of 5 to 8 reps, starting very light and climbing.',
+    restWarm: 'Warm-up: 1 to 2 sets of 5 to 8 reps.',
+    mainWork: 'Then 2 work sets of 8 to 15 reps.',
+    restWork: 'Then 2 work sets of 12 to 20 reps.',
     reserve: 'Two or three reps in reserve.',
     coreReps: '10 to 15 reps of each. Light. Stop a couple of reps short.',
     coreHolds: '20 to 30 seconds of each. Light.',
     coreMixed: '10 to 15 reps, or 20 to 30 seconds for the hold. Light. Stop a couple of reps short.'
   };
+  PROGRAM_WORDING.main = PROGRAM_WORDING.mainWarm + ' ' + PROGRAM_WORDING.mainWork;
+  PROGRAM_WORDING.rest = PROGRAM_WORDING.restWarm + ' ' + PROGRAM_WORDING.restWork;
   var PROGRAM_MAIN_REPS = 8, PROGRAM_REST_REPS = 12, PROGRAM_WORK_SETS = 2;
 
   function programText(v, max) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max); }
   function isHold(name) { return /plank|hold/i.test(String(name || '')); }
   function isCalves(name) { return /calf|calves/i.test(String(name || '')); }
+
+  /* One exercise line read: { name, sets, style, reps, repsTo, seconds,
+     secondsTo, eachSide, note, bad }.
+     "Leg press: 3 x 10 | Feet high" is 3 work sets of 10 reps with a note.
+     The styles Chris writes (2026-12-07), after the sets:
+         10            reps           8-12         a range of reps
+         AMRAP         as many as possible          to failure
+         30 sec        a timed set    8-10 each side
+     With no numbers, sets is 0 and the session rule applies. `bad` is true
+     when something follows the colon that is none of these, so
+     programProblems can say so. */
+  function programExercise(line) {
+    var t = programText(line, 400), bar = t.indexOf('|');
+    var note = bar === -1 ? '' : programText(t.slice(bar + 1), MAX_EXERCISE_NOTE);
+    var head = (bar === -1 ? t : t.slice(0, bar)).trim();
+    var out = { name: programText(head, MAX_PROGRAM_NAME), sets: 0, style: '', reps: 0, repsTo: 0, seconds: 0, secondsTo: 0, eachSide: false, note: note, bad: false };
+    var colon = head.indexOf(':');
+    if (colon === -1) return out;
+    var fail = function () { out.bad = true; return out; };
+    var m = /^(\d{1,2})\s*(?:x|×|sets? of|sets?)\s*(.+)$/i.exec(head.slice(colon + 1).trim());
+    if (!m) return fail();
+    var sets = Number(m[1]), rest = m[2].trim();
+    if (sets < 1 || sets > MAX_EXERCISE_SETS) return fail();
+    var side = /\s*(?:on\s+)?(?:each|per|a)\s+side$/i.exec(rest);
+    if (side) rest = rest.slice(0, side.index).trim();
+    var style = '', a = 0, b = 0, r;
+    if (/^(?:amrap|as many(?: reps)? as possible)$/i.test(rest)) style = 'amrap';
+    else if (/^(?:to )?failure$/i.test(rest)) style = 'failure';
+    else if ((r = /^(\d{1,3})(?:\s*(?:-|–|to)\s*(\d{1,3}))?\s*(?:s|secs?|seconds?)$/i.exec(rest))) {
+      style = 'seconds'; a = Number(r[1]); b = r[2] ? Number(r[2]) : 0;
+      if (a < 1 || a > MAX_EXERCISE_SECONDS || (b && (b <= a || b > MAX_EXERCISE_SECONDS))) return fail();
+    } else if ((r = /^(\d{1,3})(?:\s*(?:-|–|to)\s*(\d{1,3}))?(?:\s*reps?)?$/i.exec(rest))) {
+      style = 'reps'; a = Number(r[1]); b = r[2] ? Number(r[2]) : 0;
+      if (a < 1 || a > MAX_EXERCISE_REPS || (b && (b <= a || b > MAX_EXERCISE_REPS))) return fail();
+    } else return fail();
+    out.name = programText(head.slice(0, colon), MAX_PROGRAM_NAME);
+    out.sets = sets; out.style = style; out.eachSide = !!side;
+    if (style === 'reps') { out.reps = a; out.repsTo = b; }
+    if (style === 'seconds') { out.seconds = a; out.secondsTo = b; }
+    return out;
+  }
+
+  // "3 x 8-10 each side": an exercise's own sets, the short way Chris types
+  // them. Empty when it has none.
+  function programExerciseDose(e) {
+    if (!e || !e.sets) return '';
+    var what = e.style === 'amrap' ? 'AMRAP' : e.style === 'failure' ? 'to failure'
+      : e.style === 'seconds' ? e.seconds + (e.secondsTo ? '-' + e.secondsTo : '') + ' sec'
+      : e.reps + (e.repsTo ? '-' + e.repsTo : '');
+    return e.sets + ' x ' + what + (e.eachSide ? ' each side' : '');
+  }
+
+  // The same sets as the client reads them: "Then 3 work sets of 8 to 10
+  // reps on each side."
+  function programExerciseWords(e) {
+    if (!e || !e.sets) return '';
+    var what = e.style === 'amrap' ? 'of as many reps as possible' : e.style === 'failure' ? 'to failure'
+      : e.style === 'seconds' ? 'of ' + e.seconds + (e.secondsTo ? ' to ' + e.secondsTo : '') + ' second' + (e.seconds === 1 && !e.secondsTo ? '' : 's')
+      : 'of ' + e.reps + (e.repsTo ? ' to ' + e.repsTo : '') + ' rep' + (e.reps === 1 && !e.repsTo ? '' : 's');
+    return 'Then ' + e.sets + ' work set' + (e.sets === 1 ? '' : 's') + ' ' + what + (e.eachSide ? ' on each side' : '') + '.';
+  }
+
+  // What the app tracks for those sets: reps and weight, or a time for a hold.
+  function programExerciseDetail(e) {
+    if (e.style === 'seconds') {
+      return { metric: 'sets_duration', target: { sets: e.sets, minutes: Math.floor(e.seconds / 60), seconds: e.seconds % 60 } };
+    }
+    return { metric: 'sets_reps_weight', target: e.style === 'reps' ? { sets: e.sets, reps: e.reps } : { sets: e.sets } };
+  }
+
+  // The same exercise written back as one tidy line.
+  function programExerciseLine(e) {
+    if (!e || !e.name) return '';
+    var dose = programExerciseDose(e);
+    return e.name + (dose ? ': ' + dose : '') + (e.note ? ' | ' + e.note : '');
+  }
 
   // A program rebuilt field by field. Never null: the editor shows what is
   // there, and programProblems says what is missing.
@@ -4082,8 +4175,11 @@ var BeastCore = (function () {
         return (Array.isArray(list) ? list : []).map(function (n) { return programText(n, MAX_PROGRAM_NAME); })
           .filter(Boolean).slice(0, max);
       };
+      var lines = (Array.isArray(s.exercises) ? s.exercises : []).map(function (n) {
+        return programExerciseLine(programExercise(n));
+      }).filter(Boolean).slice(0, MAX_SESSION_EXERCISES);
       return { name: programText(s.name, MAX_PROGRAM_NAME), lower: s.lower === true,
-        exercises: names(s.exercises, MAX_SESSION_EXERCISES), core: names(s.core, 2) };
+        exercises: lines, core: names(s.core, 2) };
     });
     var week = (Array.isArray(p.week) ? p.week : []).map(Number).filter(function (i) {
       return Number.isInteger(i) && i >= 0 && i < sessions.length;
@@ -4105,6 +4201,11 @@ var BeastCore = (function () {
       else if (seen[s.name.toLowerCase()]) out.push('Two sessions are named ' + s.name + '. Each needs its own name.');
       seen[s.name.toLowerCase()] = true;
       if (!s.exercises.length) out.push(label + ' needs at least one exercise.');
+      s.exercises.forEach(function (line) {
+        var e = programExercise(line);
+        if (e.bad) out.push(label + ', "' + line + '": write the sets and reps after the colon, like 3 x 10, 3 x 8-12, 3 x AMRAP or 3 x 30 sec.');
+        else if (!e.name) out.push(label + ': an exercise has sets and reps but no name.');
+      });
       if (s.core.length === 1) out.push(label + ' has one core movement. Give two, or none.');
     });
     p.sessions.forEach(function (s, i) {
@@ -4159,11 +4260,20 @@ var BeastCore = (function () {
         items.push(slant);
         lifts++;
       }
-      s.exercises.forEach(function (name, i) {
-        var ex = base(name, 'exercise', i === 0 || isCalves(name));
-        ex.detail = { metric: 'sets_reps_weight', target: { sets: PROGRAM_WORK_SETS, reps: i === 0 ? PROGRAM_MAIN_REPS : PROGRAM_REST_REPS } };
-        ex.notes = i === 0 ? W.main : W.rest;
-        ex.trainerNotes = W.reserve;
+      s.exercises.forEach(function (line, i) {
+        var e = programExercise(line);
+        var ex = base(e.name, 'exercise', i === 0 || isCalves(e.name));
+        ex.detail = e.sets ? programExerciseDetail(e)
+          : { metric: 'sets_reps_weight', target: { sets: PROGRAM_WORK_SETS, reps: i === 0 ? PROGRAM_MAIN_REPS : PROGRAM_REST_REPS } };
+        // Its own numbers: the usual warm-up, then the work sets as written.
+        // A timed set (a plank, a carry) has no warm-up sets of reps and no
+        // reps in reserve, so it says only what it is.
+        ex.notes = !e.sets ? (i === 0 ? W.main : W.rest)
+          : e.style === 'seconds' ? programExerciseWords(e).replace(/^Then /, '')
+          : (i === 0 ? W.mainWarm : W.restWarm) + ' ' + programExerciseWords(e);
+        if (e.note) ex.notes += ' ' + e.note + (/[.!?]$/.test(e.note) ? '' : '.');
+        // "Reps in reserve" would contradict a set taken to its end.
+        if (!e.sets || e.style === 'reps') ex.trainerNotes = W.reserve;
         items.push(ex);
         lifts++;
       });
@@ -4189,7 +4299,11 @@ var BeastCore = (function () {
     p.week.forEach(function (si, i) {
       var s = p.sessions[si];
       out.push((withDays ? DAYS[d[i]] : 'Day ' + (i + 1)) + ': ' + s.name + (s.lower ? ' (lower day)' : '') + '. ' +
-        s.exercises.map(function (n, j) { return n + (j === 0 ? ' (main lift)' : ''); }).join(', ') + '.' +
+        s.exercises.map(function (n, j) {
+          var e = programExercise(n);
+          return e.name + (j === 0 ? ' (main lift)' : '') +
+            (e.sets ? ' ' + programExerciseDose(e) : '') + (e.note ? ' [' + e.note + ']' : '');
+        }).join(', ') + '.' +
         (s.core.length === 2 ? ' Core between exercises: ' + s.core.join(', ') + '.' : ''));
     });
     return out;
@@ -4830,7 +4944,7 @@ var BeastCore = (function () {
     encodePayload: encodePayload, decodePayload: decodePayload, extractCode: extractCode,
     packItem: packItem, unpackItem: unpackItem, shareUrlLength: shareUrlLength, linkFromText: linkFromText, needsInstallFirst: needsInstallFirst, heldWelcomeFits: heldWelcomeFits, welcomeOnFile: welcomeOnFile, STARTS: STARTS, STARTS_WORDING: STARTS_WORDING, startPoints: startPoints, heldStartsFit: heldStartsFit, welcomeStamp: welcomeStamp, iosSafari: iosSafari, hasAppHistory: hasAppHistory,
     validateDraft: validateDraft, mergeDraft: mergeDraft,
-    normalizeProgram: normalizeProgram, programProblems: programProblems, programDays: programDays, programWeekText: programWeekText,
+    normalizeProgram: normalizeProgram, programExercise: programExercise, programExerciseLine: programExerciseLine, programExerciseDose: programExerciseDose, programExerciseWords: programExerciseWords, programProblems: programProblems, programDays: programDays, programWeekText: programWeekText,
     programItems: programItems, programLines: programLines, isLiftItem: isLiftItem, withProgram: withProgram,
     nutritionTargets: nutritionTargets, normalizeTargets: normalizeTargets, targetsLines: targetsLines, mealDayCheck: mealDayCheck,
     // Goals with steps and finding the time (goals brief, draft 3).
