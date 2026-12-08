@@ -2749,7 +2749,12 @@ test('targets: the kept numbers are tidied, and the coach\'s block says to use t
 });
 
 test('targets: a plan\'s meals are added up a day at a time and held against them', () => {
-  const meal = (name, calories, protein, over) => Object.assign({ name, kind: 'meal', group: 'Lunch', detail: { food: 'x', calories, protein } }, over);
+  // addedAt is fixed, so the week of 7 Dec 2026 still counts after that day
+  // has passed. Without it, a meal is treated as added today and drops off
+  // any earlier date.
+  const meal = (name, calories, protein, over) => Object.assign({
+    name, kind: 'meal', group: 'Lunch', detail: { food: 'x', calories, protein }, addedAt: '2026-01-01'
+  }, over);
   const items = C.normalizeItems([
     meal('Oats', 600, 40), meal('Chicken and rice', 700, 60), meal('Steak', 400, 50),
     meal('Protein shake, post-workout', 300, 50, { freq: 'weekly', days: [0, 2, 4] }),
@@ -2763,6 +2768,23 @@ test('targets: a plan\'s meals are added up a day at a time and held against the
   assert.strictEqual(C.mealDayCheck(items, { calories: 1760, protein: 150 }, '2026-12-07')[1].ok, false);
   assert.strictEqual(C.mealDayCheck(items, null, '2026-12-07')[1].ok, null, 'no targets: totals only');
   assert.deepStrictEqual(C.mealDayCheck([{ name: 'Squat', kind: 'exercise' }], { calories: 1700, protein: 150 }), [], 'no meals, nothing to say');
+});
+
+test('a food with a serving starts at one serving; one without stays at 100 g', () => {
+  const withServing = C.cleanFood({
+    name: 'Rolled oats', src: 'usda',
+    per100: { calories: 379, protein: 13.2, carbs: 67.7, fat: 6.5 },
+    serving: { grams: 40, label: '1/2 cup' }
+  });
+  assert.deepStrictEqual(C.foodDefaultAmount(withServing), { unit: 'serving', qty: 1 });
+  const noServing = C.cleanFood({
+    name: 'Chicken breast, cooked', src: 'usda',
+    per100: { calories: 165, protein: 31, carbs: 0, fat: 3.6 }
+  });
+  assert.deepStrictEqual(C.foodDefaultAmount(noServing), { unit: 'g', qty: 100 });
+  const typed = C.cleanFood({ name: 'Protein bar', own: { calories: 200, protein: 20, carbs: 22, fat: 7 } });
+  assert.deepStrictEqual(C.foodDefaultAmount(typed), { unit: 'serving', qty: 1 });
+  assert.deepStrictEqual(C.foodDefaultAmount(null), { unit: 'g', qty: 100 });
 });
 
 // ── 2.34.0: lifting programs (Chris, 2026-12-07: "a library of programs. That I can pick from") ──
