@@ -1099,7 +1099,8 @@ test('tier 3: Search asks which meal, and a recent food or saved meal logs again
   const meal = idOf(A, 'Breakfast');
   await tap(A, "chooseFoodMeal('" + meal + "')");
   assert.match(text(A.T.sheet()), /Breakfast/);
-  assert.match(text(A.T.sheet()), /Type at least 2 letters/);
+  assert.match(text(A.T.sheet()), /History/);
+  assert.doesNotMatch(text(A.T.sheet()), /In place of/);
 
   A.T.el('food-q').value = 'oats';
   await A.T.run('runFoodSearch()');
@@ -1113,7 +1114,7 @@ test('tier 3: Search asks which meal, and a recent food or saved meal logs again
   assert.ok(!A.T.html().includes('mopen'));
   await tap(A, "toggleMealCard('" + meal + "')");
   await tap(A, "openFoodAdd('" + meal + "')");
-  assert.match(text(A.T.sheet()), /Recent/);
+  assert.match(text(A.T.sheet()), /Foods you have logged/);
   assert.match(A.T.sheet(), /addRecentNow\(0\)/);
   await tap(A, 'addRecentNow(0)');
   const logged = A.T.saved().foodLog[TODAY];
@@ -1128,6 +1129,7 @@ test('tier 3: Search asks which meal, and a recent food or saved meal logs again
   A.openMealCard = meal;
   A.render();
   await tap(A, "openFoodAdd('" + meal + "')");
+  await tap(A, "setFoodSheetTab('meals')");
   assert.match(A.T.sheet(), /logSavedMeal\(0\)/);
   assert.match(text(A.T.sheet()), /Usual breakfast/);
   const before = A.T.saved().foodLog[TODAY].length;
@@ -1207,9 +1209,111 @@ test('tier 3: a tick logs the planned meal, untick removes it, and other foods a
   A.openMealCard = meal;
   A.go('food');
   await tap(A, "openFoodAdd('" + meal + "')");
-  assert.match(text(A.T.sheet()), /Same as yesterday/);
-  assert.match(text(A.T.sheet()), /Rolled oats/);
-  assert.match(A.T.sheet(), /Add all/);
+  await tap(A, "setFoodSheetTab('meals')");
+  assert.match(text(A.T.sheet()), /Copy previous meal/);
+  await tap(A, 'copyPreviousMeal()');
+  assert.ok(A.T.saved().foodLog[TODAY].some(f => f.name === 'Rolled oats' && f.meal === meal));
+});
+
+test('tier 3: the add sheet tabs, saved foods, and plus buttons stay on the meal that was opened', async () => {
+  const A = await open('day1Token');
+  const meal = idOf(A, 'Breakfast');
+  const breakfast = A.findItem(meal);
+  breakfast.name = 'Eggs, oats and blueberries';
+  breakfast.detail.food = 'Eggs, oats and blueberries';
+  const lunch = A.BeastCore.normalizeItem({
+    name: 'Chicken, rice and broccoli', kind: 'meal', group: 'Lunch', freq: 'daily', dueBy: '12:00',
+    detail: { food: 'Chicken, rice and broccoli', calories: 700, protein: 50, carbs: 60, fat: 12 }
+  });
+  A.state.items.push(lunch);
+  A.go('food');
+  A.openMealCard = meal;
+  A.render();
+  assert.match(A.T.html(), new RegExp("openFoodAdd\\('" + meal + "'\\)"));
+  assert.match(text(A.T.html()), /Eggs, oats and blueberries/);
+  await tap(A, "openFoodAdd('" + meal + "')");
+  assert.strictEqual(A.T.el('food-sheet-title').textContent, 'Breakfast');
+  assert.doesNotMatch(text(A.T.sheet()), /Chicken, rice and broccoli/);
+  assert.doesNotMatch(text(A.T.sheet()), /In place of/);
+  assert.match(text(A.T.sheet()), /History/);
+  assert.match(text(A.T.sheet()), /My Foods/);
+
+  await tap(A, "setFoodSheetTab('meals')");
+  assert.match(text(A.T.sheet()), /Create meal/);
+  assert.match(text(A.T.sheet()), /Copy previous meal/);
+  assert.match(A.T.sheet(), /sheetab on[\s\S]*My Meals|My Meals[\s\S]*sheetab on/);
+  await tap(A, "setFoodSheetTab('recipes')");
+  assert.match(text(A.T.sheet()), /Create recipe/);
+  assert.match(A.T.sheet(), /openRecipe\(true\)/);
+  assert.doesNotMatch(text(A.T.sheet()), /Make a recipe/);
+  await tap(A, "setFoodSheetTab('foods')");
+  assert.match(text(A.T.sheet()), /Create food/);
+  assert.match(text(A.T.sheet()), /Foods you entered yourself/);
+
+  const oldDay = A.BeastCore.addDays(TODAY, -3);
+  const oldEntry = { id: 'old1', meal: meal, key: 'own|jym-protein-powder|', name: 'JYM Protein Powder', brand: '', qty: 1, unit: 'serving', amount: '1 scoop', calories: 160, protein: 24, carbs: 6, fat: 3.5, at: null };
+  const oldCopy = JSON.stringify(oldEntry);
+  A.state.foodLog = A.state.foodLog || {};
+  A.state.foodLog[oldDay] = [oldEntry];
+  A.migrateMyFoods();
+  A.migrateMyFoods();
+  assert.strictEqual(A.state.myFoods.filter(f => f.name === 'JYM Protein Powder').length, 1);
+  assert.strictEqual(JSON.stringify(A.state.foodLog[oldDay][0]), oldCopy, 'the old log line is not rewritten');
+  A.setFoodSheetTab('foods');
+  assert.match(text(A.T.sheet()), /JYM Protein Powder/);
+  const before = (A.state.foodLog[TODAY] || []).length;
+  await tap(A, 'logMyFood(0)');
+  const logged = A.T.saved().foodLog[TODAY];
+  assert.strictEqual(logged.length, before + 1);
+  assert.strictEqual(logged[logged.length - 1].name, 'JYM Protein Powder');
+  assert.strictEqual(logged[logged.length - 1].meal, meal);
+
+  A.openFoodOwn();
+  A.T.el('own-name').value = 'Homemade granola';
+  A.T.el('own-cal').value = '240';
+  A.T.el('own-pro').value = '6';
+  A.T.el('own-carb').value = '32';
+  A.T.el('own-fat').value = '10';
+  A.T.el('own-n').value = '1';
+  A.saveOwnFood();
+  assert.strictEqual(A.state.myFoods.filter(f => f.name === 'Homemade granola').length, 1);
+  A.openFoodOwn();
+  A.T.el('own-name').value = 'Homemade granola';
+  A.T.el('own-cal').value = '240';
+  A.T.el('own-pro').value = '6';
+  A.T.el('own-carb').value = '32';
+  A.T.el('own-fat').value = '10';
+  A.T.el('own-n').value = '1';
+  A.saveOwnFood();
+  assert.strictEqual(A.state.myFoods.filter(f => f.name === 'Homemade granola').length, 1, 'the same food is not saved twice');
+
+  const y = A.BeastCore.addDays(TODAY, -1);
+  A.findItem(meal).addedAt = y;
+  A.state.foodLog[y] = [A.BeastCore.foodEntry(food(A, FOODS.oats), 1, 'serving', { meal: meal, id: 'yy' })];
+  A.openFoodAdd(meal, true);
+  A.setFoodSheetTab('meals');
+  const had = A.T.saved().foodLog[TODAY].length;
+  await tap(A, 'copyPreviousMeal()');
+  assert.ok(A.T.saved().foodLog[TODAY].length > had);
+  assert.ok(A.T.saved().foodLog[TODAY].some(f => f.name === 'Rolled oats' && f.meal === meal));
+
+  const chili = A.BeastCore.cleanFood({ name: 'Turkey chili', own: { calories: 410, protein: 38, carbs: 20, fat: 12 } });
+  A.state.recipes = [{ name: 'Turkey chili', servings: 4, items: [], food: chili }];
+  A.openFoodAdd(meal, true);
+  A.setFoodSheetTab('recipes');
+  const beforeRecipe = A.T.saved().foodLog[TODAY].length;
+  await tap(A, 'logRecipeNow(0)');
+  const withRecipe = A.T.saved().foodLog[TODAY];
+  assert.strictEqual(withRecipe.length, beforeRecipe + 1);
+  assert.strictEqual(withRecipe[withRecipe.length - 1].name, 'Turkey chili');
+  assert.strictEqual(withRecipe[withRecipe.length - 1].meal, meal);
+
+  A.openMealCard = lunch.id;
+  A.go('food');
+  await tap(A, "openFoodAdd('" + lunch.id + "')");
+  assert.strictEqual(A.T.el('food-sheet-title').textContent, 'Lunch');
+  assert.doesNotMatch(text(A.T.sheet()), /In place of/);
+  assert.doesNotMatch(text(A.T.sheet()), /Eggs, oats and blueberries/);
 });
 
 test('tier 3: search waits after typing, ignores a late answer, and names the source', async () => {

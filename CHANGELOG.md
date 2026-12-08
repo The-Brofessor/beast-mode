@@ -8,7 +8,7 @@ The Food tab uses slim meal rows.
 - An open tick is the accent colour. A ticked meal turns red and stays where it is.
 - Ticking a meal that has nothing else logged records the planned meal itself. Ticking again removes that record. If other foods are already logged there, the tick only marks the meal done, so the numbers are not counted twice.
 - Tap the row to open it. It shows what the meal is, Log what you ate, and Same as yesterday when yesterday had foods for that meal.
-- Log what you ate opens with yesterday's foods at the top, an Add all button, then foods logged before, each with a plus.
+- Log what you ate opens on the meal you tapped. It has four tabs: History, My Meals, My Recipes, and My Foods. History is foods you have logged. My Meals can copy yesterday and lists meals you saved. My Recipes is where you make a recipe. My Foods keeps foods you type in, including ones already in an older log, and does not write over that log.
 - Search, Scan and Photo keep a small icon. The day's totals still update when a meal is ticked or unticked.
 
 ## 2.36.0

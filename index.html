@@ -320,7 +320,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .shead { display: flex; align-items: center; height: 44px; position: relative; margin-bottom: 4px; }
 .shead .back { width: 40px; height: 40px; display: grid; place-items: center; color: var(--acc); margin-left: -8px; padding: 0; }
 .shead .back svg { width: 26px; height: 26px; }
-.shead .stitle { position: absolute; left: 36px; right: 36px; text-align: center; font: 700 22px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; pointer-events: none; }
+.shead .stitle { position: absolute; left: 36px; right: 36px; text-align: center; font: 700 24px/1 var(--display); text-transform: uppercase; letter-spacing: .03em; pointer-events: none; }
 .ycard { border: 1.5px solid var(--acc); background: var(--surface); border-radius: 16px; padding: 14px 14px 6px; margin: 4px 0 12px; }
 .yhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .yhead .yt { display: flex; align-items: center; gap: 8px; font: 700 18px/1 var(--display); text-transform: uppercase; letter-spacing: .03em; color: var(--acc); }
@@ -335,9 +335,38 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .kcal { white-space: nowrap; font-size: 13px; color: var(--text2); }
 .kcal b { font: 700 19px/1 var(--display); color: var(--text); }
 .ytot { display: flex; justify-content: space-between; padding: 10px 0 8px; border-top: 1px solid var(--acc-line); font-size: 13.5px; font-weight: 700; }
-.plus { flex: 0 0 32px; width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--acc); display: grid; place-items: center; color: var(--acc); padding: 0; }
-.plus svg { width: 17px; height: 17px; stroke-width: 2.4; }
+.plus { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--acc); display: grid; place-items: center; color: var(--acc); padding: 0; }
+.plus svg { width: 18px; height: 18px; stroke-width: 2.4; }
 .rhead { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin: 16px 2px 0; }
+.searchrow { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+.searchrow .foodsearch { flex: 1; min-width: 0; margin: 0; height: 48px; border-radius: 12px; background: var(--surface2); display: flex; align-items: center; gap: 10px; padding: 0 14px; color: var(--text3); }
+.searchrow .foodsearch svg.i { width: 19px; height: 19px; }
+.searchrow .foodsearch input { flex: 1; min-width: 0; height: 46px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.searchrow .foodsearch input:focus { border-color: transparent; }
+.searchrow .go { flex: 0 0 auto; height: 48px; padding: 0 18px; border-radius: 12px; background: var(--acc); color: var(--on-acc); font: 700 19px/1 var(--display); letter-spacing: .05em; text-transform: uppercase; }
+.scanbar { margin-top: 8px; width: 100%; height: 48px; border-radius: 12px; background: var(--surface2); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--text); }
+.scanbar svg.i { width: 19px; height: 19px; color: var(--acc); }
+.sheettabs { display: flex; margin-top: 16px; border-bottom: 1px solid var(--line); }
+.sheetab { flex: 1; min-width: 0; text-align: center; padding: 0 0 11px; font: 700 17px/1 var(--display); text-transform: uppercase; letter-spacing: .03em; color: var(--text3); position: relative; white-space: nowrap; }
+.sheetab.on { color: var(--text); }
+.sheetab.on::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--acc); }
+.sheettiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.sheettile { height: 64px; border-radius: 14px; background: var(--acc-soft); border: 1.5px solid var(--acc); display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 8px; text-align: center; font: 700 16px/1 var(--display); text-transform: uppercase; letter-spacing: .03em; color: var(--text); white-space: nowrap; }
+.sheettile svg.i { width: 20px; height: 20px; color: var(--acc); flex: 0 0 auto; }
+.sheetscroll { min-height: 0; }
+.sheetlist { margin-top: 18px; }
+.sheettiles + .sheetlist { margin-top: 10px; }
+.sheetlist .fitem { padding: 11px 0; }
+.sheetlist .lhead + .fitem { border-top: 0; }
+.sheetfoot { margin-top: 18px; }
+.sheetfoot .btn { height: 52px; padding: 0 14px; margin-top: 10px; text-transform: uppercase; letter-spacing: .05em; font: 700 21px/1 var(--display); }
+.sheetfoot .btn.sec { margin-top: 0; }
+.sheetlist .lhead { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin: 0 2px 2px; display: flex; justify-content: space-between; gap: 8px; }
+.sheetlist .lhead em { font-style: normal; letter-spacing: .02em; font-weight: 600; text-transform: none; }
+.modal.foodsheet { overflow: hidden; padding: 0; background: var(--bg); }
+.modal.foodsheet > div { background: var(--bg); border-radius: 0; margin: 0; max-width: none; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+.modal.foodsheet .sheetscroll { flex: 1 1 auto; overflow-y: auto; }
+.modal.foodsheet .sheetfoot { flex: 0 0 auto; margin-top: 0; padding-top: 12px; border-top: 1px solid var(--line); }
 /* Recent foods and saved meals. Hidden by the page when there are none.
    The row scrolls sideways so eight chips still fit a phone. */
 .recentstrip { display: flex; gap: 8px; align-items: center; overflow-x: auto; margin: 0 0 12px; padding-bottom: 4px; }
@@ -1243,6 +1272,7 @@ function load() {
     state.budget = cleanBudget(state.budget);
     // Errors are counted by the day (item 41): another day's count is over.
     if (state.errors && state.errors.date !== BeastCore.todayLocal()) delete state.errors;
+    migrateMyFoods();
   }
 }
 
@@ -3586,12 +3616,12 @@ function copyDay(t) {
   else toast('Could not copy');
 }
 
-function showSheet(html) {
+function showSheet(html, full) {
   // A tap on the dimmed area closes the sheet, as on every phone.
   stopFoodScan();   // the camera never outlives the scan sheet
   stopFoodSearchTimer();
   document.getElementById('sheet').innerHTML =
-    '<div class="modal" onclick="if(event.target===this)closeSheet()"><div>' + html + '</div></div>';
+    '<div class="modal' + (full ? ' foodsheet' : '') + '" onclick="if(event.target===this)closeSheet()"><div>' + html + '</div></div>';
 }
 function closeSheet() {
   stopFoodScan();
@@ -6101,9 +6131,14 @@ var FOOD_WORDING = {
   sourceOffCredit: 'Open Food Facts (ODbL)',
   whichMeal: 'Which meal?', whichMealText: 'This goes with that meal.',
   recentStrip: 'Recent',
-  sameHead: 'Same as yesterday', addAll: 'Add all', totalWord: 'Total',
-  yesterdayMeal: 'What you logged for this meal yesterday',
-  yesterdayExtra: 'What you logged as extras yesterday',
+  tabHistory: 'History', tabMeals: 'My Meals', tabRecipes: 'My Recipes', tabFoods: 'My Foods',
+  loggedHead: 'Foods you have logged', newest: 'Newest first', lastTime: 'Last time: ',
+  createMeal: 'Create meal', copyPrev: 'Copy previous meal', savedMealsHead: 'Your saved meals',
+  createRecipe: 'Create recipe', yourRecipesHead: 'Your recipes',
+  createFood: 'Create food', myFoodsHead: 'Foods you entered yourself',
+  nothingYesterday: 'Nothing was logged for this meal yesterday.',
+  needFoodsFirst: 'Log what you ate first, then you can save it as a meal.',
+  perServingShort: ' per serving', foodsWord: ' foods', foodWord: ' food',
   searchHint: 'Type at least 2 letters.',
   per100: 'Per 100 g: ', perServing: 'Per serving: ', last: 'Last time: ',
   howMuch: 'How much?', servings: 'servings', grams: 'grams', ounces: 'ounces',
@@ -6155,6 +6190,7 @@ var FOOD_WORDING = {
   noLinkScan: 'Looking up a barcode needs your coach link set up on this phone. You can still enter the food yourself.'
 };
 var foodCtx = { meal: '' };                 // the meal the food is going under
+var foodSheetTab = 'history';               // History, My Meals, My Recipes, My Foods
 var foodChoices = { r: [], m: [] };         // r: search results, m: foods logged before
 var foodPicked = null;                      // { food, qty, unit } on the amount sheet
 var foodQuery = '';
@@ -6225,9 +6261,128 @@ function addRecentNow(i) {
   if (!food || !logFood(food, r.qty, r.unit)) { toast(FOOD_WORDING.needAmount); return; }
   foodDone();
 }
-function openFoodAdd(mealId) {
+function mealCall(id) { return '\'' + attr(id || '') + '\''; }
+function reopenFood() { return 'openFoodAdd(' + mealCall(foodCtx.meal) + ')'; }
+function calBits(m) {
+  var n = function (v) { return Math.round(Number(v) || 0); };
+  return n(m && m.calories) + ' cal, ' + n(m && m.protein) + ' g protein, ' + n(m && m.carbs) + ' g carbs, ' + n(m && m.fat) + ' g fat';
+}
+function keepMyFood(raw) {
+  var food = BeastCore.cleanFood(raw);
+  if (!food || food.src !== 'own' || food.key.indexOf('plan|') === 0) return;
+  var rest = (state.myFoods || []).filter(function (f) { return f && f.key !== food.key; });
+  state.myFoods = [food].concat(rest).slice(0, 80);
+}
+// Foods typed in by hand, gathered once from older logs. The log itself is not changed.
+function migrateMyFoods() {
+  if (!state) return;
+  var seen = {}, out = [], before = (state.myFoods || []).length;
+  function add(raw) {
+    var food = BeastCore.cleanFood(raw);
+    if (!food || food.src !== 'own' || String(food.key).indexOf('plan|') === 0) return;
+    if (seen[food.key]) return;
+    seen[food.key] = true;
+    out.push(food);
+  }
+  (state.myFoods || []).forEach(add);
+  (state.foods || []).forEach(function (r) { if (r && r.food) add(r.food); });
+  Object.keys(state.foodLog || {}).forEach(function (day) {
+    (state.foodLog[day] || []).forEach(function (e) {
+      if (!e || String(e.key || '').indexOf('own|') !== 0) return;
+      var qty = Number(e.qty), div = qty > 0 && qty <= 20 ? qty : 1;
+      var one = function (n) { return Math.round((Number(n) || 0) / div * 10) / 10; };
+      add({ key: e.key, name: e.name, brand: e.brand, own: { calories: Math.round((Number(e.calories) || 0) / div), protein: one(e.protein), carbs: one(e.carbs), fat: one(e.fat) }, more: e.more });
+    });
+  });
+  state.myFoods = out;
+  // Written on its own. save() would also send the day's numbers, and this
+  // runs while the app is opening, before the client has done anything.
+  if (out.length !== before) persist();
+}
+function plusRow(name, sub, click, label) {
+  return '<div class="fitem"><div class="fn"><b>' + esc(name) + '</b><small>' + esc(sub) + '</small></div>' +
+    '<button class="plus" aria-label="' + attr(label) + '" onclick="' + click + '">' + icon('plus') + '</button></div>';
+}
+function historyTab() {
+  var W = FOOD_WORDING, rows = [];
+  (state.foods || []).forEach(function (r, i) {
+    if (rows.length >= 20) return;
+    var food = r && BeastCore.cleanFood(r.food);
+    if (!food) return;
+    var macros = BeastCore.foodMacros(food, r.qty, r.unit);
+    var sub = W.lastTime + BeastCore.foodAmountText(food, r.qty, r.unit) + (macros ? ' \u00B7 ' + BeastCore.macroLine(macros) : '');
+    rows.push(plusRow(food.name, sub, 'addRecentNow(' + i + ')', 'Add ' + food.name));
+  });
+  return '<div class="sheetlist"><div class="lhead"><span>' + esc(W.loggedHead) + '</span><em>' + esc(W.newest) + '</em></div>' + rows.join('') + '</div>';
+}
+function mealsTab() {
+  var W = FOOD_WORDING, id = foodCtx.meal || '';
+  var rows = (state.savedMeals || []).map(function (m, i) {
+    var foods = savedMealFoods(m);
+    if (!foods.length) return '';
+    var t = savedMealTotal(foods);
+    var sub = foods.length + (foods.length === 1 ? W.foodWord : W.foodsWord) + ' \u00B7 ' + t.calories + ' cal, ' + t.protein + ' g protein';
+    return plusRow(m.name, sub, 'logSavedMeal(' + i + ')', 'Add ' + m.name);
+  }).join('');
+  return '<div class="sheettiles"><button class="sheettile" onclick="openMealSave(' + mealCall(id) + ')">' + icon('plus') + esc(W.createMeal) + '</button>' +
+    '<button class="sheettile" onclick="copyPreviousMeal()">' + icon('history') + esc(W.copyPrev) + '</button></div>' +
+    '<div class="sheetlist"><div class="lhead"><span>' + esc(W.savedMealsHead) + '</span></div>' + rows + '</div>';
+}
+function copyPreviousMeal() {
+  if (!yesterdayFoods(foodCtx.meal).length) { toast(FOOD_WORDING.nothingYesterday); return; }
+  copyFoodsFrom(foodCtx.meal);
+}
+function recipesTab() {
+  var W = FOOD_WORDING;
+  var rows = (state.recipes || []).map(function (r, i) {
+    var food = r && BeastCore.cleanFood(r.food);
+    if (!food || !food.own) return '';
+    var sub = (Number(r.servings) || 0) + ' servings \u00B7 ' + Math.round(food.own.calories) + ' cal' + W.perServingShort + ', ' + Math.round(food.own.protein) + ' g protein';
+    return plusRow(food.name, sub, 'logRecipeNow(' + i + ')', 'Add ' + food.name);
+  }).join('');
+  return '<div class="sheettiles"><button class="sheettile" onclick="openRecipe(true)">' + icon('plus') + esc(W.createRecipe) + '</button></div>' +
+    '<div class="sheetlist"><div class="lhead"><span>' + esc(W.yourRecipesHead) + '</span></div>' + rows + '</div>';
+}
+function logRecipeNow(i) {
+  var r = (state.recipes || [])[i], food = r && BeastCore.cleanFood(r.food);
+  if (!food || !logFood(food, 1, 'serving')) { toast(FOOD_WORDING.needAmount); return; }
+  foodDone();
+}
+function foodsTab() {
+  var W = FOOD_WORDING;
+  var rows = (state.myFoods || []).map(function (raw, i) {
+    var food = BeastCore.cleanFood(raw);
+    if (!food || !food.own) return '';
+    return plusRow(food.name, '1 serving \u00B7 ' + calBits(food.own), 'logMyFood(' + i + ')', 'Add ' + food.name);
+  }).join('');
+  return '<div class="sheettiles"><button class="sheettile" onclick="openFoodOwn()">' + icon('plus') + esc(W.createFood) + '</button></div>' +
+    '<div class="sheetlist"><div class="lhead"><span>' + esc(W.myFoodsHead) + '</span></div>' + rows + '</div>';
+}
+function logMyFood(i) {
+  var food = BeastCore.cleanFood((state.myFoods || [])[i]);
+  if (!food || !logFood(food, 1, 'serving')) { toast(FOOD_WORDING.needAmount); return; }
+  foodDone();
+}
+function sheetTabBody() {
+  if (foodSheetTab === 'meals') return mealsTab();
+  if (foodSheetTab === 'recipes') return recipesTab();
+  if (foodSheetTab === 'foods') return foodsTab();
+  return historyTab();
+}
+function setFoodSheetTab(name) {
+  foodSheetTab = name || 'history';
+  openFoodAdd(foodCtx.meal, true);
+}
+function sheetTabRow() {
+  var W = FOOD_WORDING, tabs = [['history', W.tabHistory], ['meals', W.tabMeals], ['recipes', W.tabRecipes], ['foods', W.tabFoods]];
+  return '<div class="sheettabs">' + tabs.map(function (t) {
+    return '<button class="sheetab' + (foodSheetTab === t[0] ? ' on' : '') + '" onclick="setFoodSheetTab(\'' + t[0] + '\')">' + esc(t[1]) + '</button>';
+  }).join('') + '</div>';
+}
+function openFoodAdd(mealId, keepTab) {
   var W = FOOD_WORDING, it = mealId ? findItem(mealId) : null;
   foodCtx = { meal: it ? it.id : '' };
+  if (!keepTab) foodSheetTab = 'history';
   foodChoices.m = (state.foods || []).filter(function (r) { return r && BeastCore.cleanFood(r.food); }).slice(0, 12);
   var q = (foodQuery || '').trim();
   if (recipeMode) {
@@ -6236,7 +6391,7 @@ function openFoodAdd(mealId) {
       '<div class="foodsearch"><input id="food-q" maxlength="60" enterkeyhint="search" autocomplete="off" placeholder="' + attr(W.searchPh) + '" value="' + attr(foodQuery) +
         '" oninput="queueFoodSearch()" onkeydown="if(event.key===\'Enter\')runFoodSearch()"><button onclick="runFoodSearch()">' + esc(W.search) + '</button></div>' +
       (window.BeastBarcode ? '<button class="btn sec" style="margin-top:8px" onclick="openFoodScan()">' + esc(W.scan) + '</button>' : '') +
-      '<div class="foodpick" id="food-results">' + (q.length >= 2 ? foodPickList('r', W.found) : foodSearchHintHtml()) + '</div>' +
+      '<div class="foodpick" id="food-results">' + (q.length >= 2 ? foodPickList('r', W.found) : (q.length ? foodSearchHintHtml() : '')) + '</div>' +
       '<div class="foodpick">' + foodPickList('m', W.recent) + '</div>' +
       '<button class="btn sec" style="margin-top:16px" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
       '<button class="btn" onclick="openRecipe()">' + esc(W.back) + '</button>');
@@ -6244,17 +6399,16 @@ function openFoodAdd(mealId) {
   }
   var title = it ? (it.group || it.name) : W.extras;
   showSheet('<div class="shead"><button class="back" aria-label="' + attr(W.back) + '" onclick="foodDone()">' + icon('prev') + '</button>' +
-    '<div class="stitle">' + esc(title) + '</div></div>' +
-    '<div class="foodsearch">' + icon('search') + '<input id="food-q" maxlength="60" enterkeyhint="search" autocomplete="off" placeholder="' + attr(W.searchPh) + '" value="' + attr(foodQuery) +
-      '" oninput="queueFoodSearch()" onkeydown="if(event.key===\'Enter\')runFoodSearch()"><button onclick="runFoodSearch()">' + esc(W.search) + '</button></div>' +
-    yesterdayCard(it ? it.id : '') +
-    '<div class="foodpick" id="food-results">' + (q.length >= 2 ? foodPickList('r', W.found) : foodSearchHintHtml()) + '</div>' +
-    recentPlusList() +
-    savedMealList() + recipeList() +
-    (window.BeastBarcode ? '<button class="btn sec" style="margin-top:8px" onclick="openFoodScan()">' + esc(W.scan) + '</button>' : '') +
-    '<button class="btn sec" style="margin-top:8px" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
-    '<button class="btn sec" onclick="openRecipe(true)">' + esc(W.recipe) + '</button>' +
-    '<button class="btn" onclick="foodDone()">' + esc(W.back) + '</button>');
+    '<div class="stitle" id="food-sheet-title">' + esc(title) + '</div></div>' +
+    '<div class="searchrow"><div class="foodsearch">' + icon('search') + '<input id="food-q" maxlength="60" enterkeyhint="search" autocomplete="off" placeholder="' + attr(W.searchPh) + '" value="' + attr(foodQuery) +
+      '" oninput="queueFoodSearch()" onkeydown="if(event.key===\'Enter\')runFoodSearch()"></div>' +
+      '<button class="go" onclick="runFoodSearch()">' + esc(W.search) + '</button></div>' +
+    (window.BeastBarcode ? '<button class="scanbar" onclick="openFoodScan()">' + icon('scan') + esc(W.scan) + '</button>' : '') +
+    sheetTabRow() +
+    '<div class="sheetscroll"><div class="foodpick" id="food-results">' + (q.length >= 2 ? foodPickList('r', W.found) : (q.length ? foodSearchHintHtml() : '')) + '</div>' +
+    sheetTabBody() + '</div>' +
+    '<div class="sheetfoot"><button class="btn sec" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
+    '<button class="btn" onclick="foodDone()">' + esc(W.back) + '</button></div>', true);
 }
 function stopFoodSearchTimer() {
   if (foodSearchTimer) { clearTimeout(foodSearchTimer); foodSearchTimer = null; }
@@ -6272,7 +6426,7 @@ function queueFoodSearch() {
     foodSearchSeq++;
     foodQuery = q;
     var el = document.getElementById('food-results');
-    if (el) el.innerHTML = foodSearchHintHtml();
+    if (el) el.innerHTML = q.length ? foodSearchHintHtml() : '';
     return;
   }
   foodSearchTimer = setTimeout(function () { foodSearchTimer = null; runFoodSearch(); }, FOOD_SEARCH_WAIT);
@@ -6353,7 +6507,7 @@ function openFoodScan() {
     '<div class="foodsearch" id="scan-row"><input id="scan-code" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="' + attr(W.scanPh) +
       '" onkeydown="if(event.key===\'Enter\')typedBarcode()"><button onclick="typedBarcode()">' + esc(W.lookUp) + '</button></div>' +
     '<div id="scan-out"></div>' +
-    '<button class="btn" style="margin-top:16px" onclick="openFoodAdd(foodCtx.meal)">' + esc(W.back) + '</button>');
+    '<button class="btn" style="margin-top:16px" onclick="' + reopenFood() + '">' + esc(W.back) + '</button>');
   if (cam) startFoodScan();
 }
 function scanCameraOff() {
@@ -6472,7 +6626,7 @@ function openFoodAmount(food, qty, unit) {
     '<p class="imeta" id="food-more" style="font-size:12.5px;margin:2px 0 8px"></p>' +
     (food.src === 'off' ? '<p class="imeta" style="font-size:12px;margin:0 0 10px">' + esc(W.sourceOff) + '</p>' : '') +
     '<button class="btn" onclick="saveFood()">' + esc(W.save) + '</button>' +
-    '<button class="btn sec" onclick="' + (foodCtx.edit ? 'openDayMeals()' : 'openFoodAdd(foodCtx.meal)') + '">' + esc(W.back) + '</button>');
+    '<button class="btn sec" onclick="' + (foodCtx.edit ? 'openDayMeals()' : reopenFood()) + '">' + esc(W.back) + '</button>');
   foodLive();
 }
 // "Fiber 4 g · Sugar 1 g · Sodium 120 mg" for the extras a food lists, or ''.
@@ -6586,7 +6740,7 @@ function openMealSave(mealId) {
   var logged = it ? BeastCore.mealFoods(state.foodLog, today, it.id)
     : BeastCore.dayFoods(state.foodLog, today).filter(function (f) { return !ids[f.meal]; });
   mealDraft = logged.map(foodOfEntry).filter(Boolean);
-  if (!mealDraft.length) return;
+  if (!mealDraft.length) { toast(FOOD_WORDING.needFoodsFirst); return; }
   showSheet('<h2 style="font-size:20px;margin-bottom:4px">' + esc(W.saveMealTitle) + '</h2>' +
     '<p class="imeta" style="margin-bottom:6px">' + esc(W.saveMealText) + '</p>' +
     logged.map(function (f) {
@@ -6784,7 +6938,7 @@ function openRecipe(fresh) {
     '<div class="field"><label for="recipe-servings">' + esc(W.recipeMakes) + '</label><input id="recipe-servings" type="number" inputmode="decimal" min="0" step="any" value="' + attr(recipeDraft.servings) + '" oninput="recipeLive()"></div>' +
     '<p class="imeta" id="recipe-live" style="margin-bottom:10px;line-height:1.5"></p>' +
     '<button class="btn" onclick="saveRecipe()">' + esc(W.save) + '</button>' +
-    '<button class="btn sec" onclick="recipeDraft=null;openFoodAdd(foodCtx.meal)">' + esc(W.back) + '</button>');
+    '<button class="btn sec" onclick="recipeDraft=null;' + reopenFood() + '">' + esc(W.back) + '</button>');
   recipeLive();
 }
 function recipeAddItem() { recipeRead(); recipeMode = true; openFoodAdd(foodCtx.meal); }
@@ -6840,7 +6994,7 @@ function openFoodOwn() {
       num('own-fiber', W.fiberF) + num('own-sugar', W.sugarF) + num('own-sodium', W.sodiumF) + '</div></details>' : '') +
     '<div class="field"><label for="own-n">' + esc(W.count) + '</label><input id="own-n" type="number" inputmode="decimal" min="0" step="any" value="1"></div>' +
     '<button class="btn" style="margin-top:4px" onclick="saveOwnFood()">' + esc(W.save) + '</button>' +
-    '<button class="btn sec" onclick="openFoodAdd(foodCtx.meal)">' + esc(W.back) + '</button>');
+    '<button class="btn sec" onclick="' + reopenFood() + '">' + esc(W.back) + '</button>');
 }
 function saveOwnFood() {
   var v = function (id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; };
@@ -6849,6 +7003,7 @@ function saveOwnFood() {
     own: { calories: Number(v('own-cal')), protein: Number(v('own-pro')), carbs: Number(v('own-carb')), fat: Number(v('own-fat')) },
     more: { fiber: v('own-fiber'), sugar: v('own-sugar'), sodium: v('own-sodium') } });
   if (!food) { toast(FOOD_WORDING.needOwn); return; }
+  keepMyFood(food);
   if (recipeMode && recipeDraft) {
     if (!BeastCore.foodMacros(food, Number(v('own-n')), 'serving')) { toast(FOOD_WORDING.needAmount); return; }
     recipeDraft.items.push({ food: food, qty: Number(v('own-n')), unit: 'serving' });
