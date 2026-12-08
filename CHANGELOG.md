@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.39.0
+
+The Brofessor types his reply as it comes in, and a reply can offer a meal swap or a glass of water.
+
+- His answer fills in while he writes it. The “Thinking” line stays only until the first words arrive. If something is flagged as a crisis, those words are dropped and only the notice is shown. If the reply fails after it has started, the question can be retried, the same as before.
+- A swap card and a water card each have Apply. Apply changes that meal for today, or adds the water, using the same meal and water records the rest of the app already keeps. Undo puts back exactly what was there. A card the phone cannot use stays on the screen, switched off, with a short reason.
+- Past chats is the clock in the header. It lists earlier conversations and opens one to read. Cards in an old chat have no Apply. If the server does not have past chats yet, the clock stays hidden.
+- A server that still answers in one piece keeps working. The live reply, the cards, and past chats show up once that server is deployed.
+
 ## 2.38.0
 
 The Brofessor tab leads with today.
