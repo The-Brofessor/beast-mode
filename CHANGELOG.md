@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.38.0
+
+The Brofessor tab leads with today.
+
+- When the chat is empty, or it is a new day, a card at the top shows the day and the streak, protein eaten against the meal plan, the next meal that is not ticked, and the next weigh-in when the plan has one. Three quick replies sit under the card and send themselves when tapped. The old three fixed questions are gone. The card folds away after the first message of the day.
+- A reply that names foods can be edited before it is logged. Each row has a minus and a plus. Counts step by one, and a half steps by a half. The calories and the other numbers move with the amount. Log it saves what you changed. The card says the numbers are an estimate.
+- A message that does not send stays in the chat with a red outline and Didn't send · Retry. Retry sends the same message again. It is left out of later questions until it goes through.
+- The header shows how many messages were used today, once the server has said, and turns red when two are left.
+- Opening the tab no longer shows Thinking while it checks in. Thinking shows only while a reply is on its way.
+- The share question and the photo line now say what actually leaves the phone. The share question is a new welcome version, so it is asked again. The photo line is not.
+- The message box grows to about five lines. On the Food tab, Photo opens the chat camera only when coaching is on and I'm in has been tapped. Otherwise it says so and stays on Food.
+
 ## 2.37.0
 
 The Food tab uses slim meal rows.

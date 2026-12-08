@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.37.0';
+  var VERSION = '2.38.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -4825,7 +4825,11 @@ var BeastCore = (function () {
   // new version, and every client sees the screen again.
   var WELCOME = {
     // w3: the intro paragraph cut (Chris, 2026-09-23: too many words on a phone).
-    version: 'w3-2026-09-23',
+    // w4: the share line (2026-12-08). It used to say nothing else leaves the
+    // phone. A chat question also sends the day's snapshot, so the line says
+    // so. A new version, so everyone sees the welcome again and answers it
+    // against this wording. Consents 1 and 2 are unchanged.
+    version: 'w4-2026-12-08',
     title: 'Welcome to Beast Mode',
     tagline: 'Unleash the Beast, one habit at a time',
     intro: '',
@@ -4842,7 +4846,7 @@ var BeastCore = (function () {
     heading: 'Before you start',
     questions: {
       share: { title: 'Share your progress with your coach?',
-        text: 'Your streak, points and rank go to your coach every day. Nothing else leaves your phone.',
+        text: 'Your streak, points and rank go to your coach every day. A chat also sends your name, goals, checklist, meals and food, weight and water.',
         yes: 'Yes, share it', no: 'Keep it on my phone' },
       nudges: { title: 'Do you want to hear from The Brofessor?',
         text: 'A shout when you hit a milestone or a streak is on the line. Never late at night.',
@@ -4909,6 +4913,192 @@ var BeastCore = (function () {
     return consentStands(1, data.consent[1]) && consentStands(2, data.consent[2]) && at(data.sharing) && at(data.nudges);
   }
 
+  // ── The Brofessor's briefing, food card and meter (2.38.0) ────────────────
+  // All of it is worked out from what the phone already holds. The page draws
+  // it; nothing here talks to the server.
+
+  var COACH_CHIPS_WAITING = [
+    'What happens next?',
+    'What can I start on while I wait?',
+    'Look at my goals. Are they good ones?'
+  ];
+  var WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+  // The next planned meal still open today, by the time it is due. The label
+  // is the meal's group (Breakfast, Lunch) when it has one.
+  function nextMealLabel(items, log, today) {
+    var meals = (items || []).filter(function (it) {
+      return isMeal(it) && isAvailable(it, today) && !isDone(log, it.id, today);
+    });
+    meals.sort(function (a, b) {
+      return (minutesOfDay(a.dueBy) || 24 * 60) - (minutesOfDay(b.dueBy) || 24 * 60);
+    });
+    if (!meals.length) return '';
+    return String(meals[0].group || meals[0].name || '').trim();
+  }
+
+  // '' when the plan has no weigh-in. Otherwise 'today', 'tomorrow', or the
+  // weekday it next falls on. A weigh-in still open today is 'today'.
+  function weighInWhen(items, log, today) {
+    var ins = (items || []).filter(isWeighIn);
+    if (!ins.length) return '';
+    log = log || {};
+    if (ins.some(function (it) { return isAvailable(it, today) && !isDone(log, it.id, today); })) return 'today';
+    for (var i = 1; i <= 14; i++) {
+      var d = addDays(today, i);
+      if (ins.some(function (it) { return isAvailable(it, d); })) {
+        return i === 1 ? 'tomorrow' : WEEKDAY_NAMES[weekdayIndex(d)];
+      }
+    }
+    return '';
+  }
+
+  /* What the empty chat (or a new day) offers. `facts`:
+       { waiting, proteinEaten, proteinTarget, meal, weighIn, hour }
+     `protein` is null when the meal plan has no protein target.
+     `weighLine` is '' when there is no weigh-in on the plan.
+     `chips` is three questions. A phone still waiting for its plan gets the
+     three waiting questions and nothing about a day it does not have yet. */
+  function coachBriefing(facts) {
+    facts = facts || {};
+    if (facts.waiting) {
+      return { protein: null, mealLine: '', weighLine: '', prompt: '', chips: COACH_CHIPS_WAITING.slice() };
+    }
+    var target = Math.round(Number(facts.proteinTarget) || 0);
+    var eaten = Math.round(Number(facts.proteinEaten) || 0);
+    if (eaten < 0) eaten = 0;
+    var short = target > 0 && eaten < target;
+    var meal = String(facts.meal || '').trim();
+    var weigh = String(facts.weighIn || '').trim();
+    var hour = Number(facts.hour);
+    if (!isFinite(hour)) hour = 12;
+    var mealQ = hour < 11 ? "What's for breakfast?" : hour < 17 ? "What's for lunch?" : "What's for dinner?";
+    var chipMeal = meal ? 'I skipped ' + meal.charAt(0).toLowerCase() + meal.slice(1) : '';
+    var chips = [];
+    var add = function (s) { if (s && chips.indexOf(s) === -1 && chips.length < 3) chips.push(s); };
+    if (short) add('Fix my protein');
+    add(chipMeal);
+    add(mealQ);
+    add('What should I do next?');
+    add('How is my day looking?');
+    return {
+      protein: target > 0 ? { eaten: eaten, target: target } : null,
+      mealLine: meal ? meal + ' not ticked yet' : '',
+      weighLine: weigh ? 'Weigh-in ' + weigh : '',
+      prompt: short ? 'Want me to fix the protein gap?' : '',
+      chips: chips
+    };
+  }
+
+  // A leading count in an amount the coach wrote: "2 eggs", "1/2", "½ avocado".
+  // A whole count steps by 1. Anything fractional steps by a half.
+  var COACH_FRAC = { '½': '1/2', '⅓': '1/3', '⅔': '2/3', '¼': '1/4', '¾': '3/4', '⅛': '1/8' };
+  function coachFraction(text) {
+    var q = String(text || '').trim();
+    var mixed = /^(\d+)\s+(\d+)\/(\d+)$/.exec(q);
+    if (mixed) {
+      var den = Number(mixed[3]);
+      return den ? Number(mixed[1]) + Number(mixed[2]) / den : NaN;
+    }
+    var frac = /^(\d+)\/(\d+)$/.exec(q);
+    if (frac) {
+      var d = Number(frac[2]);
+      return d ? Number(frac[1]) / d : NaN;
+    }
+    var n = Number(q);
+    return isFinite(n) ? n : NaN;
+  }
+  function parseCoachAmount(amount) {
+    var s = String(amount == null ? '' : amount).trim();
+    Object.keys(COACH_FRAC).forEach(function (ch) { s = s.split(ch).join(' ' + COACH_FRAC[ch] + ' '); });
+    s = s.replace(/\s+/g, ' ').trim();
+    var m = /^(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?)(?:\s+(.*))?$/.exec(s);
+    if (!m) return { qty: 1, step: 1, rest: s };
+    var qty = coachFraction(m[1]);
+    if (!(qty > 0) || qty > 10000) return { qty: 1, step: 1, rest: s };
+    var whole = Math.abs(qty - Math.round(qty)) < 1e-9;
+    return { qty: qty, step: whole ? 1 : 0.5, rest: (m[2] || '').trim() };
+  }
+  // The number in the stepper. Halves use the fraction glyph.
+  function formatCoachQty(qty) {
+    var q = Math.round(Number(qty) * 1000) / 1000;
+    if (!isFinite(q) || q <= 0) return '1';
+    var half = Math.round(q * 2) / 2;
+    if (Math.abs(q - half) < 1e-6) {
+      var whole = Math.floor(half + 1e-9);
+      var frac = Math.abs(half - whole) > 0.2 ? 1 : 0;
+      if (frac) return whole ? whole + '½' : '½';
+      return String(whole);
+    }
+    var t = String(Math.round(q * 100) / 100);
+    return t;
+  }
+  // New numbers for one row, always from the original estimate so stepping
+  // back lands on the same calories. `base` is kept on the row.
+  function scaleCoachFood(food, qty) {
+    if (!food || typeof food !== 'object') return null;
+    var parsed = food.base ? null : parseCoachAmount(food.amount);
+    var base = food.base || {
+      qty: parsed.qty, step: parsed.step, rest: parsed.rest,
+      calories: Number(food.calories) || 0, protein: Number(food.protein) || 0,
+      carbs: Number(food.carbs) || 0, fat: Number(food.fat) || 0
+    };
+    var step = base.step === 0.5 ? 0.5 : 1;
+    var next = Number(qty);
+    if (!isFinite(next) || next <= 0) next = step;
+    next = step === 0.5 ? Math.round(next * 2) / 2 : Math.round(next);
+    if (next < step) next = step;
+    var k = base.qty ? next / base.qty : 1;
+    var r1 = function (v) { return Math.round((Number(v) || 0) * k * 10) / 10; };
+    var amount = formatCoachQty(next);
+    if (base.rest) amount += ' ' + base.rest;
+    return {
+      name: String(food.name || ''), amount: amount, qty: next, step: step,
+      calories: Math.round((Number(base.calories) || 0) * k),
+      protein: r1(base.protein), carbs: r1(base.carbs), fat: r1(base.fat),
+      base: base
+    };
+  }
+
+  // 'n / cap today' from the usage object the coach worker already returns.
+  // Hidden until both numbers are real numbers. Red once today is within
+  // two of the cap (18 of 20).
+  function coachMeter(usage) {
+    if (!usage || typeof usage !== 'object') return null;
+    var n = usage.messagesToday, cap = usage.dailyCap;
+    if (typeof n !== 'number' || typeof cap !== 'number' || !isFinite(n) || !isFinite(cap) || cap <= 0) return null;
+    n = Math.max(0, Math.round(n));
+    cap = Math.round(cap);
+    return { text: n + ' / ' + cap + ' today', warn: n >= cap - 2 };
+  }
+
+  // The messages that go with the next question. Notices never go. An unsent
+  // question stays out until it succeeds, except the one this send is retrying.
+  // Phone-only fields (the scale base, the unsent flag) stay on the phone.
+  function coachWireMessage(m) {
+    var out = { role: m.role, content: m.content };
+    if (m.id) out.id = m.id;
+    if (m.photo) out.photo = true;
+    if (Array.isArray(m.foods) && m.foods.length) {
+      out.foods = m.foods.map(function (f) {
+        return { name: f.name, amount: f.amount, calories: f.calories, protein: f.protein, carbs: f.carbs, fat: f.fat };
+      });
+    }
+    return out;
+  }
+  function coachHistory(log, sendingId) {
+    var list = Array.isArray(log) ? log : [];
+    var kept = list.filter(function (m) {
+      return m && !m.notice && !m.unsent && m.id !== sendingId;
+    });
+    if (sendingId) {
+      var sending = null;
+      list.forEach(function (m) { if (m && m.id === sendingId && !m.notice) sending = m; });
+      if (sending) kept.push(sending);
+    }
+    return kept.slice(-20).map(coachWireMessage);
+  }
+
   // ── Public surface ────────────────────────────────────────────────────────
 
   return {
@@ -4971,6 +5161,9 @@ var BeastCore = (function () {
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
     extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
     weekProgress: weekProgress, replyBlocks: replyBlocks, replyInline: replyInline, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
+    nextMealLabel: nextMealLabel, weighInWhen: weighInWhen, coachBriefing: coachBriefing,
+    parseCoachAmount: parseCoachAmount, formatCoachQty: formatCoachQty, scaleCoachFood: scaleCoachFood,
+    coachMeter: coachMeter, coachHistory: coachHistory,
     buildReport: buildReport, reportSummary: reportSummary,
     INTAKE_VERSION: INTAKE_VERSION, INTAKE_LEGACY: INTAKE_LEGACY, INTAKE_SECTIONS: INTAKE_SECTIONS, intakeFields: intakeFields,
     routineSections: routineSections, visibleSections: visibleSections, visibleFields: visibleFields, intakeVersionOf: intakeVersionOf, routineBaseline: routineBaseline,

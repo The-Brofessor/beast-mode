@@ -2314,4 +2314,180 @@ test('tier 4b: a promise of points for steps is backed by the step scoring',
     if (promised) assert.ok(/BeastCore\.(judgeSteps|stepPoints)\b/.test(APP_CODE), 'the page promises points for steps and never scores a step');
   });
 
+// ── Brofessor polish (2.38.0) ──────────────────────────────────────────────
+
+test('the empty Brofessor chat opens with the briefing and chips from today, and the card goes after the first message', async () => {
+  const A = await open('day1Token');
+  await tap(A, "go('coach')");
+  const html = text(A.T.html());
+  assert.match(html, /Day 1/);
+  assert.match(html, /0-day streak/i);
+  assert.match(html, /0 of 30 g/);
+  assert.match(html, /Breakfast not ticked yet/);
+  assert.match(html, /Weigh-in today/);
+  assert.match(html, /Want me to fix the protein gap/);
+  assert.match(html, /Fix my protein/);
+  assert.match(html, /I skipped breakfast/);
+  assert.match(html, /What's for lunch\?/);
+  assert.doesNotMatch(html, /What should I eat before a workout/);
+  assert.doesNotMatch(A.T.html(), /class="meter/);
+
+  await tap(A, "askCoach('Fix my protein')");
+  assert.strictEqual(sentTo(A, '/coach').pop().body.messages.at(-1).content, 'Fix my protein');
+  assert.doesNotMatch(A.T.html(), /class="brief"/);
+  assert.doesNotMatch(A.T.html(), /class="bchips"/);
+
+  // The next morning the card is back, above yesterday's chat.
+  A.T.clock.t = NOW + DAY_MS;
+  A.render();
+  assert.match(A.T.html(), /class="brief"/);
+  assert.match(text(A.T.html()), /Fix my protein/);
+});
+
+test('a plan with no weigh-in draws the briefing without a weigh-in line', async () => {
+  const A = await open('day1Token');
+  A.T.run("state.items = state.items.filter(function (it) { return !BeastCore.isWeighIn(it); });");
+  await tap(A, "go('coach')");
+  assert.match(text(A.T.html()), /Breakfast not ticked yet/);
+  assert.doesNotMatch(text(A.T.html()), /Weigh-in/);
+});
+
+test('a waiting phone gets the waiting chips and no meal lines', async () => {
+  const A = await open('waiting');
+  await tap(A, "go('coach')");
+  await A.T.settle();
+  const html = text(A.T.html());
+  assert.match(html, /What happens next\?/);
+  assert.match(html, /What can I start on while I wait\?/);
+  assert.match(html, /Look at my goals\. Are they good ones\?/);
+  assert.doesNotMatch(html, /not ticked yet/);
+  assert.doesNotMatch(html, /Fix my protein/);
+});
+
+test('the food card steps amounts, scales the numbers, and logs what was edited', async () => {
+  const A = await open('day1Token');
+  await tap(A, "go('coach')");
+  A.T.routes['/coach'] = { body: { reply: 'Looks like 2 eggs, a slice of toast and half an avocado.', foods: [
+    { name: '2 eggs', amount: '2 eggs', calories: 140, protein: 12, carbs: 1, fat: 10 },
+    { name: 'Toast, 1 slice', amount: '1 slice', calories: 80, protein: 3, carbs: 14, fat: 1 },
+    { name: 'Avocado', amount: '1/2', calories: 120, protein: 1.5, carbs: 6, fat: 11 }
+  ] } };
+  A.T.el('coach-input').value = "What's this?";
+  await tap(A, 'askCoach()');
+  let html = A.T.html();
+  assert.match(html, /Numbers are an estimate\. Adjust before logging\./);
+  assert.match(html, />½</);
+  assert.match(text(html), /Total 340 cal/);
+  assert.match(text(html), /19 g protein|16 g protein|17 g protein/);
+
+  const id = A.T.state().coachLog.filter(m => m.foods)[0].id;
+  await tap(A, "stepCoachFood('" + id + "',0,1)");
+  await tap(A, "stepCoachFood('" + id + "',2,1)");
+  html = text(A.T.html());
+  assert.match(html, /210 cal/);
+  assert.match(html, /240 cal/);
+  // 210+80+240 = 530 cal, protein 18+3+3 = 24
+  assert.match(html, /Total 530 cal/);
+  assert.match(html, /24 g protein/);
+
+  await tap(A, "openCoachFood('" + id + "')");
+  await tap(A, "logCoachFood('" + id + "','')");
+  const logged = A.T.saved().foodLog[TODAY];
+  assert.ok(logged.some(f => f.calories === 210 && /3 eggs/.test(f.name + f.amount)));
+  assert.ok(logged.some(f => f.calories === 240 && /Avocado/.test(f.name)));
+  assert.ok(logged.some(f => f.calories === 80));
+  assert.match(text(A.T.html()), /Logged/);
+});
+
+test('a failed send stays unsent, retries the same ids, and is left out of the next question', async () => {
+  const A = await open('day1Token');
+  await tap(A, "go('coach')");
+  A.T.offline = true;
+  A.T.el('coach-input').value = 'Can I have a shake too?';
+  await tap(A, 'askCoach()');
+  assert.match(text(A.T.html()), /Didn't send · Retry/);
+  assert.match(A.T.html(), /bubble me unsent/);
+  const mine = A.T.saved().coachLog[0];
+  assert.strictEqual(mine.unsent, true);
+  assert.strictEqual(mine.content, 'Can I have a shake too?');
+
+  A.T.offline = false;
+  A.T.fetches.length = 0;
+  A.T.el('coach-input').value = 'What about dinner?';
+  await tap(A, 'askCoach()');
+  const later = sentTo(A, '/coach').pop().body;
+  assert.ok(later.messages.every(m => m.content !== 'Can I have a shake too?'), 'the unsent line is not in the next question');
+  assert.strictEqual(A.T.saved().coachLog.find(m => m.id === mine.id).unsent, true);
+
+  A.T.fetches.length = 0;
+  await tap(A, "retryCoach('" + mine.id + "')");
+  const again = sentTo(A, '/coach').pop().body;
+  assert.strictEqual(again.messageId, mine.id);
+  assert.strictEqual(again.replyId, mine.replyId);
+  assert.ok(again.messages.some(m => m.id === mine.id && m.content === 'Can I have a shake too?'));
+  assert.ok(!A.T.saved().coachLog.find(m => m.id === mine.id).unsent);
+  assert.doesNotMatch(text(A.T.html()), /Didn't send/);
+});
+
+test('the header meter uses messagesToday and dailyCap, and turns red at cap minus 2', async () => {
+  const A = await open('day1Token');
+  await tap(A, "go('coach')");
+  assert.doesNotMatch(A.T.html(), /class="meter/);
+  A.T.run('state.coachUsage = { messagesToday: 12, dailyCap: 20 }; render();');
+  assert.match(text(A.T.html()), /12 \/ 20 today/);
+  assert.doesNotMatch(A.T.html(), /class="meter warn"/);
+  A.T.run('state.coachUsage = { messagesToday: 17, dailyCap: 20 }; render();');
+  assert.doesNotMatch(A.T.html(), /class="meter warn"/);
+  A.T.run('state.coachUsage = { messagesToday: 18, dailyCap: 20 }; render();');
+  assert.match(A.T.html(), /class="meter warn"/);
+  assert.match(text(A.T.html()), /18 \/ 20 today/);
+  A.T.run('state.coachUsage = { messagesToday: 4 }; render();');
+  assert.doesNotMatch(A.T.html(), /class="meter/);
+});
+
+test('opening the Brofessor tab does not show Thinking while status refreshes', async () => {
+  const A = await open('day1Token');
+  await tap(A, "go('coach')");
+  const pending = A.refreshCoachStatus();
+  assert.strictEqual(A.coachChecking, true);
+  A.render();
+  assert.doesNotMatch(A.T.html(), /bubble coach thinking/);
+  await pending;
+  await A.T.settle();
+  assert.doesNotMatch(A.T.html(), /bubble coach thinking/);
+
+  const sent = A.askCoach('Still there?');
+  assert.strictEqual(A.coachReplying, true);
+  assert.match(A.T.html(), /bubble coach thinking/);
+  await sent;
+  await A.T.settle();
+  assert.doesNotMatch(A.T.html(), /bubble coach thinking/);
+});
+
+test('the Food photo button stays on Food until coaching is on and I’m in', async () => {
+  const A = await open('day1');
+  await tap(A, "go('food')");
+  await tap(A, "foodQuick('photo')");
+  assert.strictEqual(A.tab, 'food');
+  assert.match(text(A.T.html()), /Turn on coaching before a photo can be read/);
+
+  const B = await open('day1Token');
+  B.T.run('state.coachConsent = { 1: null, 2: null };');
+  await tap(B, "go('food')");
+  await tap(B, "foodQuick('photo')");
+  assert.strictEqual(B.tab, 'food');
+  assert.match(text(B.T.html()), /Tap I’m in with The Brofessor before a photo can be sent/);
+
+  const C = await open('day1Token');
+  await tap(C, "go('food')");
+  await tap(C, "foodQuick('photo')");
+  assert.strictEqual(C.tab, 'coach');
+  assert.doesNotMatch(text(C.T.html()), /Turn on coaching before a photo/);
+});
+
+test('the photo line says the picture goes to Anthropic for that reply', () => {
+  assert.match(APP_CODE, /Photo ready to send\. It goes to the AI \(Anthropic\) for this reply and is not kept after\./);
+  assert.doesNotMatch(APP_CODE, /it is not kept\./);
+});
+
 module.exports = { loadApp, SCREENS, open, seed };

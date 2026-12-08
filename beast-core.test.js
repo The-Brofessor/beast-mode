@@ -1690,7 +1690,8 @@ test('the consent wording is exactly what Chris approved', () => {
   assert.strictEqual(c2.title, 'Help The Brofessor learn?');
   assert.strictEqual(c2.yes, 'Yes, use my chats');
   assert.strictEqual(c2.no, 'No thanks');
-  assert.strictEqual(w.version, 'w3-2026-09-23');   // w2: the nudge question reworded, 2026-09-22; w3: the intro cut, 2026-09-23
+  assert.strictEqual(w.version, 'w4-2026-12-08');   // w3: the intro cut, 2026-09-23; w4: the share line says a chat sends the day's snapshot, 2026-12-08
+  assert.strictEqual(w.questions.share.text, 'Your streak, points and rank go to your coach every day. A chat also sends your name, goals, checklist, meals and food, weight and water.');
   assert.strictEqual(w.title, 'Welcome to Beast Mode');
   assert.strictEqual(w.tagline, 'Unleash the Beast, one habit at a time');
   assert.strictEqual(w.features.length, 4);
@@ -3010,4 +3011,129 @@ test('a session holds twenty exercises, and still two core movements', () => {
   const items = C.programItems(p, [0]).items;
   assert.strictEqual(items.filter(i => i.kind === 'exercise').length, 21, 'the band warm-up and twenty lifts');
   assert.strictEqual(items.filter(i => /^Core:/.test(i.name)).length, 19, 'a core set for each gap');
+});
+
+// ── Brofessor briefing, food card, meter, unsent (2.38.0) ─────────────────
+
+test('the briefing is built from the day, the protein gap, the next meal and the weigh-in', () => {
+  const open = C.coachBriefing({
+    day: 12, streak: 5, proteinEaten: 98, proteinTarget: 180,
+    meal: 'Lunch', weighIn: 'tomorrow', hour: 18
+  });
+  assert.deepStrictEqual(open.protein, { eaten: 98, target: 180 });
+  assert.strictEqual(open.mealLine, 'Lunch not ticked yet');
+  assert.strictEqual(open.weighLine, 'Weigh-in tomorrow');
+  assert.strictEqual(open.prompt, 'Want me to fix the protein gap?');
+  assert.deepStrictEqual(open.chips, ['Fix my protein', 'I skipped lunch', "What's for dinner?"]);
+
+  const met = C.coachBriefing({ proteinEaten: 180, proteinTarget: 180, meal: '', weighIn: '', hour: 12 });
+  assert.strictEqual(met.protein.eaten, 180);
+  assert.strictEqual(met.prompt, '');
+  assert.strictEqual(met.mealLine, '');
+  assert.strictEqual(met.weighLine, '');
+  assert.ok(!met.chips.includes('Fix my protein'));
+  assert.ok(met.chips.includes("What's for lunch?"));
+  assert.strictEqual(met.chips.length, 3);
+
+  const morning = C.coachBriefing({ proteinEaten: 0, proteinTarget: 0, hour: 8 });
+  assert.strictEqual(morning.protein, null, 'no protein target on the plan, so no bar');
+  assert.ok(morning.chips.includes("What's for breakfast?"));
+
+  const waiting = C.coachBriefing({ waiting: true, proteinEaten: 0, proteinTarget: 40, meal: 'Lunch', hour: 18 });
+  assert.deepStrictEqual(waiting.chips, [
+    'What happens next?',
+    'What can I start on while I wait?',
+    'Look at my goals. Are they good ones?'
+  ]);
+  assert.strictEqual(waiting.prompt, '');
+  assert.strictEqual(waiting.mealLine, '');
+});
+
+test('the next unticked meal is the earliest one still open, and a weigh-in line only exists when one is scheduled', () => {
+  const today = '2026-12-09'; // Wednesday
+  const breakfast = item({ id: 'b', name: 'Eggs', kind: 'meal', group: 'Breakfast', dueBy: '08:00', detail: { food: 'eggs', calories: 400, protein: 30 } });
+  const lunch = item({ id: 'l', name: 'Chicken', kind: 'meal', group: 'Lunch', dueBy: '12:30', detail: { food: 'chicken', calories: 600, protein: 50 } });
+  const dinner = item({ id: 'd', name: 'Salmon', kind: 'meal', group: 'Dinner', dueBy: '18:30', detail: { food: 'salmon', calories: 700, protein: 45 } });
+  const log = {};
+  C.markDone(log, breakfast, today, true);
+  assert.strictEqual(C.nextMealLabel([dinner, breakfast, lunch], log, today), 'Lunch');
+  C.markDone(log, lunch, today, true);
+  assert.strictEqual(C.nextMealLabel([breakfast, lunch, dinner], log, today), 'Dinner');
+  C.markDone(log, dinner, today, true);
+  assert.strictEqual(C.nextMealLabel([breakfast, lunch, dinner], log, today), '');
+
+  const daily = item({ id: 'w', name: 'Weigh-in', kind: 'habit' });
+  assert.strictEqual(C.weighInWhen([daily], {}, today), 'today');
+  const done = {};
+  C.markDone(done, daily, today, true);
+  assert.strictEqual(C.weighInWhen([daily], done, today), 'tomorrow');
+  const friday = item({ id: 'w2', name: 'Weigh in', kind: 'habit', freq: 'weekly', days: [4] });
+  assert.strictEqual(C.weighInWhen([friday], {}, today), 'Friday');
+  assert.strictEqual(C.weighInWhen([breakfast], {}, today), '', 'a plan with no weigh-in has no line');
+});
+
+test('a food card scales calories and macros from the original amount, in whole steps or halves', () => {
+  const eggs = C.scaleCoachFood({ name: 'Eggs', amount: '2 eggs', calories: 140, protein: 12, carbs: 1, fat: 10 }, 2);
+  assert.strictEqual(eggs.qty, 2);
+  assert.strictEqual(eggs.step, 1);
+  assert.strictEqual(eggs.calories, 140);
+  const three = C.scaleCoachFood(eggs, 3);
+  assert.strictEqual(three.amount, '3 eggs');
+  assert.strictEqual(three.calories, 210);
+  assert.strictEqual(three.protein, 18);
+  const back = C.scaleCoachFood(three, 2);
+  assert.strictEqual(back.calories, 140, 'scaling returns to the original estimate');
+  assert.strictEqual(back.protein, 12);
+  const floored = C.scaleCoachFood(eggs, 0);
+  assert.strictEqual(floored.qty, 1, 'a count does not go below one');
+
+  const avo = C.scaleCoachFood({ name: 'Avocado', amount: '1/2', calories: 120, protein: 1.5, carbs: 6, fat: 11 }, 0.5);
+  assert.strictEqual(avo.step, 0.5);
+  assert.strictEqual(avo.qty, 0.5);
+  assert.strictEqual(C.formatCoachQty(0.5), '½');
+  assert.strictEqual(C.formatCoachQty(1.5), '1½');
+  const whole = C.scaleCoachFood(avo, 1);
+  assert.strictEqual(whole.calories, 240);
+  assert.strictEqual(whole.protein, 3);
+  assert.strictEqual(whole.fat, 22);
+  const halfAgain = C.scaleCoachFood(whole, 0.5);
+  assert.strictEqual(halfAgain.calories, 120);
+  assert.strictEqual(C.scaleCoachFood(avo, 0).qty, 0.5, 'a half does not go below a half');
+
+  const unicode = C.parseCoachAmount('½ avocado');
+  assert.strictEqual(unicode.qty, 0.5);
+  assert.strictEqual(unicode.step, 0.5);
+  assert.strictEqual(unicode.rest, 'avocado');
+  const grams = C.parseCoachAmount('100 g');
+  assert.deepStrictEqual([grams.qty, grams.step], [100, 1]);
+});
+
+test('the message meter hides until the server has sent numbers, and turns red at cap minus 2', () => {
+  assert.strictEqual(C.coachMeter(null), null);
+  assert.strictEqual(C.coachMeter({}), null);
+  assert.strictEqual(C.coachMeter({ messagesToday: 4 }), null);
+  assert.strictEqual(C.coachMeter({ messagesToday: '12', dailyCap: 20 }), null);
+  const ok = C.coachMeter({ messagesToday: 12, dailyCap: 20 });
+  assert.deepStrictEqual(ok, { text: '12 / 20 today', warn: false });
+  assert.strictEqual(C.coachMeter({ messagesToday: 17, dailyCap: 20 }).warn, false);
+  assert.strictEqual(C.coachMeter({ messagesToday: 18, dailyCap: 20 }).warn, true);
+  assert.strictEqual(C.coachMeter({ messagesToday: 20, dailyCap: 20 }).warn, true);
+  assert.deepStrictEqual(C.coachMeter({ messagesToday: 8, dailyCap: 10 }), { text: '8 / 10 today', warn: true });
+  assert.strictEqual(C.coachMeter({ messagesToday: 0, dailyCap: 20 }).warn, false);
+});
+
+test('unsent questions stay out of later history, and the one being retried is included', () => {
+  const log = [
+    { role: 'user', content: 'first', id: 'm1' },
+    { role: 'assistant', content: 'answer', id: 'r1' },
+    { role: 'user', content: 'failed', id: 'm2', unsent: true },
+    { role: 'assistant', content: 'flag', id: 'n1', notice: true }
+  ];
+  assert.deepStrictEqual(C.coachHistory(log).map(m => m.content), ['first', 'answer']);
+  assert.deepStrictEqual(C.coachHistory(log, 'm2').map(m => m.id), ['m1', 'r1', 'm2']);
+  assert.ok(!('unsent' in C.coachHistory(log, 'm2')[2]), 'the wire copy does not carry the phone flag');
+  const foods = C.coachHistory([{ role: 'assistant', content: 'ate', id: 'a', foods: [
+    { name: 'Eggs', amount: '3 eggs', calories: 210, protein: 18, carbs: 1, fat: 15, qty: 3, step: 1, base: { qty: 2 } }
+  ] }]);
+  assert.deepStrictEqual(foods[0].foods, [{ name: 'Eggs', amount: '3 eggs', calories: 210, protein: 18, carbs: 1, fat: 15 }]);
 });

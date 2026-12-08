@@ -439,8 +439,17 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .foodcard { margin: 8px 0 4px; padding: 12px 14px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
 .foodcard > b { display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin-bottom: 2px; }
 .foodcard .tot { font-size: 13px; color: var(--text2); margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--line); }
-.foodcard .btn { margin-top: 12px; }
+.foodcard .btn { margin-top: 12px; text-transform: uppercase; letter-spacing: .04em; }
 .foodcard .st { margin: 10px 0 0; }
+.foodcard .foodrow { border-top: 1px solid var(--line); padding: 10px 0 6px; }
+.foodcard .foodrow .ft { font-weight: 600; }
+.foodcard .step { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; flex: 0 0 auto; }
+.foodcard .step button { width: 36px; height: 36px; color: var(--text); font-size: 18px; line-height: 1; }
+.foodcard .step b { min-width: 28px; text-align: center; font-weight: 700; font-size: 15px; }
+.foodcard .kcal { flex: 0 0 auto; min-width: 62px; text-align: right; font-weight: 700; font-size: 14px; }
+.foodcard .tot { display: flex; justify-content: space-between; color: var(--text); font-weight: 700; }
+.foodcard .est { margin: 8px 0 0; font-size: 12px; color: var(--text3); line-height: 1.4; }
+.foodcard > b .i { width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; color: var(--acc-ink); }
 /* Saved meals on the "What did you eat?" sheet: tap the name to log it. */
 .mealpicks h3 { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin: 16px 0 2px; }
 .mealpick { display: flex; align-items: center; border-top: 1px solid var(--line); }
@@ -762,7 +771,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
   -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
 }
 .coachbar .in { max-width: 520px; margin: 0 auto; padding: 10px 16px; display: flex; gap: 8px; align-items: flex-end; }
-.coachbar textarea { flex: 1; resize: none; max-height: 120px; border-radius: 22px; padding: 11px 16px; border: 1px solid var(--line); background: var(--surface); }
+.coachbar textarea { flex: 1; resize: none; max-height: 140px; overflow-y: auto; border-radius: 22px; padding: 11px 16px; border: 1px solid var(--line); background: var(--surface); line-height: 1.35; }
 .coachbar .send { width: 44px; height: 44px; border-radius: 50%; background: var(--acc); color: var(--on-acc); display: grid; place-items: center; flex: 0 0 auto; }
 .coachbar .send:disabled { opacity: .5; }
 .linkbtn { font-size: 13px; color: var(--text3); padding: 0 12px; min-height: 44px; }
@@ -1100,6 +1109,44 @@ nav button { position: relative; }
 nav button.active { color: var(--nav-on); font-weight: 700; }
 nav button.active::before { content: ""; position: absolute; top: 0; left: 22%; right: 22%; height: 3px; border-radius: 0 0 3px 3px; background: var(--nav-on); }
 nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; box-shadow: 0 0 0 3px var(--nav-on); }
+
+/* The Brofessor tab (2.38.0): his header stays put, the day's card, the
+   meter, and a food row the client can change before it is logged. */
+.coachwrap { padding-top: calc(8px + env(safe-area-inset-top)); }
+.coachhead { position: sticky; top: 0; z-index: 24; background: var(--bg); margin: 0 -16px 6px; padding: 4px 16px 12px; }
+.coachhead .bro { width: 44px; height: 44px; border-width: 1.5px; }
+.coachhead .who { flex: 1; min-width: 0; }
+.coachhead .who span { display: block; }
+.meter {
+  flex: 0 0 auto; align-self: flex-start; margin-top: 2px; padding: 5px 10px; border-radius: 999px;
+  background: var(--surface2); color: var(--text); font-size: 12px; font-weight: 700; white-space: nowrap;
+}
+.meter.warn { background: var(--bad); color: #fff; }
+.brief {
+  background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--acc);
+  border-radius: 16px; padding: 14px 14px 12px;
+}
+.brief .btop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.brief .btop b { font: 700 26px/1.05 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+.brief .btop .i { width: 26px; height: 26px; color: var(--warn); }
+.bpro { display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; font-size: 15px; }
+.bpro b { color: var(--acc-ink); font-weight: 700; }
+.bbar { height: 4px; border-radius: 99px; background: var(--surface2); margin: 8px 0 4px; overflow: hidden; }
+.bbar i { display: block; height: 100%; border-radius: 99px; background: var(--acc); }
+.brow { display: flex; align-items: center; gap: 8px; padding: 7px 0 0; font-size: 15px; }
+.brow .i { width: 18px; height: 18px; color: var(--text2); }
+.bask {
+  margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line);
+  font: 700 18px/1.15 var(--display); text-transform: uppercase; letter-spacing: .03em; color: var(--acc-ink);
+}
+.bchips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.bchips button {
+  border: 1.5px solid var(--acc); color: var(--text); background: transparent; border-radius: 999px;
+  padding: 8px 14px; min-height: 40px; font-size: 14px; font-weight: 600;
+}
+.bubble.me.unsent { box-shadow: 0 0 0 2px var(--bad); }
+button.unsent { align-self: flex-end; background: none; color: var(--bad); font-size: 13px; font-weight: 700; padding: 0 2px; min-height: 28px; }
+.photonote { margin: 8px 2px 0; font-size: 13px; color: var(--text2); line-height: 1.4; }
 </style>
 </head>
 <body>
@@ -1121,7 +1168,7 @@ nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; box-shadow: 0 
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.37.0';
+var BUILT_AGAINST = '2.38.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -1410,7 +1457,9 @@ function reloadSafe() {
 
 // The numbers on the screen, sent to the server a few seconds after any
 // change, under the client token, and only once the client has said yes on
-// the welcome screen (state.sharing is true). Nothing else leaves the phone.
+// the welcome screen (state.sharing is true). A chat question sends its own
+// snapshot (name, goals, checklist, meals, food, weight and water). That is
+// said in the share question.
 var STATUS_DEBOUNCE_MS = 3000;
 var statusTimer = null;
 
@@ -3804,6 +3853,7 @@ async function refreshCoachStatus() {
   coachChecking = true;
   var data = await coachPost('/coach/status', {});
   coachChecking = false;
+  if (data.usage) state.coachUsage = data.usage;
   if (applyCoachStatus(data)) coachError = '';
   else if (data.status || !state.coachConsent) coachError = coachFailure(data);
   // Offline with a copy on the phone: draw from the copy, say nothing.
@@ -3835,6 +3885,30 @@ async function giveConsent(kind, answer) {
   render();
 }
 
+// Picture bytes for a question that has not landed yet. They are not written
+// into the chat log, so a later question cannot send them by accident, and
+// they are dropped once the send succeeds.
+var coachPhotoHold = {};
+function holdCoachPhoto(id, photo) {
+  if (photo && photo.data) coachPhotoHold[id] = { media_type: photo.media_type, data: photo.data };
+}
+function dropCoachPhotoHold(id) { delete coachPhotoHold[id]; }
+function dropCoachMessage(id) {
+  state.coachLog = (state.coachLog || []).filter(function (m) { return m.id !== id; });
+  dropCoachPhotoHold(id);
+}
+
+var coachReplying = false;
+
+// The box grows with what is typed, up to about five lines, then scrolls.
+function growCoachInput(el) {
+  if (!el) return;
+  var text = String(el.value || ''), rows = 0;
+  if (!text) rows = 1;
+  else text.split('\n').forEach(function (line) { rows += Math.max(1, Math.ceil(line.length / 42)); });
+  el.rows = Math.max(1, Math.min(5, rows));
+}
+
 async function askCoach(preset) {
   var box = document.getElementById('coach-input');
   var text = (preset || (box && box.value) || '').trim();
@@ -3843,38 +3917,56 @@ async function askCoach(preset) {
   if (!text && photo) text = FOOD_WORDING.photoText;
   if (!text || coachBusy || !coachAvailable() || !consentGiven(1)) return;
 
-  if (!state.coachConversation) newConversation();
-  var messageId = chatId(), replyId = chatId();
-  var mine = { role: 'user', content: text, id: messageId };
-  if (photo) mine.photo = true;   // the picture itself is not kept on the phone
+  var mine = { role: 'user', content: text, id: chatId(), replyId: chatId(), day: BeastCore.todayLocal() };
+  if (photo) {
+    mine.photo = true;
+    holdCoachPhoto(mine.id, photo);
+  }
   state.coachLog.push(mine);
   coachPhoto = null;
   if (box) box.value = '';
+  await sendCoachTurn(mine, photo);
+}
+
+// The same message ids again. The server treats them as idempotent, so a
+// retry cannot file the question twice.
+function retryCoach(id) {
+  var mine = (state.coachLog || []).filter(function (m) { return m.id === id && m.role === 'user' && m.unsent; })[0];
+  if (!mine || coachBusy || !coachAvailable() || !consentGiven(1)) return;
+  return sendCoachTurn(mine, coachPhotoHold[id] || null);
+}
+
+async function sendCoachTurn(mine, photo) {
+  if (!state.coachConversation) newConversation();
   coachBusy = true;
+  coachReplying = true;
   coachError = '';
   save();
   render();
 
   var data = await coachPost('/coach', {
-    conversationId: state.coachConversation, messageId: messageId, replyId: replyId,
+    conversationId: state.coachConversation, messageId: mine.id, replyId: mine.replyId,
     previousConversationId: state.coachPrevConversation || undefined,
     localDate: BeastCore.todayLocal(),
-    messages: state.coachLog.filter(function (m) { return !m.notice; }).slice(-20),
+    messages: BeastCore.coachHistory(state.coachLog, mine.id),
     state: coachState(),
     foodCard: !!BeastCore.foodEntry,   // this app can show his food card
-    photo: photo ? { media_type: photo.media_type, data: photo.data } : undefined
+    photo: photo && photo.data ? { media_type: photo.media_type, data: photo.data } : undefined
   });
   if (data.pilot) {
     // The coach closed since the tab last checked. The question was never
     // answered, so it does not stay in the chat.
-    state.coachLog.pop();
+    dropCoachMessage(mine.id);
     applyCoachStatus({ open: false, message: data.reply });
   } else if (data.consent === false) {
-    state.coachLog.pop();
+    dropCoachMessage(mine.id);
     state.coachConsent = { 1: null, 2: null };
-  } else {
+  } else if (data.reply || data.notice) {
+    delete mine.unsent;
+    dropCoachPhotoHold(mine.id);
     if (data.reply) {
-      var said = { role: 'assistant', content: data.reply, id: replyId };
+      var said = { role: 'assistant', content: data.reply, id: mine.replyId };
+      if (photo && photo.data) said.fromPhoto = true;
       var card = coachFoods(data.foods);
       if (card.length) { said.foods = card; said.day = BeastCore.todayLocal(); }
       state.coachLog.push(said);
@@ -3886,14 +3978,19 @@ async function askCoach(preset) {
     // approved wording; the app adds the button that texts Chris.
     if (data.notice) {
       if ('boss' in data) state.coachBoss = data.boss || null;
-      state.coachLog.push({ role: 'assistant', content: data.notice, id: replyId + '-n',
+      state.coachLog.push({ role: 'assistant', content: data.notice, id: mine.replyId + '-n',
                             notice: true, flag: data.flag || '' });
     }
     if (data.error) coachError = data.error;
-    else if (!data.reply && !data.notice) coachError = coachFailure(data);
+  } else {
+    // Network or a server error. The question stays, marked unsent, and is
+    // left out of later history until a retry with the same ids lands.
+    mine.unsent = true;
+    coachError = '';
   }
 
   coachBusy = false;
+  coachReplying = false;
   save();
   render();
   // The chat scrolls with the page, so the newest message is at the bottom.
@@ -3959,19 +4056,51 @@ async function deleteMyChats() {
   if (err) err.textContent = coachFailure(data);
 }
 
-// A blank chat leaves people unsure what they are allowed to ask.
-var COACH_STARTERS = [
-  'What should I eat before a workout?',
-  'I missed yesterday. How do I get back on track?',
-  'My legs are sore. Should I still train today?'
-];
-// Before the plan (first-client path, 4c). Chris's wording, approved
-// 2026-09-23.
-var COACH_STARTERS_WAITING = [
-  'What happens next?',
-  'What can I start on while I wait?',
-  'Look at my goals. Are they good ones?'
-];
+// The day's card, from what is already on the phone. Shown when the chat is
+// empty or no question has been sent today, then it folds away.
+function briefingFacts() {
+  var today = BeastCore.todayLocal();
+  var totals = BeastCore.mealTotals ? BeastCore.mealTotals(state.items, state.log, today, state.foodLog) : {};
+  var waiting = !!state.waiting;
+  return {
+    waiting: waiting,
+    proteinEaten: totals.proteinEaten || 0,
+    proteinTarget: totals.protein || 0,
+    meal: waiting || !BeastCore.nextMealLabel ? '' : BeastCore.nextMealLabel(state.items, state.log, today),
+    weighIn: waiting || !BeastCore.weighInWhen ? '' : BeastCore.weighInWhen(state.items, state.log, today),
+    hour: new Date().getHours()
+  };
+}
+function briefingOpen() {
+  if (!consentGiven(1) || state.coachOpen === false) return false;
+  var today = BeastCore.todayLocal();
+  return !(state.coachLog || []).some(function (m) {
+    return m && m.role === 'user' && (state.waiting || m.day === today);
+  });
+}
+function briefingCard() {
+  if (!briefingOpen()) return '';
+  var b = BeastCore.coachBriefing(briefingFacts());
+  var title = 'Day ' + dayNumber() + ' \u00B7 ' + (progress().streak || 0) + '-day streak';
+  var protein = '';
+  if (b.protein) {
+    var pct = b.protein.target ? Math.max(0, Math.min(100, Math.round(b.protein.eaten / b.protein.target * 100))) : 0;
+    protein = '<div class="bpro"><span>Protein</span><b>' + b.protein.eaten + ' of ' + b.protein.target + ' g</b></div>' +
+      '<div class="bbar"><i style="width:' + pct + '%"></i></div>';
+  }
+  var rows = (b.mealLine ? '<div class="brow">' + icon('check') + '<span>' + esc(b.mealLine) + '</span></div>' : '') +
+    (b.weighLine ? '<div class="brow">' + icon('week') + '<span>' + esc(b.weighLine) + '</span></div>' : '');
+  var chips = '<div class="bchips">' + b.chips.map(function (q) {
+    return '<button onclick="askCoach(' + attr(jsq(q)) + ')">' + esc(q) + '</button>';
+  }).join('') + '</div>';
+  return '<div class="brief"><div class="btop"><b>' + esc(title) + '</b>' + icon('fire') + '</div>' +
+    protein + rows + (b.prompt ? '<p class="bask">' + esc(b.prompt) + '</p>' : '') + '</div>' + chips;
+}
+function coachMeterHtml() {
+  var m = BeastCore.coachMeter(state.coachUsage);
+  if (!m) return '';
+  return '<span class="meter' + (m.warn ? ' warn' : '') + '">' + esc(m.text) + '</span>';
+}
 
 // Approved wording, learning plan section 4. Opens a text to Chris's real
 // number, which the coach worker serves; it is never in this public repo.
@@ -4120,9 +4249,10 @@ function rateNote(id) {
 }
 /* A photo of a meal for The Brofessor (2.31.0; Chris, 2026-12-06). The
    client picks or takes a photo; it is shrunk on the phone to 1,024 pixels
-   on its long side and sent with their next message. He answers with the
-   food card, which they check and log. The photo is not kept: not on the
-   phone after it is sent, and not on the server. */
+   on its long side and sent with their next message. The coach's server
+   passes it to the AI (Anthropic) for that reply. He answers with the food
+   card, which they check and log. After a successful send the bytes are
+   dropped from the phone, and they are not kept on the server. */
 var coachPhoto = null;   // { media_type, data, url } waiting to be sent
 var PHOTO_SIDE = 1024;
 function coachPhotoChip() {
@@ -4166,20 +4296,42 @@ function coachFoods(list) {
     return f && typeof f.name === 'string' && f.name && typeof f.amount === 'string' && f.amount &&
       num(f.calories) && num(f.protein) && num(f.carbs) && num(f.fat);
   }).slice(0, 12).map(function (f) {
-    return { name: f.name.slice(0, 80), amount: f.amount.slice(0, 40), calories: f.calories, protein: f.protein, carbs: f.carbs, fat: f.fat };
+    var row = { name: f.name.slice(0, 80), amount: f.amount.slice(0, 40), calories: f.calories, protein: f.protein, carbs: f.carbs, fat: f.fat };
+    return BeastCore.scaleCoachFood(row, BeastCore.parseCoachAmount(row.amount).qty);
   });
+}
+function stepCoachFood(id, index, dir) {
+  var m = coachCardMsg(id);
+  if (!m || m.foodsLogged || m.day !== BeastCore.todayLocal()) return;
+  var f = m.foods[index];
+  if (!f) return;
+  var step = f.step || (f.base && f.base.step) || 1;
+  var qty = typeof f.qty === 'number' ? f.qty : BeastCore.parseCoachAmount(f.amount).qty;
+  m.foods[index] = BeastCore.scaleCoachFood(f, qty + dir * step);
+  save();
+  render();
 }
 function coachFoodCard(m) {
   if (!m.foods || !m.foods.length || !BeastCore.foodEntry) return '';
   var W = FOOD_WORDING, t = { calories: 0, protein: 0, carbs: 0, fat: 0 };
-  m.foods.forEach(function (f) { ['calories', 'protein', 'carbs', 'fat'].forEach(function (k) { t[k] += f[k]; }); });
+  m.foods.forEach(function (f) { ['calories', 'protein', 'carbs', 'fat'].forEach(function (k) { t[k] += Number(f[k]) || 0; }); });
   ['calories', 'protein', 'carbs', 'fat'].forEach(function (k) { t[k] = Math.round(t[k]); });
+  var editable = !m.foodsLogged && m.day === BeastCore.todayLocal();
+  var rows = m.foods.map(function (f, i) {
+    var qty = typeof f.qty === 'number' ? f.qty : BeastCore.parseCoachAmount(f.amount).qty;
+    var step = editable
+      ? '<span class="step"><button aria-label="' + attr('Less of ' + f.name) + '" onclick="stepCoachFood(' + attr(jsq(m.id)) + ',' + i + ',-1)">\u2212</button><b>' +
+        esc(BeastCore.formatCoachQty(qty)) + '</b><button aria-label="' + attr('More of ' + f.name) + '" onclick="stepCoachFood(' + attr(jsq(m.id)) + ',' + i + ',1)">+</button></span>'
+      : '';
+    return '<div class="foodrow"><div class="ft">' + esc(f.name) + '</div>' + step +
+      '<span class="kcal">' + Math.round(Number(f.calories) || 0) + ' cal</span></div>';
+  }).join('');
   var foot = m.foodsLogged ? '<p class="st">' + esc(W.cardLogged) + '</p>'
-    : m.day === BeastCore.todayLocal() ? '<button class="btn" onclick="openCoachFood(' + attr(jsq(m.id)) + ')">' + esc(W.cardLog) + '</button>' : '';
-  return '<div class="foodcard"><b>' + esc(W.cardTitle) + '</b>' + m.foods.map(function (f) {
-      return '<div class="foodrow"><div class="ft">' + esc(f.name) + '<small>' + esc(f.amount + ' \u00B7 ' + BeastCore.macroLine(f)) + '</small></div></div>';
-    }).join('') +
-    (m.foods.length > 1 ? '<p class="tot">' + esc(W.cardTotal + BeastCore.macroLine(t)) + '</p>' : '') + foot + '</div>';
+    : editable ? '<button class="btn" onclick="openCoachFood(' + attr(jsq(m.id)) + ')">' + esc(W.cardLog) + '</button>' +
+      '<p class="est">' + esc(W.cardEstimate) + '</p>' : '';
+  var title = m.fromPhoto ? W.cardPhoto : W.cardTitle;
+  return '<div class="foodcard"><b>' + (m.fromPhoto ? icon('food') : '') + esc(title) + '</b>' + rows +
+    '<p class="tot"><span>Total ' + t.calories + ' cal</span><span>' + t.protein + ' g protein</span></p>' + foot + '</div>';
 }
 function coachCardMsg(id) {
   var hit = null;
@@ -4253,11 +4405,11 @@ function coachTab() {
   }
 
   // Approved wording, learning plan section 4: the permanent line.
-  var head = '<div class="coachhead"><img class="bro" src="icons/brofessor.png" alt=""><div><b>The Brofessor</b>' +
+  var head = '<div class="coachhead"><img class="bro" src="icons/brofessor.png" alt=""><div class="who"><b>The Brofessor</b>' +
     '<span>I’m The Brofessor, your AI coach and guide to GAINZ. A human coach can read these chats ' +
-    'and will review anything I flag.</span></div></div>';
+    'and will review anything I flag.</span></div>' + coachMeterHtml() + '</div>';
 
-  var thinking = coachBusy || coachChecking ? withFace('<div class="bubble coach thinking">Thinking</div>') : '';
+  var thinking = coachReplying ? withFace('<div class="bubble coach thinking">Thinking</div>') : '';
   var error = coachError ? '<div class="bubble err">' + esc(coachError) + '</div>' : '';
   var log = function (inner, after) {
     return '<div id="coach-log" class="coachlog">' + inner + thinking + error + (after || '') + '</div>';
@@ -4295,15 +4447,15 @@ function coachTab() {
 
   var body = state.coachLog.length
     ? state.coachLog.map(function (m) {
-        var bubble = '<div class="bubble ' + (m.role === 'user' ? 'me' : BeastCore.replyBlocks ? 'coach rich' : 'coach') + '">' +
-          (m.role === 'user' ? esc(m.content) + (m.photo ? '<span class="ph">' + esc(FOOD_WORDING.photoSent) + '</span>' : '') : coachText(m.content)) + '</div>';
+        var bubble = '<div class="bubble ' + (m.role === 'user' ? 'me' + (m.unsent ? ' unsent' : '') : BeastCore.replyBlocks ? 'coach rich' : 'coach') + '">' +
+          (m.role === 'user' ? esc(m.content) + (m.photo && !m.unsent ? '<span class="ph">' + esc(FOOD_WORDING.photoSent) + '</span>' : '') : coachText(m.content)) + '</div>';
+        if (m.role === 'user' && m.unsent) bubble += '<button class="unsent" onclick="retryCoach(' + attr(jsq(m.id)) + ')">Didn\'t send \u00B7 Retry</button>';
         if (m.role !== 'user') bubble = withFace(bubble).replace('class="crow"', BeastCore.replyBlocks ? 'class="crow wide"' : 'class="crow"');
         if (m.role !== 'user') bubble += coachFoodCard(m) + rateRow(m);
         return m.notice ? bubble + bossButton() : bubble;
       }).join('')
-    : openerOnce() + '<div class="starters">' + (state.waiting ? COACH_STARTERS_WAITING : COACH_STARTERS).map(function (q) {
-        return '<button onclick="askCoach(' + attr(jsq(q)) + ')">' + esc(q) + '</button>';
-      }).join('') + '</div>';
+    : openerOnce();
+  body = briefingCard() + body;
 
   return head + log(body, state.coachLog.length
       ? '<div style="text-align:center;margin-top:6px"><button class="linkbtn" onclick="openNewChat()">Start a new chat</button></div>'
@@ -4312,7 +4464,7 @@ function coachTab() {
       (BeastCore.foodEntry ? '<button class="cam" aria-label="' + attr(FOOD_WORDING.photoAdd) + '" onclick="document.getElementById(\'coach-photo\').click()">' + icon('camera') + '</button>' +
         '<input id="coach-photo" type="file" accept="image/*" hidden onchange="pickCoachPhoto(this)">' : '') +
       '<textarea id="coach-input" rows="1" placeholder="Ask The Brofessor" ' +
-        'onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();askCoach();}"></textarea>' +
+        'oninput="growCoachInput(this)" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();askCoach();}"></textarea>' +
       '<button class="send" aria-label="Send" onclick="askCoach()"' +
         (coachBusy ? ' disabled' : '') + '>' + icon('send') + '</button>' +
     '</div></div>';
@@ -4734,7 +4886,8 @@ function renderNow() {
   // chats (choicesCard shows what a phone with no client token can change).
   if (state.waiting) {
     if (tab !== 'coach' && tab !== 'profile') tab = 'today';
-    root.innerHTML = header() + '<div class="wrap">' +
+    var coachTop = tab === 'coach';
+    root.innerHTML = (coachTop ? '' : header()) + '<div class="wrap' + (coachTop ? ' coachwrap' : '') + '">' +
       (tab === 'coach' ? coachTab() : tab === 'profile' ? '<div style="margin-top:18px">' + waitingBadges() + choicesCard() + '</div>' : waitingHome()) +
       '</div>' + navBar();
     measureNav(root);
@@ -4769,7 +4922,8 @@ function renderNow() {
   // How your plan works, opened from Profile.
   if (howView !== null) { root.innerHTML = howScreen(); return; }
 
-  root.innerHTML = header() + '<div class="wrap">' +
+  var coachTop = tab === 'coach';
+  root.innerHTML = (coachTop ? '' : header()) + '<div class="wrap' + (coachTop ? ' coachwrap' : '') + '">' +
     (tab === 'today' ? todayTab() : tab === 'week' ? weekTab() : tab === 'food' ? foodTab() :
      tab === 'coach' ? coachTab() : profileTab()) +
     '</div>' + navBar();
@@ -5844,14 +5998,26 @@ function openMealsOn(day) {
   if (tab !== 'food') go('food'); else render();
 }
 // The add row at the top of the Food tab.
+var foodPhotoNote = '';
 function foodQuick(kind) {
   foodFromCard = false; recipeMode = false;
   if (kind === 'photo') {
+    // The camera in the chat only when coaching is actually on: a coach
+    // token, and I’m in already tapped. Otherwise say so and stay here.
+    if (!(coachAvailable() && consentGiven(1))) {
+      foodPhotoNote = coachAvailable()
+        ? 'Tap I\u2019m in with The Brofessor before a photo can be sent.'
+        : 'Turn on coaching before a photo can be read.';
+      render();
+      return;
+    }
+    foodPhotoNote = '';
     go('coach');
     var pick = document.getElementById('coach-photo');
     if (pick) pick.click();
     return;
   }
+  foodPhotoNote = '';
   // Search asks which meal first. Scan and a recipe still open on their own.
   if (kind === 'search') { openFoodMealPick(); return; }
   openFoodAdd('');
@@ -6064,7 +6230,8 @@ function foodTab() {
       box(t.carbsEaten, t.carbs, ' g', W.carbLabel) + box(t.fatEaten, t.fat, ' g', W.fatLabel) + '</div>' +
       '<div class="foodquick"><button onclick="foodQuick(\'search\')">' + icon('search') + esc(W.quickSearch) + '</button>' +
       (window.BeastBarcode ? '<button onclick="foodQuick(\'scan\')">' + icon('scan') + esc(W.quickScan) + '</button>' : '') +
-      (COACH_URL ? '<button onclick="foodQuick(\'photo\')">' + icon('camera') + esc(W.quickPhoto) + '</button>' : '') + '</div>' : '') +
+      (COACH_URL ? '<button onclick="foodQuick(\'photo\')">' + icon('camera') + esc(W.quickPhoto) + '</button>' : '') + '</div>' +
+      (foodPhotoNote ? '<p class="photonote">' + esc(foodPhotoNote) + '</p>' : '') : '') +
     '<div class="meals">' + meals.map(function (it) {
       var own = canLog ? BeastCore.mealFoods(state.foodLog, today, it.id) : [];
       var sum = mealSums(own);
@@ -6176,10 +6343,11 @@ var FOOD_WORDING = {
   recipeBig: 'That is more than one serving can hold. Check the number of servings.',
   recipeSaved: 'Recipe saved', removeRecipeAsk: 'Remove this recipe? Food you already logged stays.',
   servingOf: 'serving of ', servingsOf: ' servings',
-  photoAdd: 'Add a photo of your meal', photoReady: 'Photo ready to send. The Brofessor reads it and it is not kept.',
+  photoAdd: 'Add a photo of your meal', photoReady: 'Photo ready to send. It goes to the AI (Anthropic) for this reply and is not kept after.',
   photoDrop: 'Remove the photo', photoText: 'Here is a photo of what I ate.', photoSent: 'Photo sent',
   photoBad: 'That photo could not be read. Try another one.',
-  cardTitle: 'The Brofessor\u2019s estimate', cardTotal: 'Total: ', cardLog: 'Log it', cardLogged: 'Logged',
+  cardTitle: 'The Brofessor\u2019s estimate', cardPhoto: 'Food from your photo', cardTotal: 'Total: ', cardLog: 'Log it', cardLogged: 'Logged',
+  cardEstimate: 'Numbers are an estimate. Adjust before logging.',
   cardWhere: 'Where does this go?', cardSnack: 'A snack or extra',
   scan: 'Scan a barcode', scanTitle: 'Scan the barcode',
   scanText: 'Hold the phone level with the barcode, so the bars stand upright inside the box. Good light helps.',
