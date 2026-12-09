@@ -1252,7 +1252,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.41.0';
+var BUILT_AGAINST = '2.42.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -2908,6 +2908,8 @@ function toggleItem(id, date) {
   var was = BeastCore.isDone(state.log, id, date);
   var prev = BeastCore.entryFor(state.log, id, date);
   BeastCore.markDone(state.log, it, date, !was, prev && prev.values);
+  // Unticking a meal takes its planned line out of the food log with it.
+  if (was && BeastCore.isMeal(it)) state.foodLog = BeastCore.dropPlanFood(state.foodLog || {}, date, id);
   stampNightTick(id, date);
   save();
   if (remindersOn()) writeMirror();
@@ -3946,6 +3948,8 @@ function planForCoach() {
 
 var COACH_OFFLINE = 'Could not reach The Brofessor. Check your signal and try again.';
 var COACH_NO_ANSWER = 'No answer came back. Try again.';
+// DRAFT wording, for Chris to approve (2.42.0).
+var COACH_PHOTO_GONE = 'That photo did not send, and it is no longer on this phone. Take it again and send it.';
 
 // Every call to the coach worker. Resolves to the reply's body with its HTTP
 // `status` added, or { status: 0 } when the phone could not reach it at all.
@@ -4104,10 +4108,55 @@ async function askCoach(preset) {
 
 // The same message ids again. The server treats them as idempotent, so a
 // retry cannot file the question twice.
+// Questions the server refused in its own words since the app opened. They
+// show its line and no Retry. Not saved: after a reload Retry is back.
+var coachRefused = {};
 function retryCoach(id) {
   var mine = (state.coachLog || []).filter(function (m) { return m.id === id && m.role === 'user' && m.unsent; })[0];
   if (!mine || coachBusy || !coachAvailable() || !consentGiven(1)) return;
+  // The photo is held in memory only, so it is gone after a reload. Sending
+  // the words alone had the coach estimate a meal it could not see (2.42.0).
+  if (mine.photo && !coachPhotoHold[id]) {
+    var words = mine.content === FOOD_WORDING.photoText ? '' : mine.content;
+    dropCoachMessage(id);
+    coachError = COACH_PHOTO_GONE;
+    save();
+    render();
+    var box = document.getElementById('coach-input');
+    if (box && words) box.value = words;
+    return;
+  }
   return sendCoachTurn(mine, coachPhotoHold[id] || null);
+}
+
+/* What an app closed in the middle of a reply leaves behind (2.42.0): half a
+   reply that will never finish, and a question with no answer and no Retry.
+   The half reply goes. The question is marked unsent, so Retry shows; the
+   server gives back the saved reply if it did finish. */
+function tidyCoachLog() {
+  if (!state || !Array.isArray(state.coachLog) || !state.coachLog.length) return;
+  var log = state.coachLog.filter(function (m) { return m && !m.live; });
+  var last = log[log.length - 1];
+  if (last && last.role === 'user' && !last.unsent) last.unsent = true;
+  state.coachLog = log;
+}
+
+// How long the app waits on the coach before it gives the question back
+// with Retry: for the first word, then between words.
+var COACH_FIRST_MS = 120000, COACH_IDLE_MS = 90000;
+function coachWatch() {
+  var ctl = null, timer = null;
+  try { ctl = new AbortController(); } catch (e) { ctl = null; }
+  var w = {
+    signal: ctl ? ctl.signal : undefined,
+    timedOut: false,
+    wait: function (ms) {
+      clearTimeout(timer);
+      timer = setTimeout(function () { w.timedOut = true; try { if (ctl) ctl.abort(); } catch (e) {} if (w.onTimeout) w.onTimeout(); }, ms);
+    },
+    stop: function () { clearTimeout(timer); timer = null; }
+  };
+  return w;
 }
 
 function coachTurnBody(mine, photo) {
@@ -4125,11 +4174,13 @@ function coachTurnBody(mine, photo) {
 }
 
 // The raw response, so a stream can be read. Other coach calls stay on coachPost.
-async function coachFetch(path, body) {
-  return fetch(COACH_URL + path, {
+async function coachFetch(path, body, signal) {
+  var init = {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify(Object.assign({ token: state.coachToken }, body || {}))
-  });
+  };
+  if (signal) init.signal = signal;
+  return fetch(COACH_URL + path, init);
 }
 
 function keptCoachActions(list) {
@@ -4258,13 +4309,24 @@ async function sendCoachTurn(mine, photo) {
   save();
   render();
 
+  // Nothing waits on the coach for ever. A reply that never starts, or
+  // stops part way, gives the question back with Retry.
+  var watch = coachWatch(), gaveUp = false;
+  watch.onTimeout = function () {
+    if (gaveUp) return;
+    gaveUp = true;
+    finishCoachFail(mine);
+  };
+  watch.wait(COACH_FIRST_MS);
   var res;
   try {
-    res = await coachFetch('/coach', coachTurnBody(mine, photo));
+    res = await coachFetch('/coach', coachTurnBody(mine, photo), watch.signal);
   } catch (e) {
-    finishCoachFail(mine);
+    watch.stop();
+    if (!gaveUp) finishCoachFail(mine);
     return;
   }
+  if (gaveUp) return;
   var ctype = '';
   try { ctype = String((res.headers && res.headers.get && res.headers.get('content-type')) || ''); } catch (e2) { ctype = ''; }
   // An older server answers with one JSON object, the same shape as before.
@@ -4273,20 +4335,26 @@ async function sendCoachTurn(mine, photo) {
     try { data = await res.json(); } catch (e3) { data = {}; }
     if (!data || typeof data !== 'object') data = {};
     data.status = res.status;
-    finishCoachJson(mine, photo, data);
+    watch.stop();
+    if (!gaveUp) finishCoachJson(mine, photo, data);
     return;
   }
   var acc = BeastCore.coachStreamBlank();
   try {
     await readCoachEvents(res, function (ev) {
+      if (gaveUp) return;
+      watch.wait(COACH_IDLE_MS);
       if (ev && ev.event === 'delta' && !coachStreamed) { coachStreamed = true; coachReplying = false; }
       BeastCore.applyCoachStream(acc, ev);
       if (!acc.dropped && ev && (ev.event === 'delta' || ev.event === 'foods' || ev.event === 'action')) paintCoachLive(mine, photo, acc);
     });
   } catch (e4) {
-    finishCoachFail(mine);
+    watch.stop();
+    if (!gaveUp) finishCoachFail(mine);
     return;
   }
+  watch.stop();
+  if (gaveUp) return;
   if (acc.error) {
     if (acc.error.usage) state.coachUsage = acc.error.usage;
     finishCoachFail(mine);
@@ -4328,6 +4396,14 @@ function finishCoachJson(mine, photo, data) {
                             notice: true, flag: data.flag || '' });
     }
     if (data.error) coachError = data.error;
+  } else if (data.status >= 400 && data.status < 500 && typeof data.error === 'string' && data.error) {
+    // The server said no in its own words: the daily or monthly limit,
+    // coaching paused, a link that is no longer active. Show that line, not
+    // "Didn't send": a retry now would get the same answer (2.42.0).
+    mine.unsent = true;
+    coachRefused[mine.id] = true;
+    if (data.usage) state.coachUsage = data.usage;
+    coachError = data.error;
   } else {
     // Network or a server error. The question stays, marked unsent, and is
     // left out of later history until a retry with the same ids lands.
@@ -4754,7 +4830,7 @@ function coachOne(m) {
     ? esc(m.content) + (m.photo && !m.unsent ? '<span class="ph">' + esc(FOOD_WORDING.photoSent) + '</span>' : '')
     : coachText(m.content) + (m.live ? '<span class="cur"></span>' : '');
   var bubble = '<div class="bubble ' + cls + '">' + inner + '</div>';
-  if (mine && m.unsent && !view) bubble += '<button class="unsent" onclick="retryCoach(' + attr(jsq(m.id)) + ')">Didn\'t send \u00B7 Retry</button>';
+  if (mine && m.unsent && !view && !coachRefused[m.id]) bubble += '<button class="unsent" onclick="retryCoach(' + attr(jsq(m.id)) + ')">Didn\'t send \u00B7 Retry</button>';
   if (mine) return bubble;
   return '<div class="crow wide"><img class="bro sm" src="icons/brofessor.png" alt=""><div class="stack">' +
     bubble + coachFoodCard(m) + coachActionCards(m) + (view || m.live ? '' : rateRow(m)) +
@@ -6670,7 +6746,7 @@ function stepMealsDay(by) {
 }
 // The key on a log line that means "this is the planned meal, ticked as written".
 // Old logs do not have it, so they still load.
-function planKey(id) { return 'plan|' + id; }
+function planKey(id) { return BeastCore.planFoodKey(id); }
 function dropPlanFood(id, day) {
   var log = state.foodLog || {}, list = log[day];
   if (!id || !Array.isArray(list)) return;
@@ -6754,6 +6830,7 @@ function tickMeal(id) {
   if (realFoods(id, today).length) {
     var prev2 = BeastCore.entryFor(state.log, id, today);
     BeastCore.markDone(state.log, it, today, true, prev2 && prev2.values);
+    stampNightTick(id, today);
     save();
     if (remindersOn()) writeMirror();
     checkMilestones();
@@ -6789,7 +6866,7 @@ function foodTab() {
   var goal = BeastCore.dayGoal ? BeastCore.dayGoal(t, plans) : null;
   var n = function (v) { return Number(v).toLocaleString(); };
   var box = function (eaten, plan, unit, label) {
-    var small = !goal ? '&nbsp;' : (plan ? 'of ' + n(plan) + unit : unit ? unit.trim() : '&nbsp;');
+    var small = !goal ? (unit ? esc(unit.trim()) : '&nbsp;') : (plan ? 'of ' + n(plan) + unit : unit ? unit.trim() : '&nbsp;');
     return '<div><b>' + n(eaten) + '</b><span>' + esc(label) + '</span><small>' + small + '</small></div>';
   };
   var foodRows = function (list) {
@@ -7046,7 +7123,7 @@ function calBits(m) {
 }
 function keepMyFood(raw) {
   var food = BeastCore.cleanFood(raw);
-  if (!food || food.src !== 'own' || food.key.indexOf('plan|') === 0) return;
+  if (!food || food.src !== 'own' || BeastCore.isPlanFood(food)) return;
   var rest = (state.myFoods || []).filter(function (f) { return f && f.key !== food.key; });
   state.myFoods = [food].concat(rest).slice(0, 80);
 }
@@ -7056,7 +7133,7 @@ function migrateMyFoods() {
   var seen = {}, out = [], before = (state.myFoods || []).length;
   function add(raw) {
     var food = BeastCore.cleanFood(raw);
-    if (!food || food.src !== 'own' || String(food.key).indexOf('plan|') === 0) return;
+    if (!food || food.src !== 'own' || BeastCore.isPlanFood(food)) return;
     if (seen[food.key]) return;
     seen[food.key] = true;
     out.push(food);
@@ -7513,9 +7590,14 @@ function putFood(food, qty, unit, amount, pick) {
 function foodLogged(asPlanned) {
   var today = foodDay();
   var it = foodCtx.meal ? findItem(foodCtx.meal) : null;
-  if (asPlanned && it && canTick(today) && !BeastCore.isDone(state.log, it.id, today)) {
+  // Logging food under a meal ticks the meal (Chris, 2026-12-09), so one
+  // tick means "dealt with" everywhere: the streak, points, reminders and
+  // what the coach is told. Ticking the planned meal itself (asPlanned)
+  // counts the plan's exact numbers; food of your own counts only itself.
+  if (it && BeastCore.isMeal(it) && canTick(today) && !BeastCore.isDone(state.log, it.id, today)) {
     var prev = BeastCore.entryFor(state.log, it.id, today);
     BeastCore.markDone(state.log, it, today, true, prev && prev.values);
+    stampNightTick(it.id, today);
   }
   save();
   if (remindersOn()) writeMirror();
@@ -7677,7 +7759,17 @@ function replaceFoodEntry(id, food, qty, unit, amount, pick) {
 // The foods of the day before, under the same meal or as extras, logged again.
 function copyFoodsFrom(mealId) {
   var day = foodDay(), before = BeastCore.addDays(day, -1), n = 0;
-  var list = mealId ? BeastCore.mealFoods(state.foodLog, before, mealId) : extrasOn(before);
+  var all = mealId ? BeastCore.mealFoods(state.foodLog, before, mealId) : extrasOn(before);
+  // The plan line is never copied: it is the core's, one to a meal. If the
+  // planned meal is all that was eaten yesterday, the same today is a tick
+  // of today's planned meal, with today's numbers.
+  var list = all.filter(function (f) { return !BeastCore.isPlanFood(f); });
+  var planned = mealId && findItem(mealId);
+  if (planned && all.length && !list.length) {
+    if (!BeastCore.isDone(state.log, mealId, day) && !realFoods(mealId, day).length && canTick(day)) logPlannedMeal(planned);
+    openDayMeals(true);
+    return;
+  }
   foodCtx = { meal: mealId && findItem(mealId) ? mealId : '' };
   if (foodCtx.meal) dropPlanFood(foodCtx.meal, day);
   state.foodLog = state.foodLog || {};
@@ -7870,8 +7962,20 @@ function saveOwnFood() {
 }
 function removeFoodEntry(id) {
   if (!confirm(FOOD_WORDING.removeAsk)) return;
-  state.foodLog = BeastCore.removeFood(state.foodLog || {}, foodDay(), id);
+  var day = foodDay();
+  var gone = ((state.foodLog || {})[day] || []).filter(function (f) { return f && f.id === id; })[0];
+  state.foodLog = BeastCore.removeFood(state.foodLog || {}, day, id);
+  // The tick follows the food. Take away the planned meal's line, or the
+  // last food logged under a meal, and the meal is open again.
+  var meal = gone && gone.meal ? findItem(gone.meal) : null;
+  if (meal && BeastCore.isMeal(meal) && canTick(day) && BeastCore.isDone(state.log, meal.id, day) &&
+      (BeastCore.isPlanFood(gone) || !BeastCore.realMealFoods(state.foodLog, day, meal.id).length)) {
+    state.foodLog = BeastCore.dropPlanFood(state.foodLog, day, meal.id);
+    var was = BeastCore.entryFor(state.log, meal.id, day);
+    BeastCore.markDone(state.log, meal, day, false, was && was.values);
+  }
   save();
+  if (remindersOn()) writeMirror();
   openDayMeals(true);
 }
 // The Week tab's meals: every meal of the week shown, and the way to the
@@ -8385,6 +8489,7 @@ window.addEventListener('hashchange', function () {
 function boot() {
   applyPrefs();
   load();
+  tidyCoachLog();
   loadIntake();
   // A plan supersedes the texted-code questionnaire: once Chris has sent the
   // plan, that form has done its job. A form from an intake link, or the

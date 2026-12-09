@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.42.0: one rule for a meal
+
+Rule change, approved by the owner on 2026-12-09: logging food under a meal ticks the meal.
+
+- **Logging food under a meal ticks it.** One tick now means "dealt with" everywhere: the streak, points, reminders, the Week tab and what the coach is told. Food of your own counts only itself. Ticking the planned meal counts the plan's exact calories and macros. A tap still unticks by hand.
+- **Taking the food away opens the meal again.** Removing the planned line, or the last food logged under a meal, unticks it. Before, the line vanished and the calories stayed.
+- **Unticking a meal on Today removes its planned numbers.** Before, the planned line stayed in the food log.
+- **A planned meal counts once.** "Same as yesterday" no longer copies the planned line, which could double a meal. When yesterday was the planned meal, it ticks today's.
+- **The core owns the planned line.** Its key is written once, in `beast-core.js` (`planFoodKey`, `isPlanFood`, `dropPlanFood`, `realMealFoods`). It was written inline in nine places.
+- A Food tab tick made after midnight for the day before is stamped to its own day, as a tick on Today is.
+- Protein, carbs and fat show their unit when there is no goal.
+- **The Planned meals switch is said out loud.** With it off, the coach is told so, and the day report carries `plansOff`, so the dashboard shows "Plans off" and not "0/4". This is one new fact that leaves the phone.
+- **Chat.** At a daily or monthly limit, a pause or a dead link, the chat shows the line the server sent, not "Didn't send". An app closed in the middle of a reply opens with the half reply gone and Retry on the question. A coach that never answers gives the question back after 2 minutes. Retry on a photo question whose photo is gone sends nothing and says so (DRAFT wording).
+
 ## Rules that need the owner's word
 
 The shared core is still 2.41.0. Nothing in the app changed.
