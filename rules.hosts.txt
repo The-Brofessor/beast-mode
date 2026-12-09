@@ -1,0 +1,6 @@
+# The hosts index.html names. A new one is something new leaving the phone:
+# a rule change (AGENTS.md). One host on each line.
+app.thebrofessor.coach
+coach.thebrofessor.coach
+push.thebrofessor.coach
+thebrofessor.coach

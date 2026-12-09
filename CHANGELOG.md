@@ -1,5 +1,13 @@
 # Changelog
 
+## Rules that need the owner's word
+
+The shared core is still 2.41.0. Nothing in the app changed.
+
+- `AGENTS.md` lists the rules that change only on the owner's word: what leaves the phone, the keys, the contract versions, how a day is counted.
+- `rules.test.js` pins four of them. `rules.hosts.txt` lists the hosts the app names.
+- Every pull request now runs the tests and `tools/rule-check.mjs`. It fails when a protected file changes, or a test named `rule:` is removed or renamed, unless the description has a line that starts with "Rule change:".
+
 ## A private key for each phone
 
 The shared core is still 2.41.0.
