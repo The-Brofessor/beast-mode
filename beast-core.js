@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.43.0';
+  var VERSION = '2.44.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -4746,14 +4746,71 @@ var BeastCore = (function () {
     return t;
   }
 
+  /* Why a draft's plan block could not be read, in words (2.44.0). The first
+     real draft (2026-12-09) came back as a full written plan whose block did
+     not parse, and "not valid JSON" did not say whether the block was
+     missing, cut off, or had one mistake in it. `cut` is true when the block
+     starts and never ends, which is what a reply that ran out of room looks
+     like. */
+  var DRAFT_FAULT = {
+    none: 'This draft has no plan block. It should end with one JSON object that has an "items" list.',
+    cut: 'The plan block is cut off: it starts but never ends. The draft ran out of room. Draft it again.',
+    bad: 'That is not valid JSON. Check for a missing comma or bracket.',
+    near: ' The mistake is near: '
+  };
+  function draftFault(text) {
+    var t = String(text || '');
+    var bad = null;
+    for (var i = 0; i < t.length; i++) {
+      if (t[i] !== '{') continue;
+      var depth = 0, inStr = false, esc = false, end = -1;
+      for (var j = i; j < t.length; j++) {
+        var ch = t[j];
+        if (inStr) {
+          if (esc) esc = false;
+          else if (ch === '\\') esc = true;
+          else if (ch === '"') inStr = false;
+        } else if (ch === '"') inStr = true;
+        else if (ch === '{') depth++;
+        else if (ch === '}') { depth--; if (depth === 0) { end = j; break; } }
+      }
+      if (end === -1) {
+        if (t.indexOf('"items"', i) !== -1) return { kind: 'cut', cut: true, message: DRAFT_FAULT.cut };
+        continue;
+      }
+      var piece = t.slice(i, end + 1);
+      if (piece.indexOf('"items"') !== -1 && !bad) {
+        var msg = DRAFT_FAULT.bad;
+        try { JSON.parse(piece); }
+        catch (e) {
+          var m = /position (\d+)/.exec(String(e && e.message || ''));
+          if (m) {
+            var at = Number(m[1]);
+            var snip = piece.slice(Math.max(0, at - 40), at + 20).replace(/\s+/g, ' ').trim();
+            if (snip) msg += DRAFT_FAULT.near + snip;
+          }
+          bad = { kind: 'bad', cut: false, message: msg };
+        }
+      }
+      i = end;
+    }
+    if (bad) return bad;
+    if (t.indexOf('{') === -1) return { kind: 'none', cut: false, message: /^\s*$/.test(t) ? DRAFT_FAULT.bad : DRAFT_FAULT.none };
+    return { kind: 'bad', cut: false, message: DRAFT_FAULT.bad };
+  }
+
   function validateDraft(raw, opts) {
     var errors = [];
     var parsed = raw;
 
     if (typeof raw === 'string') {
+      var whole = raw;
       raw = extractDraft(raw);
       try { parsed = JSON.parse(raw); }
-      catch (e) { return { ok: false, errors: ['That is not valid JSON. Check for a missing comma or bracket.'], items: [], goals: [] }; }
+      catch (e) {
+        var fault = draftFault(whole);
+        return { ok: false, errors: [fault.message], items: [], goals: [], fault: fault.kind, cut: fault.cut };
+      }
     }
     if (!parsed || typeof parsed !== 'object') {
       return { ok: false, errors: ['The draft should be a JSON object with an "items" list.'], items: [], goals: [] };
@@ -5804,7 +5861,7 @@ var BeastCore = (function () {
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
-    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealEatenLine: mealEatenLine, mealPlanState: mealPlanState, planFoodKey: planFoodKey, isPlanFood: isPlanFood, dropPlanFood: dropPlanFood, realMealFoods: realMealFoods, mealEatenTotals: mealEatenTotals, plansOn: plansOn, dayGoal: dayGoal, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodPortionChoices: foodPortionChoices, parsePortionQty: parsePortionQty, stepPortionQty: stepPortionQty, entryPortionPick: entryPortionPick, foodPortionPreview: foodPortionPreview, portionQtyText: portionQtyText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
+    extractDraft: extractDraft, draftFault: draftFault, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealEatenLine: mealEatenLine, mealPlanState: mealPlanState, planFoodKey: planFoodKey, isPlanFood: isPlanFood, dropPlanFood: dropPlanFood, realMealFoods: realMealFoods, mealEatenTotals: mealEatenTotals, plansOn: plansOn, dayGoal: dayGoal, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodPortionChoices: foodPortionChoices, parsePortionQty: parsePortionQty, stepPortionQty: stepPortionQty, entryPortionPick: entryPortionPick, foodPortionPreview: foodPortionPreview, portionQtyText: portionQtyText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
     weekProgress: weekProgress, replyBlocks: replyBlocks, replyInline: replyInline, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     nextMealLabel: nextMealLabel, weighInWhen: weighInWhen, coachBriefing: coachBriefing,
     parseCoachAmount: parseCoachAmount, formatCoachQty: formatCoachQty, scaleCoachFood: scaleCoachFood,

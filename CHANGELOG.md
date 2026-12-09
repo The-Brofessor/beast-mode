@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.44.0: a draft's plan block says why it cannot be read
+
+- `validateDraft` used to answer "That is not valid JSON" for every unreadable draft. It now says which: no plan block, a block that is cut off, or a mistake with the words around it. The result carries `fault` and `cut`. `draftFault` is exported. No change to the client app's screens.
+
 ## 2.43.0: type an amount, remove saved foods, exact cards
 
 - **An exact amount can be typed.** Tap the number on the amount sheet. 5 g, 137 g and half an ounce can be logged. The − and + buttons stay and keep their own steps. What is not an amount is marked and not saved (`parsePortionQty`, `stepPortionQty`).
