@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.40.0
+
+The Food tab is easier to read on a phone.
+
+- Search opens empty every time. The box says Search foods. What you searched last time is cleared, and History is still there.
+- A meal row is two lines. The name sits with the check and the chevron. Under it, smaller grey text says only what was eaten, in full words: the time, calories, protein, carbs, and fat. Nothing logged reads as zeros. The line stops before the chevron instead of running under it.
+- Logging your own foods no longer checks the meal, and it no longer counts the planned meal. The planned description stays only while nothing else is logged for that meal. The plan itself is still stored.
+- After you tap a searched food, you pick a serving size. USDA portions come first when the server sends them, then grams and ounces. An older server, or a barcode, still offers grams and ounces, and a label serving when the food has one. A half button sets one half. The line under the stepper shows the grams and the calories. Add saves it the same way as before, with a label such as “1 medium”.
+
 ## 2.39.0
 
 The Brofessor types his reply as it comes in, and a reply can offer a meal swap or a glass of water.

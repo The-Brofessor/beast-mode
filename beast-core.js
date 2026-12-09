@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.39.0';
+  var VERSION = '2.40.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -333,11 +333,14 @@ var BeastCore = (function () {
   /* What a day's meals add up to, and how much of it is eaten.
 
      With a food log (2.30.0) the eaten side is what the client really ate:
-     a planned meal that is ticked counts as planned; a planned meal with
-     foods logged under it counts those foods in its place ("ate something
-     else"), ticked or not; a food logged under no meal adds to the day.
-     `logged` is how many foods were logged; `extra` how many of those sit
-     under no planned meal. Eaten can run past planned. */
+     a planned meal that is ticked, with nothing else logged, counts as
+     planned; foods logged under a meal count in its place. Logging those
+     foods does not by itself mark the plan eaten (2.40.0): once other
+     foods are there, the plan's own numbers stay out even if the tick is
+     on, and a plan line left beside them is not added on top. A food logged
+     under no meal adds to the day. `logged` is how many foods were logged;
+     `extra` how many of those sit under no planned meal. Eaten can run
+     past planned. The meal item itself is never removed. */
   function mealTotals(items, log, ymd, foodLog, overrides) {
     var t = { meals: 0, eaten: 0, calories: 0, protein: 0, carbs: 0, fat: 0,
       caloriesEaten: 0, proteinEaten: 0, carbsEaten: 0, fatEaten: 0, logged: 0, extra: 0 };
@@ -356,8 +359,17 @@ var BeastCore = (function () {
       t.calories += on.calories; t.protein += on.protein;
       t.carbs += on.carbs || 0; t.fat += on.fat || 0;
       var own = foods.filter(function (f) { return f.meal === it.id; });
-      if (own.length) { t.eaten++; own.forEach(add); }
-      else if (isDone(log, it.id, ymd)) { t.eaten++; add(on); }
+      var plan = mealPlanState(own, it.id, isDone(log, it.id, ymd));
+      var planKey = 'plan|' + it.id;
+      if (!plan.show) {
+        t.eaten++;
+        own.forEach(function (f) { if (!f || f.key !== planKey) add(f); });
+      } else if (plan.count) {
+        t.eaten++;
+        var line = own.filter(function (f) { return f && f.key === planKey; });
+        if (line.length) line.forEach(add);
+        else add(on);
+      }
     });
     foods.forEach(function (f) {
       t.logged++;
@@ -365,6 +377,62 @@ var BeastCore = (function () {
     });
     ['caloriesEaten', 'proteinEaten', 'carbsEaten', 'fatEaten'].forEach(function (k) { t[k] = Math.round(t[k]); });
     return t;
+  }
+
+  function sumFoodMacros(list) {
+    var s = { calories: 0, protein: 0, carbs: 0, fat: 0 };
+    (list || []).forEach(function (f) {
+      if (!f) return;
+      s.calories += Number(f.calories) || 0;
+      s.protein += Number(f.protein) || 0;
+      s.carbs += Number(f.carbs) || 0;
+      s.fat += Number(f.fat) || 0;
+    });
+    ['calories', 'protein', 'carbs', 'fat'].forEach(function (k) { s[k] = Math.round(s[k]); });
+    return s;
+  }
+  // "7:30am · 700 cal · 56 g protein · 96 g carbs · 9 g fat". What was eaten
+  // only: no target, and every word written out. Whole numbers.
+  function mealEatenLine(when, macros) {
+    var n = function (v) { return Math.round(Number(v) || 0); };
+    var m = macros || {};
+    var bits = n(m.calories) + ' cal \u00B7 ' + n(m.protein) + ' g protein \u00B7 ' +
+      n(m.carbs) + ' g carbs \u00B7 ' + n(m.fat) + ' g fat';
+    when = when == null ? '' : String(when);
+    return when ? when + ' \u00B7 ' + bits : bits;
+  }
+  /* The planned meal on one row (2.40.0). `foods` are the lines logged under
+     that meal. The plan stays on screen, and its numbers count, only while
+     nothing else is logged. Logging other foods does not mark the plan
+     eaten, and there is no separate "ate the plan" control after that, so
+     the description is hidden and the plan's numbers are left out. A tick
+     with nothing else logged still means the plan was eaten. The meal item
+     in the plan is not touched. */
+  function mealPlanState(foods, mealId, done) {
+    var key = 'plan|' + (mealId || '');
+    var list = Array.isArray(foods) ? foods.filter(function (f) { return f && typeof f === 'object'; }) : [];
+    var beside = list.filter(function (f) { return f.key !== key; });
+    var marked = list.some(function (f) { return f.key === key; });
+    if (!beside.length && !marked && done) marked = true;
+    return { show: beside.length === 0, count: marked && beside.length === 0, marked: marked };
+  }
+  // The numbers for one meal row: logged foods, or the plan when that is
+  // what was eaten, or zeros when the meal is still open.
+  function mealEatenTotals(foods, mealId, done, planNumbers) {
+    var plan = mealPlanState(foods, mealId, done);
+    var key = 'plan|' + (mealId || '');
+    var list = Array.isArray(foods) ? foods : [];
+    if (!plan.show) return sumFoodMacros(list.filter(function (f) { return f && f.key !== key; }));
+    if (!plan.count) return { calories: 0, protein: 0, carbs: 0, fat: 0 };
+    var line = list.filter(function (f) { return f && f.key === key; });
+    if (line.length) return sumFoodMacros(line);
+    var p = planNumbers || {};
+    return {
+      calories: Math.round(Number(p.calories) || 0),
+      protein: Math.round(Number(p.protein) || 0),
+      carbs: Math.round(Number(p.carbs) || 0),
+      fat: Math.round(Number(p.fat) || 0)
+    };
   }
 
   /* ── The food log (2.30.0) ───────────────────────────────────────────────
@@ -461,7 +529,24 @@ var BeastCore = (function () {
       : 'own|' + (name + '|' + brand).toLowerCase().replace(/[^a-z0-9|]+/g, '-');
     var food = { key: key, name: name, brand: brand, src: src, per100: per100, serving: serving, own: own };
     if (more) food.more = more;
+    // USDA portion sizes (2.40.0). Optional. An older server omits them.
+    if (per100) {
+      var portions = cleanPortions(raw.portions);
+      if (portions.length) food.portions = portions;
+    }
     return food;
+  }
+  function cleanPortions(raw) {
+    if (!Array.isArray(raw)) return [];
+    var out = [];
+    raw.forEach(function (p) {
+      if (!p || typeof p !== 'object') return;
+      var label = String(p.label == null ? '' : p.label).replace(/\s+/g, ' ').trim().slice(0, 40);
+      var grams = Number(p.grams);
+      if (!label || !isFinite(grams) || grams <= 0 || grams > 2000) return;
+      out.push({ label: label, grams: Math.round(grams * 10) / 10 });
+    });
+    return out;
   }
   // The units a food can be logged in.
   function foodUnits(food) {
@@ -502,14 +587,96 @@ var BeastCore = (function () {
     var label = food && food.serving && food.serving.label ? food.serving.label : '';
     return q + (Number(qty) === 1 ? ' serving' : ' servings') + (label ? ' (' + label + (Number(qty) === 1 ? '' : ' each') + ')' : '');
   }
+  // "0.5" reads as a half. Anything else is the number.
+  function portionQtyText(qty) {
+    var n = Math.round(Number(qty) * 100) / 100;
+    if (n === 0.5) return '\u00BD';
+    return String(n);
+  }
+  // "1 medium", "1/2 cup" (the label already says the one), "2 medium", "2 × 1/2 cup".
+  function portionAmountLabel(qty, label) {
+    var named = /^\d/.test(label);
+    if (Number(qty) === 1) return named ? label : '1 ' + label;
+    return portionQtyText(qty) + (named ? ' \u00D7 ' : ' ') + label;
+  }
+  /* Chips for the amount sheet (2.40.0). A search result's `portions` come
+     first, in order. Grams and ounces always follow a weighed food. With no
+     portions, a label serving already on the food is the first chip (the old
+     serving), then grams and ounces. A food with neither is grams and ounces
+     only. A food typed from a label stays one serving, as it always has. */
+  function foodPortionChoices(food) {
+    var out = [];
+    if (!food) return out;
+    if (food.own && !food.per100) {
+      out.push({ key: 'serving', label: 'serving', kind: 'own', step: 1, min: 0.5, qty: 1 });
+      return out;
+    }
+    if (!food.per100) return out;
+    if (food.portions && food.portions.length) {
+      food.portions.forEach(function (p, i) {
+        out.push({ key: 'p' + i, label: p.label, kind: 'portion', grams: p.grams, step: 1, min: 0.5, qty: 1 });
+      });
+    } else if (food.serving && Number(food.serving.grams) > 0) {
+      var label = food.serving.label ? String(food.serving.label) : (food.serving.grams + ' g');
+      out.push({ key: 'serving', label: label, kind: 'portion', grams: Number(food.serving.grams), step: 1, min: 0.5, qty: 1 });
+    }
+    out.push({ key: 'g', label: 'g', kind: 'g', grams: 1, step: 10, min: 10, qty: 100 });
+    out.push({ key: 'oz', label: 'oz', kind: 'oz', grams: GRAMS_PER_OZ, step: 1, min: 1, qty: 1 });
+    return out;
+  }
+  // What one chip at one count comes to. Null when the amount is no good.
+  // A portion is saved as its grams plus a label such as "1 medium".
+  function foodPortionPreview(food, choiceKey, qty) {
+    var choices = foodPortionChoices(food), choice = null, i;
+    for (i = 0; i < choices.length; i++) if (choices[i].key === choiceKey) choice = choices[i];
+    if (!choice) return null;
+    qty = Number(qty);
+    if (!isFinite(qty) || qty + 1e-9 < choice.min) return null;
+    var macros = null, grams = null, unit, saveQty, amount, sizeLine = '';
+    if (choice.kind === 'g') {
+      macros = foodMacros(food, qty, 'g');
+      if (!macros) return null;
+      grams = macros.grams; unit = 'g'; saveQty = qty; amount = foodAmountText(food, qty, 'g');
+      sizeLine = Math.round(grams) + ' g';
+    } else if (choice.kind === 'oz') {
+      macros = foodMacros(food, qty, 'oz');
+      if (!macros) return null;
+      grams = macros.grams; unit = 'oz'; saveQty = qty; amount = foodAmountText(food, qty, 'oz');
+      sizeLine = portionQtyText(qty) + ' oz = ' + Math.round(grams) + ' g';
+    } else if (choice.kind === 'own') {
+      macros = foodMacros(food, qty, 'serving');
+      if (!macros) return null;
+      unit = 'serving'; saveQty = qty; amount = foodAmountText(food, qty, 'serving');
+    } else {
+      macros = foodMacros(food, qty * choice.grams, 'g');
+      if (!macros) return null;
+      grams = macros.grams; unit = 'g'; saveQty = macros.grams;
+      amount = portionAmountLabel(qty, choice.label);
+      sizeLine = amount + ' = ' + Math.round(grams) + ' g';
+    }
+    var whole = function (v) { return Math.round(Number(v) || 0); };
+    return {
+      choice: choice, qty: qty, grams: grams, unit: unit, saveQty: saveQty, amount: amount,
+      calories: macros.calories, protein: macros.protein, carbs: macros.carbs, fat: macros.fat,
+      sizeLine: sizeLine,
+      macroLine: whole(macros.calories) + ' calories \u00B7 ' + whole(macros.protein) + ' g protein \u00B7 ' +
+        whole(macros.carbs) + ' g carbs \u00B7 ' + whole(macros.fat) + ' g fat',
+      more: macros.more || null
+    };
+  }
   // One entry for the log, or null. `opts`: { meal, id, at }.
   function foodEntry(food, qty, unit, opts) {
     food = cleanFood(food);
     var m = foodMacros(food, qty, unit);
     if (!m) return null;
     opts = opts || {};
+    var amount = foodAmountText(food, qty, unit);
+    if (opts.amount) {
+      var custom = String(opts.amount).replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (custom) amount = custom;
+    }
     var entry = { id: String(opts.id || newId()), meal: opts.meal ? String(opts.meal) : '', key: food.key, name: food.name, brand: food.brand,
-      qty: Math.round(Number(qty) * 100) / 100, unit: unit, amount: foodAmountText(food, qty, unit),
+      qty: Math.round(Number(qty) * 100) / 100, unit: unit, amount: amount,
       calories: m.calories, protein: m.protein, carbs: m.carbs, fat: m.fat, at: opts.at || null };
     if (m.more) entry.more = m.more;
     return entry;
@@ -540,10 +707,18 @@ var BeastCore = (function () {
   /* The foods a client has logged before, newest first, each with the amount
      it was last logged at: [{ food, qty, unit, last }]. A new list is
      returned; the newest FOOD_RECENTS are kept. */
-  function rememberFood(recents, food, qty, unit, ymd) {
+  function rememberFood(recents, food, qty, unit, ymd, pick) {
     food = cleanFood(food);
     var list = (Array.isArray(recents) ? recents : []).filter(function (r) { return r && r.food && (!food || r.food.key !== food.key); });
-    if (food && foodMacros(food, qty, unit)) list.unshift({ food: food, qty: Number(qty), unit: unit, last: ymd });
+    if (food && foodMacros(food, qty, unit)) {
+      var row = { food: food, qty: Number(qty), unit: unit, last: ymd };
+      // The chip last used (a USDA portion, grams, or ounces), when we know it.
+      if (pick && typeof pick === 'object' && pick.key) {
+        var pq = Number(pick.qty);
+        if (isFinite(pq) && pq > 0) row.pick = { key: String(pick.key).slice(0, 16), qty: Math.round(pq * 100) / 100 };
+      }
+      list.unshift(row);
+    }
     return list.slice(0, FOOD_RECENTS);
   }
   // "248 calories, 46 g protein, 0 g carbs, 5 g fat"
@@ -5448,7 +5623,7 @@ var BeastCore = (function () {
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
-    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
+    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealEatenLine: mealEatenLine, mealPlanState: mealPlanState, mealEatenTotals: mealEatenTotals, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodPortionChoices: foodPortionChoices, foodPortionPreview: foodPortionPreview, portionQtyText: portionQtyText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
     weekProgress: weekProgress, replyBlocks: replyBlocks, replyInline: replyInline, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     nextMealLabel: nextMealLabel, weighInWhen: weighInWhen, coachBriefing: coachBriefing,
     parseCoachAmount: parseCoachAmount, formatCoachQty: formatCoachQty, scaleCoachFood: scaleCoachFood,

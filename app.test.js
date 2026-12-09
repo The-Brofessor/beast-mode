@@ -604,6 +604,8 @@ async function buildPhone(o) {
     A.openFoodFor(meal, date);
     if (d === 5) A.logSavedMeal(0);
     else { assert.ok(A.logFood(food(A, FOODS.egg), 3, 'serving')); assert.ok(A.logFood(food(A, FOODS.oats), 60, 'g')); }
+    // Logging food no longer marks the meal eaten. These days were finished.
+    A.tickMeal(meal);
     A.closeSheet();
     A.addWater(16);
     if (d === 2) {
@@ -1078,15 +1080,18 @@ test('tier 3: a food found by search is logged under a meal, the day\'s totals m
   assert.deepStrictEqual(sentTo(A, '/food/search').pop().body, { token: TOKENS.clientToken, q: 'oats' });
   await tap(A, "pickFood('r',0)");
   assert.match(text(A.T.sheet()), /Rolled oats/);
-  A.T.type('food-unit', 'g');
-  A.T.type('food-qty', '80');
-  assert.match(text(A.T.sheet()), /303 Calories/, 'the numbers follow the amount as it is typed');
+  await tap(A, "setFoodChoice('g')");
+  assert.strictEqual(A.T.el('food-qty').textContent, '100');
+  await tap(A, 'stepFoodQty(-1)');
+  await tap(A, 'stepFoodQty(-1)');
+  assert.strictEqual(A.T.el('food-qty').textContent, '80');
+  assert.match(text(A.T.sheet()), /303 calories/, 'the numbers follow the amount');
   await tap(A, 'saveFood()');
 
   let logged = A.T.saved().foodLog[TODAY];
   assert.strictEqual(logged.length, 1);
   assert.deepStrictEqual([logged[0].meal, logged[0].name, logged[0].qty, logged[0].unit, Math.round(logged[0].calories)], [meal, 'Rolled oats', 80, 'g', 303]);
-  assert.strictEqual(done(A, meal, TODAY), true, 'logging under a meal ticks it');
+  assert.strictEqual(done(A, meal, TODAY), false, 'logging food does not mark the plan eaten');
   assert.notDeepStrictEqual(totals(), before);
   assert.strictEqual(A.T.sheet(), '', 'back on the card it was opened from');
   assert.match(text(A.T.html()), /303 of 450 calories/);
@@ -1096,8 +1101,12 @@ test('tier 3: a food found by search is logged under a meal, the day\'s totals m
   assert.ok(!A.T.html().includes('mopen'), 'meal rows start closed');
   await tap(A, "toggleMealCard('" + meal + "')");
   await tap(A, "openFoodEdit('" + logged[0].id + "')");
-  assert.strictEqual(A.T.el('food-qty').value, '80');
-  A.T.type('food-qty', '40');
+  assert.strictEqual(A.T.el('food-qty').textContent, '80');
+  await tap(A, 'stepFoodQty(-1)');
+  await tap(A, 'stepFoodQty(-1)');
+  await tap(A, 'stepFoodQty(-1)');
+  await tap(A, 'stepFoodQty(-1)');
+  assert.strictEqual(A.T.el('food-qty').textContent, '40');
   await tap(A, 'saveFood()');
   const changed = A.T.saved().foodLog[TODAY];
   assert.strictEqual(changed.length, 1);
@@ -1168,8 +1177,8 @@ test('tier 3: a tick logs the planned meal, untick removes it, and other foods a
   assert.match(A.T.html(), /class="mrow"/);
   assert.ok(!A.T.html().includes('mopen'), 'collapsed by default');
   assert.ok(!A.T.html().includes('copyFoodsFrom'), 'same as yesterday is hidden until the row is open');
-  assert.match(text(A.T.html()), /0 \/ 450 cal/);
-  assert.match(text(A.T.html()), /0 \/ 30 g protein/);
+  assert.match(text(A.T.html()), /8am · 0 cal · 0 g protein · 0 g carbs · 0 g fat/);
+  assert.doesNotMatch(text(A.T.html()), /0 \/ 450/);
 
   A.tickMeal(meal);
   let today = A.T.saved().foodLog[TODAY];
@@ -1181,29 +1190,35 @@ test('tier 3: a tick logs the planned meal, untick removes it, and other foods a
   assert.strictEqual(done(A, meal, TODAY), true);
   A.go('food');
   assert.match(A.T.html(), /class="mrow ticked"/);
-  assert.match(text(A.T.html()), /450 \/ 450 cal/);
-  assert.match(text(A.T.html()), /30 \/ 30 g protein/);
+  assert.match(text(A.T.html()), /8am · 450 cal · 30 g protein · 0 g carbs · 0 g fat/);
   assert.match(text(A.T.html()), /450 Calories of 450/);
 
   A.tickMeal(meal);
   assert.strictEqual(A.T.saved().foodLog[TODAY], undefined);
   assert.strictEqual(done(A, meal, TODAY), false);
   A.go('food');
-  assert.match(text(A.T.html()), /0 \/ 450 cal/);
+  assert.match(text(A.T.html()), /8am · 0 cal · 0 g protein · 0 g carbs · 0 g fat/);
 
   A.foodCtx = { meal: meal };
   assert.ok(A.logFood(food(A, FOODS.egg), 2, 'serving'));
+  assert.strictEqual(done(A, meal, TODAY), false, 'logging food does not check the meal');
+  A.openMealCard = meal;
+  A.go('food');
+  assert.doesNotMatch(text(A.T.html()), /3 eggs, 2 slices of toast\./, 'the unchecked plan is hidden once food is logged');
+  assert.ok(!A.T.html().includes('mrow ticked'));
+  const eggLine = A.T.saved().foodLog[TODAY][0];
+  assert.strictEqual(A.BeastCore.mealTotals(A.state.items, A.state.log, TODAY, A.state.foodLog).caloriesEaten, eggLine.calories);
   A.tickMeal(meal);
   today = A.T.saved().foodLog[TODAY];
-  assert.strictEqual(done(A, meal, TODAY), false, 'the tick was on, so this press takes it off');
-  assert.ok(today.every(f => f.key !== 'plan|' + meal));
-  assert.strictEqual(today.length, 1);
-  A.tickMeal(meal);
-  today = A.T.saved().foodLog[TODAY];
-  assert.strictEqual(done(A, meal, TODAY), true);
+  assert.strictEqual(done(A, meal, TODAY), true, 'the tick still marks the meal done');
   assert.strictEqual(today.filter(f => f.key === 'plan|' + meal).length, 0, 'other foods already logged, so the plan is not added');
   assert.strictEqual(today.length, 1);
   assert.strictEqual(today[0].name, 'Egg, whole');
+  assert.strictEqual(A.BeastCore.mealTotals(A.state.items, A.state.log, TODAY, A.state.foodLog).caloriesEaten, eggLine.calories, 'a tick on top of logged food does not add the plan');
+  A.tickMeal(meal);
+  today = A.T.saved().foodLog[TODAY];
+  assert.strictEqual(done(A, meal, TODAY), false);
+  assert.strictEqual(today.length, 1);
 
   const oats = food(A, FOODS.oats);
   const yEntry = A.BeastCore.foodEntry(oats, 1, 'serving', { meal: meal, id: 'y1' });
@@ -1399,6 +1414,29 @@ test('tier 3: search waits after typing, ignores a late answer, and names the so
   assert.doesNotMatch(text(A.T.sheet()), /Rolled oats/);
 });
 
+test('the food search opens empty, and History is still there', async () => {
+  const A = await open('day1Token');
+  const meal = idOf(A, 'Breakfast');
+  await tap(A, "go('food')");
+  await tap(A, "toggleMealCard('" + meal + "')");
+  await tap(A, "openFoodAdd('" + meal + "')");
+  assert.match(A.T.sheet(), /placeholder="Search foods"/);
+  assert.match(text(A.T.sheet()), /History/);
+  A.T.routes['/food/search'] = { body: { foods: [FOODS.oats] } };
+  A.T.el('food-q').value = 'oats';
+  await A.T.run('runFoodSearch()');
+  await A.T.settle();
+  assert.match(text(A.T.sheet()), /Rolled oats/);
+  A.foodDone();
+  await tap(A, "openFoodAdd('" + meal + "')");
+  assert.strictEqual(A.T.el('food-q').value, '', 'the box is empty on the next open');
+  assert.strictEqual(A.foodQuery, '');
+  assert.strictEqual(A.foodChoices.r.length, 0, 'the last results are gone');
+  assert.doesNotMatch(text(A.T.sheet()), /Rolled oats/);
+  assert.match(text(A.T.sheet()), /History/);
+  assert.match(A.T.sheet(), /placeholder="Search foods"/);
+});
+
 test('tier 3: a serving starts at 1, grams stay at 100, and the credit matches the source', async () => {
   const A = await open('day1Token');
   await tap(A, "openFoodFor('" + idOf(A, 'Breakfast') + "','" + TODAY + "')");
@@ -1414,16 +1452,19 @@ test('tier 3: a serving starts at 1, grams stay at 100, and the credit matches t
   assert.match(sheet, /Food data from USDA FoodData Central/);
   assert.doesNotMatch(sheet, /Open Food Facts/);
   await tap(A, "pickFood('r',0)");
-  assert.strictEqual(A.T.el('food-qty').value, '1');
-  assert.strictEqual(A.T.el('food-unit').value, 'serving');
-  assert.match(text(A.T.sheet()), /Food data from USDA FoodData Central/);
+  assert.strictEqual(A.T.el('food-qty').textContent, '1');
+  assert.match(text(A.T.sheet()), /1\/2 cup/);
+  assert.match(text(A.T.sheet()), /USDA/);
+  assert.match(text(A.T.sheet()), /Sizes come from USDA/);
+  assert.match(text(A.T.sheet()), /Add to Breakfast/);
 
   A.openFoodAdd(idOf(A, 'Breakfast'));
   sheet = await show([FOODS.chicken]);
   assert.match(sheet, /Food data from USDA FoodData Central/);
   await tap(A, "pickFood('r',0)");
-  assert.strictEqual(A.T.el('food-qty').value, '100');
-  assert.strictEqual(A.T.el('food-unit').value, 'g');
+  assert.strictEqual(A.T.el('food-qty').textContent, '100');
+  assert.match(A.T.sheet(), /setFoodChoice\('g'\)/);
+  assert.match(A.T.sheet(), /setFoodChoice\('oz'\)/);
 
   const off = { key: 'off|123', name: 'Brand oats', src: 'off', per100: { calories: 380, protein: 13, carbs: 60, fat: 7 }, serving: { grams: 40, label: '1/2 cup' } };
   A.openFoodAdd(idOf(A, 'Breakfast'));
@@ -2608,7 +2649,8 @@ test('Apply swaps that meal for today and logs water, and Undo puts both back', 
   assert.strictEqual(A.BeastCore.mealOnDay(dinner, A.T.state().mealPicks, A.T.state().mealOverrides, TODAY).food, 'Salmon, rice and asparagus');
   assert.strictEqual(dinner.detail.food, 'Chicken, rice and broccoli', 'the plan item stays as it was');
   await tap(A, "go('food')");
-  assert.match(text(A.T.html()), /\/ 700 cal/);
+  assert.match(text(A.T.html()), /of 1,150/, 'the swapped dinner is in the day\'s plan');
+  assert.match(text(A.T.html()), /Dinner/);
   await tap(A, "go('coach')");
   const waterBtn = onclicks(A.T.html()).filter(h => /^applyCoachCard\(/.test(h));
   assert.ok(waterBtn.length, 'water still has Apply');
