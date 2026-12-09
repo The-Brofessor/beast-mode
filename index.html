@@ -1461,10 +1461,17 @@ function recordAppError(message, file, line, noWrite) {
     scheduleStatus();
   } catch (e) { /* counting an error must never be one */ }
 }
-// Where an error was thrown, from its stack: { file, line }.
+// Where an error was thrown, from its stack: { file, line }. Only the file's
+// name. Folders are cut on "/" (Linux, a web address, file:///C:/...) or on
+// "\" (Windows, including file:///C:\...). A drive letter with no folder
+// after it ("C:app.js") is cut off the name. errorLine still refuses
+// anything that is not a short plain file name, so a folder or a token
+// never goes out.
 function errorPlace(stack) {
-  var m = /([^\/\s()@]+\.(?:js|html))[^:\s)]*:(\d+):\d+/.exec(String(stack || ''));
-  return m ? { file: m[1], line: Number(m[2]) } : { file: '', line: 0 };
+  var m = /([^\/\\\s()@]+\.(?:js|html))[^:\s)]*:(\d+):\d+/.exec(String(stack || ''));
+  if (!m) return { file: '', line: 0 };
+  var file = m[1].replace(/^[A-Za-z]:(?=[A-Za-z0-9._-])/, '');
+  return { file: file, line: Number(m[2]) };
 }
 window.onerror = function (message, source, lineno) { recordAppError(message, source, lineno); };
 function appRejected(ev) {

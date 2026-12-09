@@ -1,5 +1,12 @@
 # Changelog
 
+## Error notes on Windows
+
+The shared core is still 2.41.0.
+
+- When the app counts an error, the note keeps the file and line on a Windows computer too. A path like `C:\Users\...\app.test.js` and a `file:///` address are read the same way as a web address or a Linux path. The note still says only the file name and the line, such as `app.test.js:2181`. The folder is not included.
+- Quoted words and long token-like text are still left out.
+
 ## 2.41.0
 
 The Food tab can hide planned meals.
