@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.40.0';
+  var VERSION = '2.41.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -341,7 +341,8 @@ var BeastCore = (function () {
      under no meal adds to the day. `logged` is how many foods were logged;
      `extra` how many of those sit under no planned meal. Eaten can run
      past planned. The meal item itself is never removed. */
-  function mealTotals(items, log, ymd, foodLog, overrides) {
+  function mealTotals(items, log, ymd, foodLog, overrides, countPlans) {
+    // Missing means the plan counts, which is how the Food tab starts.
     var t = { meals: 0, eaten: 0, calories: 0, protein: 0, carbs: 0, fat: 0,
       caloriesEaten: 0, proteinEaten: 0, carbsEaten: 0, fatEaten: 0, logged: 0, extra: 0 };
     var foods = dayFoods(foodLog, ymd), under = {};
@@ -359,8 +360,14 @@ var BeastCore = (function () {
       t.calories += on.calories; t.protein += on.protein;
       t.carbs += on.carbs || 0; t.fat += on.fat || 0;
       var own = foods.filter(function (f) { return f.meal === it.id; });
-      var plan = mealPlanState(own, it.id, isDone(log, it.id, ymd));
       var planKey = 'plan|' + it.id;
+      // Plans off: a checked plan is kept in the log, but it adds nothing.
+      if (countPlans === false) {
+        var realOnly = own.filter(function (f) { return f && f.key !== planKey; });
+        if (realOnly.length) { t.eaten++; realOnly.forEach(add); }
+        return;
+      }
+      var plan = mealPlanState(own, it.id, isDone(log, it.id, ymd));
       if (!plan.show) {
         t.eaten++;
         own.forEach(function (f) { if (!f || f.key !== planKey) add(f); });
@@ -408,18 +415,24 @@ var BeastCore = (function () {
      the description is hidden and the plan's numbers are left out. A tick
      with nothing else logged still means the plan was eaten. The meal item
      in the plan is not touched. */
-  function mealPlanState(foods, mealId, done) {
+  function mealPlanState(foods, mealId, done, countPlans) {
     var key = 'plan|' + (mealId || '');
     var list = Array.isArray(foods) ? foods.filter(function (f) { return f && typeof f === 'object'; }) : [];
     var beside = list.filter(function (f) { return f.key !== key; });
     var marked = list.some(function (f) { return f.key === key; });
     if (!beside.length && !marked && done) marked = true;
+    // The switch is off: hide every plan and count none. The mark itself stays.
+    if (countPlans === false) return { show: false, count: false, marked: marked };
     return { show: beside.length === 0, count: marked && beside.length === 0, marked: marked };
+  }
+  // Default is on. Only an explicit false turns planned meals off.
+  function plansOn(prefs) {
+    return !prefs || prefs.plannedMeals !== false;
   }
   // The numbers for one meal row: logged foods, or the plan when that is
   // what was eaten, or zeros when the meal is still open.
-  function mealEatenTotals(foods, mealId, done, planNumbers) {
-    var plan = mealPlanState(foods, mealId, done);
+  function mealEatenTotals(foods, mealId, done, planNumbers, countPlans) {
+    var plan = mealPlanState(foods, mealId, done, countPlans);
     var key = 'plan|' + (mealId || '');
     var list = Array.isArray(foods) ? foods : [];
     if (!plan.show) return sumFoodMacros(list.filter(function (f) { return f && f.key !== key; }));
@@ -5623,7 +5636,7 @@ var BeastCore = (function () {
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
-    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealEatenLine: mealEatenLine, mealPlanState: mealPlanState, mealEatenTotals: mealEatenTotals, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodPortionChoices: foodPortionChoices, foodPortionPreview: foodPortionPreview, portionQtyText: portionQtyText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
+    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealEatenLine: mealEatenLine, mealPlanState: mealPlanState, mealEatenTotals: mealEatenTotals, plansOn: plansOn, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodPortionChoices: foodPortionChoices, foodPortionPreview: foodPortionPreview, portionQtyText: portionQtyText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
     weekProgress: weekProgress, replyBlocks: replyBlocks, replyInline: replyInline, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     nextMealLabel: nextMealLabel, weighInWhen: weighInWhen, coachBriefing: coachBriefing,
     parseCoachAmount: parseCoachAmount, formatCoachQty: formatCoachQty, scaleCoachFood: scaleCoachFood,

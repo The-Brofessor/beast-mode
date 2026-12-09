@@ -3361,6 +3361,59 @@ test('logged foods hide an unchecked plan and leave its numbers out of the day',
   assert.strictEqual(C.mealEatenTotals([], meal.id, true, meal.detail).protein, 46);
 });
 
+test('planned meals count only while the switch is on, and a check adds exactly the plan', () => {
+  const day = '2026-12-09';
+  const meal = C.normalizeItem({
+    id: 'lunch', kind: 'meal', name: 'Chicken, rice and broccoli', group: 'Lunch',
+    freq: 'daily', addedAt: '2026-12-01', dueBy: '12:00',
+    detail: { food: 'Chicken, rice and broccoli', calories: 700, protein: 56, carbs: 80, fat: 14 }
+  });
+  assert.strictEqual(C.plansOn(undefined), true, 'no setting yet means on');
+  assert.strictEqual(C.plansOn({}), true);
+  assert.strictEqual(C.plansOn({ plannedMeals: true }), true);
+  assert.strictEqual(C.plansOn({ plannedMeals: false }), false);
+
+  const planFood = C.foodEntry(C.cleanFood({
+    key: 'plan|' + meal.id, name: meal.name,
+    own: { calories: 700, protein: 56, carbs: 80, fat: 14 }
+  }), 1, 'serving', { meal: meal.id, id: 'plan1' });
+  const foodLog = {};
+  foodLog[day] = [planFood];
+  const checked = C.markDone({}, meal, day, true);
+
+  const on = C.mealTotals([meal], checked, day, foodLog, null, true);
+  assert.deepStrictEqual(
+    [on.caloriesEaten, on.proteinEaten, on.carbsEaten, on.fatEaten],
+    [700, 56, 80, 14],
+    'checking adds the plan\'s four numbers');
+  const row = C.mealEatenTotals([planFood], meal.id, true, meal.detail, true);
+  assert.deepStrictEqual([row.calories, row.protein, row.carbs, row.fat], [700, 56, 80, 14]);
+
+  const cleared = C.mealTotals([meal], {}, day, {}, null, true);
+  assert.deepStrictEqual(
+    [on.caloriesEaten - cleared.caloriesEaten, on.proteinEaten - cleared.proteinEaten, on.carbsEaten - cleared.carbsEaten, on.fatEaten - cleared.fatEaten],
+    [700, 56, 80, 14],
+    'unchecking removes exactly those');
+
+  const off = C.mealTotals([meal], checked, day, foodLog, null, false);
+  assert.deepStrictEqual([off.caloriesEaten, off.proteinEaten, off.carbsEaten, off.fatEaten], [0, 0, 0, 0]);
+  assert.strictEqual(C.mealPlanState([planFood], meal.id, true, false).show, false);
+  assert.strictEqual(C.mealPlanState([planFood], meal.id, true, false).count, false);
+  assert.strictEqual(meal.detail.calories, 700, 'the stored plan is not deleted');
+  assert.strictEqual(C.mealTotals([meal], checked, day, foodLog).caloriesEaten, 700, 'leaving the switch out is the same as on');
+
+  const egg = C.foodEntry(C.cleanFood({
+    key: 'usda|egg', name: 'Egg', src: 'usda',
+    per100: { calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5 }
+  }), 100, 'g', { meal: meal.id, id: 'egg1' });
+  foodLog[day] = [planFood, egg];
+  const withFood = C.mealTotals([meal], {}, day, foodLog, null, true);
+  assert.strictEqual(withFood.caloriesEaten, egg.calories, 'own food still hides the plan');
+  assert.strictEqual(C.mealPlanState([planFood, egg], meal.id, false, true).show, false);
+  const offWithFood = C.mealTotals([meal], checked, day, foodLog, null, false);
+  assert.strictEqual(offWithFood.caloriesEaten, egg.calories, 'off still counts food the user logged');
+});
+
 test('portion chips use USDA portions, then grams and ounces, and fall back when portions are missing', () => {
   const banana = C.cleanFood({
     key: 'usda|banana', name: 'Banana', src: 'usda',

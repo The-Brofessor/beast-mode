@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.41.0
+
+The Food tab can hide planned meals.
+
+- A Planned meals switch sits under Search, Scan and Photo. It starts on, and the choice stays on this phone.
+- On shows the plan the way it does now. Off hides every planned meal and leaves its numbers out of the day, including ones already checked. Turning it back on brings them back. A meal with nothing logged says Nothing logged yet, with + Log food.
+- Tapping the meal row or its check marks the planned meal eaten, and adds that meal’s calories, protein, carbs and fat. Tapping again takes those numbers back off.
+
 ## 2.40.0
 
 The Food tab is easier to read on a phone.

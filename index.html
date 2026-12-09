@@ -300,18 +300,29 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .mtick svg { width: 17px; height: 17px; stroke-width: 3; opacity: 0; }
 .mrow.ticked .mtick { background: var(--tick-on); border-color: var(--tick-on); }
 .mrow.ticked .mtick svg { opacity: 1; }
-.mhit { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 18px; column-gap: 8px; row-gap: 2px; align-items: center; text-align: left; color: inherit; padding: 0; }
+.mhit { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 28px; column-gap: 8px; row-gap: 2px; align-items: center; text-align: left; color: inherit; padding: 0; cursor: pointer; }
 .mname { grid-column: 1; grid-row: 1; min-width: 0; font: 700 20px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mate { grid-column: 1 / -1; min-width: 0; padding-right: 8px; font-size: 12px; line-height: 1.25; letter-spacing: -0.04em; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.mchev { grid-column: 2; grid-row: 1; width: 28px; height: 28px; display: grid; place-items: center; color: var(--text3); }
+.mchev svg.i { width: 18px; height: 18px; }
+.mrow.mopen .mchev { color: var(--acc); }
+.mate { grid-column: 1 / -1; grid-row: 2; min-width: 0; padding-right: 8px; font-size: 12px; line-height: 1.25; letter-spacing: -0.04em; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: clip; }
 .mate .sep { margin: 0 -0.1em; letter-spacing: 0; }
+.mate .textlink { font-weight: 700; color: var(--acc-ink); letter-spacing: 0; }
+.planswitch { display: flex; align-items: center; gap: 10px; margin: 2px 0 12px; }
+.planswitch .plabel { flex: 1; min-width: 0; }
+.planswitch b { display: block; font-size: 15px; font-weight: 700; color: var(--text); }
+.planswitch p { margin: 2px 0 0; font-size: 12px; line-height: 1.3; color: var(--text2); }
+.planswitch .pstate { flex: 0 0 auto; font-size: 13px; font-weight: 700; color: var(--text); }
+.switch { flex: 0 0 auto; width: 46px; height: 28px; border-radius: 999px; background: var(--surface2); border: 1.5px solid var(--line); position: relative; }
+.switch i { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--text3); }
+.switch.on { background: var(--acc); border-color: var(--acc); }
+.switch.on i { left: 22px; background: var(--on-acc); }
 @media (max-width: 359px) {
   .mate { text-overflow: ellipsis; }
 }
 .mrow.ticked .mname { color: #B8BDC6; }
 .mrow.ticked .mate { color: var(--text3); }
 :root[data-theme="light"] .mrow.ticked .mname { color: var(--text2); }
-.mhit > svg.i { grid-column: 2; grid-row: 1; width: 18px; height: 18px; color: var(--text3); }
-.mrow.mopen .mhit > svg.i { color: var(--acc); }
 .mdetail { padding: 0 12px 12px 14px; }
 .mdetail .sep { height: 1px; background: var(--line); margin: 0 0 8px; }
 .dtext { padding-left: 40px; }
@@ -1241,7 +1252,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.40.0';
+var BUILT_AGAINST = '2.41.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -6422,7 +6433,7 @@ function pickSwap(id, date, n) {
 // The day's calories and protein, eaten of planned. Opens that day's meals.
 function mealBar(date, up) {
   if (!BeastCore.mealTotals) return '';
-  var t = BeastCore.mealTotals(state.items, state.log, date, state.foodLog, state.mealOverrides);
+  var t = BeastCore.mealTotals(state.items, state.log, date, state.foodLog, state.mealOverrides, plannedMealsOn());
   if (!t.meals) return '';
   var n = function (v) { return Number(v).toLocaleString(); };
   // Carbs and fat join once the plan gives them or a food is logged.
@@ -6579,6 +6590,19 @@ function realFoods(id, day) {
 }
 // The eaten line, with the dots pulled in so the whole line fits a phone.
 // The words stay whole. The text still reads "7:30am · 700 cal · ...".
+function plannedMealsOn() {
+  return BeastCore.plansOn(readPrefs());
+}
+function togglePlannedMeals() {
+  setPref('plannedMeals', !plannedMealsOn());
+}
+function plannedMealsSwitch() {
+  var on = plannedMealsOn(), W = FOOD_WORDING;
+  return '<div class="planswitch"><div class="plabel"><b>' + esc(W.planSwitch) + '</b>' +
+    '<p>' + esc(on ? W.planOnHelp : W.planOffHelp) + '</p></div>' +
+    '<span class="pstate">' + esc(on ? W.planOn : W.planOff) + '</span>' +
+    '<button class="switch' + (on ? ' on' : '') + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + attr(W.planSwitch) + '" onclick="togglePlannedMeals()"><i></i></button></div>';
+}
 function mealEatenHtml(when, eaten) {
   return esc(BeastCore.mealEatenLine(when, eaten)).replace(/ · /g, '<span class="sep"> · </span>');
 }
@@ -6665,7 +6689,8 @@ function foodTab() {
   var meals = state.items.filter(function (it) { return BeastCore.isMeal(it) && BeastCore.isAvailable(it, today); });
   meals.sort(function (x, y) { return (BeastCore.minutesOfDay(x.dueBy) || 0) - (BeastCore.minutesOfDay(y.dueBy) || 0); });
   var canLog = !!BeastCore.foodEntry, W = FOOD_WORDING;
-  var t = BeastCore.mealTotals(state.items, state.log, today, state.foodLog, state.mealOverrides);
+  var plans = plannedMealsOn();
+  var t = BeastCore.mealTotals(state.items, state.log, today, state.foodLog, state.mealOverrides, plans);
   var n = function (v) { return Number(v).toLocaleString(); };
   var box = function (eaten, plan, unit, label) {
     return '<div><b>' + n(eaten) + '</b><span>' + esc(label) + '</span><small>' + (plan ? 'of ' + n(plan) + unit : unit ? unit.trim() : '&nbsp;') + '</small></div>';
@@ -6696,29 +6721,38 @@ function foodTab() {
       '<div class="foodquick"><button onclick="foodQuick(\'search\')">' + icon('search') + esc(W.quickSearch) + '</button>' +
       (window.BeastBarcode ? '<button onclick="foodQuick(\'scan\')">' + icon('scan') + esc(W.quickScan) + '</button>' : '') +
       (COACH_URL ? '<button onclick="foodQuick(\'photo\')">' + icon('camera') + esc(W.quickPhoto) + '</button>' : '') + '</div>' +
-      (foodPhotoNote ? '<p class="photonote">' + esc(foodPhotoNote) + '</p>' : '') : '') +
+      (foodPhotoNote ? '<p class="photonote">' + esc(foodPhotoNote) + '</p>' : '') +
+      plannedMealsSwitch() : '') +
     '<div class="meals">' + meals.map(function (it) {
       var own = canLog ? BeastCore.mealFoods(state.foodLog, today, it.id) : [];
       var onDay = BeastCore.mealOnDay ? BeastCore.mealOnDay(it, state.mealPicks, state.mealOverrides, today) : null;
       var ticked = BeastCore.isDone(state.log, it.id, today);
-      var plan = BeastCore.mealPlanState ? BeastCore.mealPlanState(own, it.id, ticked) : { show: true };
-      var eaten = BeastCore.mealEatenTotals ? BeastCore.mealEatenTotals(own, it.id, ticked, onDay || (it.detail || {})) : mealSums(own);
+      var plan = BeastCore.mealPlanState ? BeastCore.mealPlanState(own, it.id, ticked, plans) : { show: plans };
+      var eaten = BeastCore.mealEatenTotals ? BeastCore.mealEatenTotals(own, it.id, ticked, onDay || (it.detail || {}), plans) : mealSums(own);
       var when = it.dueBy ? BeastCore.formatDueBy(it.dueBy) : '';
       var open = openMealCard === it.id;
       var yest = BeastCore.mealFoods(state.foodLog, before, it.id);
       var dish = it.name;
       var recipe = onDay ? onDay.food : BeastCore.mealFood(it, state.mealPicks, today);
-      var listed = plan.show ? own : own.filter(function (f) { return f && f.key !== planKey(it.id); });
+      var real = own.filter(function (f) { return f && f.key !== planKey(it.id); });
+      var listed = plans && plan.show ? own : real;
       var label = (ticked ? 'Undo ' : 'Complete ') + (it.group || it.name);
-      return '<div class="mrow' + (ticked ? ' ticked' : '') + (open ? ' mopen' : '') + '"><div class="mline">' +
-        (canTick(today)
-          ? '<button class="mtick" aria-label="' + attr(label) + '" onclick="tickMeal(\'' + attr(it.id) + '\')">' + icon('check') + '</button>'
-          : '<span class="mtick" aria-hidden="true">' + icon('check') + '</span>') +
-        '<button class="mhit" onclick="toggleMealCard(\'' + attr(it.id) + '\')">' +
+      var canCheck = plans && canTick(today);
+      var rowAct = canCheck ? 'tickMeal(\'' + attr(it.id) + '\')' : 'toggleMealCard(\'' + attr(it.id) + '\')';
+      var mateInner = (!plans && !real.length)
+        ? esc(W.nothingYet) + ' <span class="sep">\u00B7</span> <button class="textlink" onclick="event.stopPropagation();openFoodAdd(\'' + attr(it.id) + '\')">' + esc(W.logFoodInline) + '</button>'
+        : mealEatenHtml(when, eaten);
+      return '<div class="mrow' + (plans && ticked ? ' ticked' : '') + (open ? ' mopen' : '') + '"><div class="mline">' +
+        (plans
+          ? (canTick(today)
+            ? '<button class="mtick" aria-label="' + attr(label) + '" onclick="tickMeal(\'' + attr(it.id) + '\')">' + icon('check') + '</button>'
+            : '<span class="mtick" aria-hidden="true">' + icon('check') + '</span>')
+          : '') +
+        '<div class="mhit" onclick="' + rowAct + '">' +
           '<span class="mname">' + esc(it.group || it.name) + '</span>' +
-          '<span class="mate">' + mealEatenHtml(when, eaten) + '</span>' +
-          icon(open ? 'chevdown' : 'next') +
-        '</button></div>' +
+          '<span class="mate">' + mateInner + '</span>' +
+          '<button class="mchev" aria-label="' + attr((open ? 'Hide ' : 'Show ') + (it.group || it.name)) + '" onclick="event.stopPropagation();toggleMealCard(\'' + attr(it.id) + '\')">' + icon(open ? 'chevdown' : 'next') + '</button>' +
+        '</div></div>' +
         (open ? '<div class="mdetail"><div class="sep"></div><div class="dtext">' +
             (plan.show
               ? '<div class="mplan"><div class="mdish">' + esc(dish) + '</div>' +
@@ -6791,6 +6825,9 @@ var FOOD_WORDING = {
   removeMeal: 'Remove ', removeMealAsk: 'Remove this saved meal? Food you already logged stays.',
   // 2.31.0, all DRAFT: edit, other days, copy, water, nutrients, history, recipes, photo.
   cardAdd: 'Log what you ate',
+  planSwitch: 'Planned meals', planOn: 'On', planOff: 'Off',
+  planOnHelp: 'Show the meals from your plan', planOffHelp: 'Only show food you logged',
+  nothingYet: 'Nothing logged yet', logFoodInline: '+ Log food',
   youAte: 'You ate', ateAsPlanned: 'Eaten as planned', planWas: 'The plan: ',
   quickSearch: 'Search', quickScan: 'Scan', quickPhoto: 'Photo', dayBeforeShort: 'Before', dayAfterShort: 'After',
   change: 'Change the amount of ', changed: 'Changed',
@@ -7581,7 +7618,7 @@ function openFoodMore() {
   var note = !m.foods ? W.moreEmpty : !m.withMore ? W.moreNone : m.withMore === m.foods ? W.moreAll : m.withMore + ' of ' + m.foods + W.moreFrom;
   var days = [];
   for (var i = 13; i >= 0; i--) days.push(BeastCore.addDays(real, -i));
-  var totals = days.map(function (d) { return BeastCore.mealTotals(state.items, state.log, d, state.foodLog, state.mealOverrides); });
+  var totals = days.map(function (d) { return BeastCore.mealTotals(state.items, state.log, d, state.foodLog, state.mealOverrides, plannedMealsOn()); });
   var chart = function (title, got, plan, unit) {
     var top = Math.max.apply(null, got.concat(plan).concat([1]));
     var used = got.filter(function (v) { return v > 0; });

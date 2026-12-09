@@ -1099,7 +1099,7 @@ test('tier 3: a food found by search is logged under a meal, the day\'s totals m
   // Change the amount, from the Food tab. The row starts closed.
   await tap(A, "go('food')");
   assert.ok(!A.T.html().includes('mopen'), 'meal rows start closed');
-  await tap(A, "toggleMealCard('" + meal + "')");
+  await tap(A, new RegExp("toggleMealCard\\('" + meal + "'\\)"));
   await tap(A, "openFoodEdit('" + logged[0].id + "')");
   assert.strictEqual(A.T.el('food-qty').textContent, '80');
   await tap(A, 'stepFoodQty(-1)');
@@ -1142,7 +1142,7 @@ test('tier 3: Search asks which meal, and a recent food or saved meal logs again
   await tap(A, "go('food')");
   assert.ok(!A.T.html().includes('recentstrip'), 'recents live on the log sheet, not the meal list');
   assert.ok(!A.T.html().includes('mopen'));
-  await tap(A, "toggleMealCard('" + meal + "')");
+  await tap(A, new RegExp("toggleMealCard\\('" + meal + "'\\)"));
   await tap(A, "openFoodAdd('" + meal + "')");
   assert.match(text(A.T.sheet()), /Foods you have logged/);
   assert.match(A.T.sheet(), /addRecentNow\(0\)/);
@@ -1418,7 +1418,7 @@ test('the food search opens empty, and History is still there', async () => {
   const A = await open('day1Token');
   const meal = idOf(A, 'Breakfast');
   await tap(A, "go('food')");
-  await tap(A, "toggleMealCard('" + meal + "')");
+  await tap(A, new RegExp("toggleMealCard\\('" + meal + "'\\)"));
   await tap(A, "openFoodAdd('" + meal + "')");
   assert.match(A.T.sheet(), /placeholder="Search foods"/);
   assert.match(text(A.T.sheet()), /History/);
@@ -1476,6 +1476,72 @@ test('tier 3: a serving starts at 1, grams stay at 100, and the credit matches t
   sheet = await show([FOODS.bar]);
   assert.doesNotMatch(sheet, /USDA/);
   assert.doesNotMatch(sheet, /Open Food Facts/);
+});
+
+test('planned meals start on, a check adds the plan, and off leaves that check out of the day', async () => {
+  const A = await open('day1Token');
+  const meal = idOf(A, 'Breakfast');
+  const it = A.findItem(meal);
+  it.detail.calories = 510;
+  it.detail.protein = 35;
+  it.detail.carbs = 48;
+  it.detail.fat = 15;
+  A.go('food');
+  assert.strictEqual(A.plannedMealsOn(), true);
+  assert.match(text(A.T.html()), /Planned meals/);
+  assert.match(text(A.T.html()), /Show the meals from your plan/);
+  assert.match(text(A.T.html()), / On /);
+  assert.ok(A.T.html().includes('class="switch on"'));
+  const ticks = A.T.html().match(new RegExp("tickMeal\\('" + meal + "'\\)", 'g')) || [];
+  assert.ok(ticks.length >= 2, 'the row and the circle both check the meal');
+
+  A.tickMeal(meal);
+  const logged = A.T.saved().foodLog[TODAY].find(f => f.key === 'plan|' + meal);
+  assert.deepStrictEqual([logged.calories, logged.protein, logged.carbs, logged.fat], [510, 35, 48, 15]);
+  const totals = (countPlans) => {
+    const s = A.T.saved();
+    return A.BeastCore.mealTotals(s.items, s.log, TODAY, s.foodLog, s.mealOverrides, countPlans);
+  };
+  assert.deepStrictEqual(
+    [totals(true).caloriesEaten, totals(true).proteinEaten, totals(true).carbsEaten, totals(true).fatEaten],
+    [510, 35, 48, 15]);
+  A.go('food');
+  assert.match(text(A.T.html()), /510 cal · 35 g protein · 48 g carbs · 15 g fat/);
+
+  A.tickMeal(meal);
+  assert.deepStrictEqual(
+    [totals(true).caloriesEaten, totals(true).proteinEaten, totals(true).carbsEaten, totals(true).fatEaten],
+    [0, 0, 0, 0], 'unchecking takes the plan back off');
+  A.tickMeal(meal);
+
+  const stored = JSON.stringify(A.T.saved().foodLog[TODAY]);
+  A.togglePlannedMeals();
+  assert.strictEqual(A.plannedMealsOn(), false);
+  assert.strictEqual(JSON.parse(A.localStorage.getItem('bm2.prefs')).plannedMeals, false);
+  assert.match(text(A.T.html()), /Only show food you logged/);
+  assert.match(text(A.T.html()), / Off /);
+  assert.match(text(A.T.html()), /Nothing logged yet/);
+  assert.match(text(A.T.html()), /\+ Log food/);
+  assert.ok(A.T.html().includes("openFoodAdd('" + meal + "')"));
+  assert.ok(!A.T.html().includes('tickMeal('), 'the check circles are hidden');
+  assert.ok(!A.T.html().includes('class="mtick"'));
+  assert.doesNotMatch(text(A.T.html()), /510 cal/);
+  assert.strictEqual(totals(false).caloriesEaten, 0);
+  assert.strictEqual(A.BeastCore.isDone(A.T.saved().log, meal, TODAY), true, 'the check is still stored');
+  assert.strictEqual(JSON.stringify(A.T.saved().foodLog[TODAY]), stored);
+
+  const again = loadApp(dump(A), { routes: ROUTES });
+  again.go('food');
+  assert.match(text(again.T.html()), /Only show food you logged/, 'the switch survives a reload');
+
+  A.togglePlannedMeals();
+  assert.strictEqual(A.plannedMealsOn(), true);
+  assert.match(text(A.T.html()), /Show the meals from your plan/);
+  assert.match(text(A.T.html()), /510 cal · 35 g protein · 48 g carbs · 15 g fat/);
+  assert.ok(A.T.html().includes('mrow ticked'));
+  assert.deepStrictEqual(
+    [totals(true).caloriesEaten, totals(true).proteinEaten, totals(true).carbsEaten, totals(true).fatEaten],
+    [510, 35, 48, 15]);
 });
 
 test('the version in the core, the page and the service worker is the same, and the page clears the tab bar', () => {
