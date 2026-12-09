@@ -3414,6 +3414,78 @@ test('planned meals count only while the switch is on, and a check adds exactly 
   assert.strictEqual(offWithFood.caloriesEaten, egg.calories, 'off still counts food the user logged');
 });
 
+test('with planned meals off, the goal, the coach lines, the day report and reminders ignore the plan', () => {
+  const day = '2026-12-09';
+  const meal = C.normalizeItem({
+    id: 'lunch', kind: 'meal', name: 'Chicken, rice and broccoli', group: 'Lunch',
+    freq: 'daily', addedAt: '2026-12-01', dueBy: '12:00',
+    detail: { food: 'Chicken, rice and broccoli', calories: 700, protein: 56, carbs: 80, fat: 14 }
+  });
+  const planFood = C.foodEntry(C.cleanFood({
+    key: 'plan|' + meal.id, name: meal.name,
+    own: { calories: 700, protein: 56, carbs: 80, fat: 14 }
+  }), 1, 'serving', { meal: meal.id, id: 'plan1' });
+  planFood.more = { fiber: 4 };
+  const foodLog = {};
+  foodLog[day] = [planFood];
+  const checked = C.markDone({}, meal, day, true);
+  const totals = C.mealTotals([meal], checked, day, foodLog, null, true);
+
+  assert.deepStrictEqual(C.dayGoal(totals, true), { calories: 700, protein: 56, carbs: 80, fat: 14 });
+  assert.strictEqual(C.dayGoal(totals, false), null, 'the only goal is the planned meals, so off hides it');
+  assert.strictEqual(C.mealTotals([meal], checked, day, foodLog, null, false).logged, 0, 'a checked plan is not logged food');
+
+  const offLines = C.mealDayLines([meal], checked, {}, day, foodLog, null, false);
+  assert.deepStrictEqual(offLines, ['Lunch: Chicken, rice and broccoli, not yet']);
+  const onLines = C.mealDayLines([meal], checked, {}, day, foodLog, null, true);
+  assert.match(onLines.join('\n'), /Planned for the day: 700 calories, 56 g protein/);
+  assert.match(onLines.join('\n'), /Eaten so far today: 700 calories/);
+
+  const offReport = C.buildReport([meal], checked, day, { foodLog, countPlans: false });
+  assert.strictEqual(offReport.meals.caloriesEaten, 0);
+  assert.strictEqual(offReport.meals.proteinEaten, 0);
+  assert.strictEqual(offReport.meals.calories, 0, 'the report does not send the plan sum as the goal');
+  assert.strictEqual(offReport.meals.protein, 0);
+  const onReport = C.buildReport([meal], checked, day, { foodLog, countPlans: true });
+  assert.strictEqual(onReport.meals.caloriesEaten, 700);
+  assert.strictEqual(onReport.meals.calories, 700);
+
+  assert.strictEqual(C.dueAtSlot([meal], checked, day, '12:00', foodLog, true).length, 0, 'on: a check clears the reminder');
+  assert.strictEqual(C.dueAtSlot([meal], checked, day, '12:00', foodLog, false).length, 1, 'off: a check does not clear it');
+  const now = new Date(2026, 11, 9, 8, 0, 0);
+  const reminded = C.localReminders([meal], checked, { now, days: 1, foodLog, countPlans: false });
+  assert.ok(reminded.some(r => r.slot === '12:00' && /Chicken, rice and broccoli/.test(r.text)));
+  const quiet = C.localReminders([meal], checked, { now, days: 1, foodLog, countPlans: true });
+  assert.ok(!quiet.some(r => r.slot === '12:00'));
+
+  assert.strictEqual(C.dayMore(foodLog, day, true).totals.fiber, 4);
+  assert.strictEqual(C.dayMore(foodLog, day, false).foods, 0, 'off leaves the plan out of the nutrient totals');
+
+  const card = C.coachBriefing({ proteinEaten: 13, proteinTarget: 56, meal: 'Lunch', plansOff: true, weighIn: 'tomorrow', hour: 12 });
+  assert.deepStrictEqual(card.protein, { eaten: 13, target: 0, loggedOnly: true });
+  assert.strictEqual(card.mealLine, '');
+  assert.strictEqual(card.prompt, '');
+  assert.ok(!card.chips.includes('Fix my protein'));
+  assert.ok(!card.chips.includes('I skipped lunch'));
+  assert.strictEqual(card.weighLine, 'Weigh-in tomorrow');
+  const unchanged = C.coachBriefing({ proteinEaten: 13, proteinTarget: 56, meal: 'Lunch', hour: 12 });
+  assert.deepStrictEqual(unchanged.protein, { eaten: 13, target: 56 });
+  assert.strictEqual(unchanged.mealLine, 'Lunch not ticked yet');
+  assert.strictEqual(unchanged.prompt, 'Want me to fix the protein gap?');
+
+  const egg = C.foodEntry(C.cleanFood({
+    key: 'usda|egg', name: 'Egg', src: 'usda',
+    per100: { calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5 }
+  }), 100, 'g', { meal: meal.id, id: 'egg1' });
+  foodLog[day] = [planFood, egg];
+  const withEgg = C.mealDayLines([meal], checked, {}, day, foodLog, null, false).join('\n');
+  assert.match(withEgg, /ate something else\. Egg/);
+  assert.doesNotMatch(withEgg, /plan\|/);
+  assert.doesNotMatch(withEgg, /Planned for the day/);
+  assert.match(withEgg, /Eaten so far today: 143 calories, 13 g protein/);
+  assert.strictEqual(C.dueAtSlot([meal], checked, day, '12:00', foodLog, false).length, 0, 'logged food finishes the reminder');
+});
+
 test('portion chips use USDA portions, then grams and ounces, and fall back when portions are missing', () => {
   const banana = C.cleanFood({
     key: 'usda|banana', name: 'Banana', src: 'usda',

@@ -3621,7 +3621,8 @@ function sendDay() {
     points: p.points, streak: p.streak, rank: p.level.rank,
     weight: (state.weightLog || {})[today],
     foodLog: state.foodLog,
-    mealOverrides: state.mealOverrides
+    mealOverrides: state.mealOverrides,
+    countPlans: plannedMealsOn()
   });
   var code = BeastCore.encodePayload('report', report);
   var msg = (state.profile.name || 'Me') + ' - ' + today + '\n' +
@@ -3822,7 +3823,7 @@ function coachState() {
     // The meal plan, so the coach can always talk about it (methods 4b).
     meals: BeastCore.mealLines ? BeastCore.mealLines(state.items) : [],
     // Today's meals: which are eaten, and any swap picked (2.28.0).
-    mealsToday: BeastCore.mealDayLines ? BeastCore.mealDayLines(state.items, state.log, state.mealPicks, today, state.foodLog, state.mealOverrides) : [],
+    mealsToday: BeastCore.mealDayLines ? BeastCore.mealDayLines(state.items, state.log, state.mealPicks, today, state.foodLog, state.mealOverrides, plannedMealsOn()) : [],
     // Water logged today, in ounces (2.31.0). Nothing until they log some.
     waterOz: (state.water || {})[today] || undefined,
     // Where day-one points come from, so the coach never guesses (step 5).
@@ -4317,13 +4318,15 @@ async function deleteMyChats() {
 // empty or no question has been sent today, then it folds away.
 function briefingFacts() {
   var today = BeastCore.todayLocal();
-  var totals = BeastCore.mealTotals ? BeastCore.mealTotals(state.items, state.log, today, state.foodLog, state.mealOverrides) : {};
+  var plans = plannedMealsOn();
+  var totals = BeastCore.mealTotals ? BeastCore.mealTotals(state.items, state.log, today, state.foodLog, state.mealOverrides, plans) : {};
   var waiting = !!state.waiting;
   return {
     waiting: waiting,
+    plansOff: !plans,
     proteinEaten: totals.proteinEaten || 0,
-    proteinTarget: totals.protein || 0,
-    meal: waiting || !BeastCore.nextMealLabel ? '' : BeastCore.nextMealLabel(state.items, state.log, today),
+    proteinTarget: plans ? (totals.protein || 0) : 0,
+    meal: !plans || waiting || !BeastCore.nextMealLabel ? '' : BeastCore.nextMealLabel(state.items, state.log, today),
     weighIn: waiting || !BeastCore.weighInWhen ? '' : BeastCore.weighInWhen(state.items, state.log, today),
     hour: new Date().getHours()
   };
@@ -4341,9 +4344,13 @@ function briefingCard() {
   var title = 'Day ' + dayNumber() + ' \u00B7 ' + (progress().streak || 0) + '-day streak';
   var protein = '';
   if (b.protein) {
-    var pct = b.protein.target ? Math.max(0, Math.min(100, Math.round(b.protein.eaten / b.protein.target * 100))) : 0;
-    protein = '<div class="bpro"><span>Protein</span><b>' + b.protein.eaten + ' of ' + b.protein.target + ' g</b></div>' +
-      '<div class="bbar"><i style="width:' + pct + '%"></i></div>';
+    if (b.protein.loggedOnly) {
+      protein = '<div class="bpro"><span>Protein</span><b>' + b.protein.eaten + ' g</b></div>';
+    } else {
+      var pct = b.protein.target ? Math.max(0, Math.min(100, Math.round(b.protein.eaten / b.protein.target * 100))) : 0;
+      protein = '<div class="bpro"><span>Protein</span><b>' + b.protein.eaten + ' of ' + b.protein.target + ' g</b></div>' +
+        '<div class="bbar"><i style="width:' + pct + '%"></i></div>';
+    }
   }
   var rows = (b.mealLine ? '<div class="brow">' + icon('check') + '<span>' + esc(b.mealLine) + '</span></div>' : '') +
     (b.weighLine ? '<div class="brow">' + icon('week') + '<span>' + esc(b.weighLine) + '</span></div>' : '');
@@ -4958,7 +4965,7 @@ function idb() {
 function writeMirror() {
   var today = BeastCore.todayLocal();
   var due = BeastCore.reminderSlots(state.items).map(function (slot) {
-    var items = BeastCore.dueAtSlot(state.items, state.log, today, slot);
+    var items = BeastCore.dueAtSlot(state.items, state.log, today, slot, state.foodLog, plannedMealsOn());
     return { date: today, slot: slot, text: BeastCore.reminderText(items, slot) };
   }).filter(function (r) { return r.text; });
 
@@ -5107,7 +5114,7 @@ function scheduleLocalReminders() {
 function sendLocalReminders() {
   if (!isNativeApp() || !BeastNative.setReminders || !BeastCore.localReminders) return;
   var on = !!(state && state.reminders && state.reminders.native);
-  var list = on ? BeastCore.localReminders(state.items || [], state.log || {}, { days: LOCAL_DAYS, max: LOCAL_MAX }) : [];
+  var list = on ? BeastCore.localReminders(state.items || [], state.log || {}, { days: LOCAL_DAYS, max: LOCAL_MAX, foodLog: state.foodLog, countPlans: plannedMealsOn() }) : [];
   BeastNative.setReminders(list.map(function (r) { return { at: r.date + 'T' + r.slot, text: r.text }; }));
 }
 document.addEventListener('visibilitychange', function () {
@@ -6433,16 +6440,21 @@ function pickSwap(id, date, n) {
 // The day's calories and protein, eaten of planned. Opens that day's meals.
 function mealBar(date, up) {
   if (!BeastCore.mealTotals) return '';
-  var t = BeastCore.mealTotals(state.items, state.log, date, state.foodLog, state.mealOverrides, plannedMealsOn());
+  var plans = plannedMealsOn();
+  var t = BeastCore.mealTotals(state.items, state.log, date, state.foodLog, state.mealOverrides, plans);
   if (!t.meals) return '';
   var n = function (v) { return Number(v).toLocaleString(); };
+  var goal = BeastCore.dayGoal ? BeastCore.dayGoal(t, plans) : null;
   // Carbs and fat join once the plan gives them or a food is logged.
-  var cf = t.carbs || t.fat ? n(t.carbsEaten) + ' of ' + n(t.carbs) + FOOD_WORDING.carbs + ' \u00B7 ' + n(t.fatEaten) + ' of ' + n(t.fat) + FOOD_WORDING.fat
-    : t.logged ? n(t.carbsEaten) + FOOD_WORDING.carbs + ' \u00B7 ' + n(t.fatEaten) + FOOD_WORDING.fat : '';
+  // With planned meals off, the "of N" goal is hidden. Only what was logged shows.
+  var cf = goal && (goal.carbs || goal.fat)
+    ? n(t.carbsEaten) + ' of ' + n(goal.carbs) + FOOD_WORDING.carbs + ' \u00B7 ' + n(t.fatEaten) + ' of ' + n(goal.fat) + FOOD_WORDING.fat
+    : (!goal || t.logged) ? n(t.carbsEaten) + FOOD_WORDING.carbs + ' \u00B7 ' + n(t.fatEaten) + FOOD_WORDING.fat : '';
+  var mealsTxt = goal ? (t.eaten + ' of ' + t.meals) : (t.eaten + ' eaten');
   return '<button class="toward mealbar' + up + '" onclick="openMealsOn(\'\')"><span class="lbl">' + esc(MEAL_WORDING.bar) + '</span>' +
-    '<span class="more">' + t.eaten + ' of ' + t.meals + '</span>' +
-    '<span class="g">' + n(t.caloriesEaten) + ' of ' + n(t.calories) + esc(MEAL_WORDING.calories) + '<br>' +
-      n(t.proteinEaten) + ' of ' + n(t.protein) + esc(MEAL_WORDING.protein) + (cf ? '<br>' + esc(cf) : '') + '</span></button>';
+    '<span class="more">' + mealsTxt + '</span>' +
+    '<span class="g">' + n(t.caloriesEaten) + (goal ? ' of ' + n(goal.calories) : '') + esc(MEAL_WORDING.calories) + '<br>' +
+      n(t.proteinEaten) + (goal ? ' of ' + n(goal.protein) : '') + esc(MEAL_WORDING.protein) + (cf ? '<br>' + esc(cf) : '') + '</span></button>';
 }
 // Today's meals and nothing else (Chris, 2026-12-04): each with its time,
 // its numbers, the food as picked, and whether it is eaten.
@@ -6691,9 +6703,11 @@ function foodTab() {
   var canLog = !!BeastCore.foodEntry, W = FOOD_WORDING;
   var plans = plannedMealsOn();
   var t = BeastCore.mealTotals(state.items, state.log, today, state.foodLog, state.mealOverrides, plans);
+  var goal = BeastCore.dayGoal ? BeastCore.dayGoal(t, plans) : null;
   var n = function (v) { return Number(v).toLocaleString(); };
   var box = function (eaten, plan, unit, label) {
-    return '<div><b>' + n(eaten) + '</b><span>' + esc(label) + '</span><small>' + (plan ? 'of ' + n(plan) + unit : unit ? unit.trim() : '&nbsp;') + '</small></div>';
+    var small = !goal ? '&nbsp;' : (plan ? 'of ' + n(plan) + unit : unit ? unit.trim() : '&nbsp;');
+    return '<div><b>' + n(eaten) + '</b><span>' + esc(label) + '</span><small>' + small + '</small></div>';
   };
   var foodRows = function (list) {
     return list.map(function (f) {
@@ -6716,8 +6730,8 @@ function foodTab() {
   return '<div class="foodtab">' + (canLog ? '<div class="daynav"><button aria-label="' + attr(W.dayBefore) + '" onclick="stepMealsDay(-1)"' + (before < BeastCore.addDays(real, -FOOD_BACK_DAYS) ? ' disabled' : '') + '>\u2039 ' + esc(W.dayBeforeShort) + '</button>' +
       '<b>' + esc(title) + '</b>' +
       '<button aria-label="' + attr(W.dayAfter) + '" onclick="stepMealsDay(1)"' + (past ? '' : ' disabled') + '>' + esc(W.dayAfterShort) + ' \u203A</button></div>' : '<h2 style="font-size:20px;margin-bottom:8px">' + esc(title) + '</h2>') +
-    (canLog ? '<div class="macros">' + box(t.caloriesEaten, t.calories, '', W.calLabel) + box(t.proteinEaten, t.protein, ' g', W.proLabel) +
-      box(t.carbsEaten, t.carbs, ' g', W.carbLabel) + box(t.fatEaten, t.fat, ' g', W.fatLabel) + '</div>' +
+    (canLog ? '<div class="macros">' + box(t.caloriesEaten, goal && goal.calories, '', W.calLabel) + box(t.proteinEaten, goal && goal.protein, ' g', W.proLabel) +
+      box(t.carbsEaten, goal && goal.carbs, ' g', W.carbLabel) + box(t.fatEaten, goal && goal.fat, ' g', W.fatLabel) + '</div>' +
       '<div class="foodquick"><button onclick="foodQuick(\'search\')">' + icon('search') + esc(W.quickSearch) + '</button>' +
       (window.BeastBarcode ? '<button onclick="foodQuick(\'scan\')">' + icon('scan') + esc(W.quickScan) + '</button>' : '') +
       (COACH_URL ? '<button onclick="foodQuick(\'photo\')">' + icon('camera') + esc(W.quickPhoto) + '</button>' : '') + '</div>' +
@@ -7611,7 +7625,8 @@ function addWater(oz) {
    protein and water as bars. Everything here is read from the phone. */
 function openFoodMore() {
   var W = FOOD_WORDING, day = foodDay(), real = BeastCore.todayLocal();
-  var m = BeastCore.dayMore ? BeastCore.dayMore(state.foodLog, day) : { totals: {}, withMore: 0, foods: 0 };
+  var plansOnNow = plannedMealsOn();
+  var m = BeastCore.dayMore ? BeastCore.dayMore(state.foodLog, day, plansOnNow) : { totals: {}, withMore: 0, foods: 0 };
   var rows = (BeastCore.MORE_NUTRIENTS || []).filter(function (x) { return m.totals[x.key] !== undefined; }).map(function (x) {
     return '<div class="nutrow"><span>' + esc(x.label) + '</span><b>' + Number(m.totals[x.key]).toLocaleString() + ' ' + x.unit + '</b></div>';
   }).join('');
@@ -7632,16 +7647,18 @@ function openFoodMore() {
       (used.length ? '<p>' + esc(W.histAvg + avg.toLocaleString() + unit + '.') + '</p>' : '') + '</div>';
   };
   var cal = totals.map(function (t) { return t.caloriesEaten || 0; }), pro = totals.map(function (t) { return t.proteinEaten || 0; });
+  var calPlan = plansOnNow ? totals.map(function (t) { return t.calories || 0; }) : cal.map(function () { return 0; });
+  var proPlan = plansOnNow ? totals.map(function (t) { return t.protein || 0; }) : pro.map(function () { return 0; });
   var water = days.map(function (d) { return (state.water || {})[d] || 0; });
   var any = cal.concat(water).some(function (v) { return v > 0; });
   showSheet('<h2 style="font-size:20px;margin-bottom:4px">' + esc(W.moreTitle) + '</h2>' +
     '<p class="imeta" style="margin-bottom:6px">' + esc(day === real ? W.moreToday : BeastCore.localToDate(day).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })) + '</p>' +
     rows + '<p class="imeta" style="font-size:12.5px;margin-top:8px">' + esc(note) + '</p>' +
     '<h2 style="font-size:20px;margin:22px 0 0">' + esc(W.historyTitle) + '</h2>' +
-    (any ? chart(W.histCal, cal, totals.map(function (t) { return t.calories || 0; }), ' calories') +
-        chart(W.histPro, pro, totals.map(function (t) { return t.protein || 0; }), ' g of protein') +
+    (any ? chart(W.histCal, cal, calPlan, ' calories') +
+        chart(W.histPro, pro, proPlan, ' g of protein') +
         (water.some(function (v) { return v > 0; }) ? chart(W.histWater, water, water.map(function () { return 0; }), ' oz of water') : '') +
-        '<p class="imeta" style="font-size:12.5px">' + esc(W.histLine) + '</p>'
+        (plansOnNow ? '<p class="imeta" style="font-size:12.5px">' + esc(W.histLine) + '</p>' : '')
       : '<p class="imeta" style="margin-top:8px">' + esc(W.histNone) + '</p>') +
     '<button class="btn" style="margin-top:16px" onclick="openDayMeals()">' + esc(W.back) + '</button>');
 }

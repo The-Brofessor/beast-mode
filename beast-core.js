@@ -379,6 +379,9 @@ var BeastCore = (function () {
       }
     });
     foods.forEach(function (f) {
+      // A checked plan stays in the log when the switch is off. It is not
+      // food the person logged, so it is not a logged line either.
+      if (countPlans === false && f && typeof f.key === 'string' && f.key.indexOf('plan|') === 0) return;
       t.logged++;
       if (!under[f.meal]) { t.extra++; add(f); }
     });
@@ -428,6 +431,20 @@ var BeastCore = (function () {
   // Default is on. Only an explicit false turns planned meals off.
   function plansOn(prefs) {
     return !prefs || prefs.plannedMeals !== false;
+  }
+  // The small "of N" under a day number. Those numbers are the planned
+  // meals added up. The phone has no separate calorie or macro target for
+  // the day, so with the switch off there is no goal line to show.
+  function dayGoal(totals, countPlans) {
+    if (countPlans === false || !totals) return null;
+    var goal = {
+      calories: Math.round(Number(totals.calories) || 0),
+      protein: Math.round(Number(totals.protein) || 0),
+      carbs: Math.round(Number(totals.carbs) || 0),
+      fat: Math.round(Number(totals.fat) || 0)
+    };
+    if (!(goal.calories || goal.protein || goal.carbs || goal.fat)) return null;
+    return goal;
   }
   // The numbers for one meal row: logged foods, or the plan when that is
   // what was eaten, or zeros when the meal is still open.
@@ -514,8 +531,9 @@ var BeastCore = (function () {
   /* A day's extra nutrients: { totals: { fiber: 12.5, ... }, withMore, foods }.
      `withMore` of the `foods` logged listed any; a nutrient no food listed is
      absent from totals, so it is never shown as 0. */
-  function dayMore(foodLog, ymd) {
+  function dayMore(foodLog, ymd, countPlans) {
     var list = dayFoods(foodLog, ymd), totals = {}, withMore = 0;
+    if (countPlans === false) list = list.filter(function (f) { return !f || String(f.key || '').indexOf('plan|') !== 0; });
     list.forEach(function (f) {
       var m = moreSet(f.more);
       if (!m) return;
@@ -783,13 +801,20 @@ var BeastCore = (function () {
   // Today's meals for the coach: which are eaten, and any swap picked.
   // With a food log, a meal says what was eaten in its place, each extra
   // food has a line, and the last line is the day's total so far.
-  function mealDayLines(items, log, picks, ymd, foodLog, overrides) {
+  function mealDayLines(items, log, picks, ymd, foodLog, overrides, countPlans) {
     var foodText = function (f) { return f.name + (f.brand ? ' (' + f.brand + ')' : '') + ', ' + f.amount + ': ' + macroLine(f); };
+    var planFood = function (f) { return f && typeof f.key === 'string' && f.key.indexOf('plan|') === 0; };
     var meals = (items || []).filter(function (it) { return isMeal(it) && isAvailable(it, ymd); });
     var lines = meals.map(function (it) {
       var n = mealPick(it, picks, ymd), own = mealFoods(foodLog, ymd, it.id);
       var on = mealOnDay(it, picks, overrides, ymd);
       var head = (it.group ? it.group + ': ' : '') + it.name;
+      var real = own.filter(function (f) { return !planFood(f); });
+      // Switch off: a checked plan is not "eaten", and its line is not food.
+      if (countPlans === false) {
+        if (real.length) return head + ', ate something else. ' + real.map(foodText).join('; ');
+        return head + ', not yet';
+      }
       if (own.length) return head + ', ate something else. ' + own.map(foodText).join('; ');
       if (on && on.swapped) {
         return head + ', swapped to ' + on.food + ' (' + Math.round(on.calories) + ' calories, ' +
@@ -800,12 +825,19 @@ var BeastCore = (function () {
     });
     var ids = {};
     meals.forEach(function (it) { ids[it.id] = true; });
-    dayFoods(foodLog, ymd).filter(function (f) { return !ids[f.meal]; }).forEach(function (f) { lines.push('Also logged: ' + foodText(f)); });
-    var t = mealTotals(items, log, ymd, foodLog, overrides);
+    dayFoods(foodLog, ymd).filter(function (f) {
+      if (ids[f.meal]) return false;
+      if (countPlans === false && planFood(f)) return false;
+      return true;
+    }).forEach(function (f) { lines.push('Also logged: ' + foodText(f)); });
+    var t = mealTotals(items, log, ymd, foodLog, overrides, countPlans);
     if (t.logged) {
-      lines.push('Eaten so far today: ' + macroLine({ calories: t.caloriesEaten, protein: t.proteinEaten, carbs: t.carbsEaten, fat: t.fatEaten }) +
-        (t.meals ? '. Planned for the day: ' + t.calories + ' calories, ' + t.protein + ' g protein' +
-          (t.carbs || t.fat ? ', ' + t.carbs + ' g carbs, ' + t.fat + ' g fat' : '') : '') + '.');
+      var eaten = 'Eaten so far today: ' + macroLine({ calories: t.caloriesEaten, protein: t.proteinEaten, carbs: t.carbsEaten, fat: t.fatEaten });
+      if (countPlans !== false && t.meals) {
+        eaten += '. Planned for the day: ' + t.calories + ' calories, ' + t.protein + ' g protein' +
+          (t.carbs || t.fat ? ', ' + t.carbs + ' g carbs, ' + t.fat + ' g fat' : '');
+      }
+      lines.push(eaten + '.');
     }
     return lines;
   }
@@ -2840,10 +2872,18 @@ var BeastCore = (function () {
 
   // What is still outstanding at a given slot on a given date. Anything already
   // done is left out, so a client who finished early is not nagged.
-  function dueAtSlot(items, log, ymd, slot) {
+  function dueAtSlot(items, log, ymd, slot, foodLog, countPlans) {
     return (items || []).filter(function (it) {
       if (dueByOn(it, ymd) !== slot) return false;
       if (!isAvailable(it, ymd)) return false;
+      // Switch off: checking the plan does not finish the meal. It is still
+      // due until food is logged under it.
+      if (countPlans === false && isMeal(it)) {
+        var real = mealFoods(foodLog, ymd, it.id).filter(function (f) {
+          return f && String(f.key || '').indexOf('plan|') !== 0;
+        });
+        return !real.length;
+      }
       return !isDone(log, it.id, ymd);
     });
   }
@@ -2877,7 +2917,7 @@ var BeastCore = (function () {
         var slot = slots[i];
         if (d === 0 && minutesOfDay(slot) <= nowMin) continue;
         if (inQuietHours(slot, opts.quiet)) continue;
-        var due = dueAtSlot(items, log || {}, ymd, slot);
+        var due = dueAtSlot(items, log || {}, ymd, slot, opts.foodLog, opts.countPlans);
         if (due.length) out.push({ date: ymd, slot: slot, text: reminderText(due, slot) });
       }
     }
@@ -2917,7 +2957,15 @@ var BeastCore = (function () {
     var extra = {};
     var lb = validWeight(opts.weight);
     if (lb !== null) extra.weight = lb;
-    var mt = mealTotals(items, log, date, opts.foodLog, opts.mealOverrides);
+    var mt = mealTotals(items, log, date, opts.foodLog, opts.mealOverrides, opts.countPlans);
+    // The calorie and macro goals on this object are the planned meals added
+    // up. With the switch off they are not the day's goal.
+    if (opts.countPlans === false) {
+      mt.calories = 0;
+      mt.protein = 0;
+      mt.carbs = 0;
+      mt.fat = 0;
+    }
     if (mt.meals || mt.logged) extra.meals = mt;
 
     return Object.assign({
@@ -5187,6 +5235,28 @@ var BeastCore = (function () {
     if (facts.waiting) {
       return { protein: null, mealLine: '', weighLine: '', prompt: '', chips: COACH_CHIPS_WAITING.slice() };
     }
+    // Planned meals off: the card counts food that was logged, and it does
+    // not name the next planned meal or a protein goal from the plan.
+    if (facts.plansOff) {
+      var eatenOnly = Math.round(Number(facts.proteinEaten) || 0);
+      if (eatenOnly < 0) eatenOnly = 0;
+      var weighOff = String(facts.weighIn || '').trim();
+      var hourOff = Number(facts.hour);
+      if (!isFinite(hourOff)) hourOff = 12;
+      var mealQOff = hourOff < 11 ? "What's for breakfast?" : hourOff < 17 ? "What's for lunch?" : "What's for dinner?";
+      var chipsOff = [];
+      var addOff = function (s) { if (s && chipsOff.indexOf(s) === -1 && chipsOff.length < 3) chipsOff.push(s); };
+      addOff(mealQOff);
+      addOff('What should I do next?');
+      addOff('How is my day looking?');
+      return {
+        protein: { eaten: eatenOnly, target: 0, loggedOnly: true },
+        mealLine: '',
+        weighLine: weighOff ? 'Weigh-in ' + weighOff : '',
+        prompt: '',
+        chips: chipsOff
+      };
+    }
     var target = Math.round(Number(facts.proteinTarget) || 0);
     var eaten = Math.round(Number(facts.proteinEaten) || 0);
     if (eaten < 0) eaten = 0;
@@ -5636,7 +5706,7 @@ var BeastCore = (function () {
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
-    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealEatenLine: mealEatenLine, mealPlanState: mealPlanState, mealEatenTotals: mealEatenTotals, plansOn: plansOn, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodPortionChoices: foodPortionChoices, foodPortionPreview: foodPortionPreview, portionQtyText: portionQtyText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
+    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealEatenLine: mealEatenLine, mealPlanState: mealPlanState, mealEatenTotals: mealEatenTotals, plansOn: plansOn, dayGoal: dayGoal, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodPortionChoices: foodPortionChoices, foodPortionPreview: foodPortionPreview, portionQtyText: portionQtyText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
     weekProgress: weekProgress, replyBlocks: replyBlocks, replyInline: replyInline, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     nextMealLabel: nextMealLabel, weighInWhen: weighInWhen, coachBriefing: coachBriefing,
     parseCoachAmount: parseCoachAmount, formatCoachQty: formatCoachQty, scaleCoachFood: scaleCoachFood,

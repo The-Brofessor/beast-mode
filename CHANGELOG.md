@@ -7,6 +7,7 @@ The Food tab can hide planned meals.
 - A Planned meals switch sits under Search, Scan and Photo. It starts on, and the choice stays on this phone.
 - On shows the plan the way it does now. Off hides every planned meal and leaves its numbers out of the day, including ones already checked. Turning it back on brings them back. A meal with nothing logged says Nothing logged yet, with + Log food.
 - Tapping the meal row or its check marks the planned meal eaten, and adds that meal’s calories, protein, carbs and fat. Tapping again takes those numbers back off.
+- With the switch off, the small goal under each day number is hidden. That goal is only the planned meals added up, and the phone has no separate daily target. The Brofessor’s Today card, the Today meals bar, food history, the numbers sent with a question and with the day, and meal reminders count only food you logged. A checked plan does not count.
 
 ## 2.40.0
 

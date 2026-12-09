@@ -1526,6 +1526,8 @@ test('planned meals start on, a check adds the plan, and off leaves that check o
   assert.ok(!A.T.html().includes('tickMeal('), 'the check circles are hidden');
   assert.ok(!A.T.html().includes('class="mtick"'));
   assert.doesNotMatch(text(A.T.html()), /510 cal/);
+  assert.doesNotMatch(text(A.T.html()), /of 510/, 'the goal line is hidden while planned meals are off');
+  assert.doesNotMatch(text(A.T.html()), /of 35 g/);
   assert.strictEqual(totals(false).caloriesEaten, 0);
   assert.strictEqual(A.BeastCore.isDone(A.T.saved().log, meal, TODAY), true, 'the check is still stored');
   assert.strictEqual(JSON.stringify(A.T.saved().foodLog[TODAY]), stored);
@@ -1538,10 +1540,98 @@ test('planned meals start on, a check adds the plan, and off leaves that check o
   assert.strictEqual(A.plannedMealsOn(), true);
   assert.match(text(A.T.html()), /Show the meals from your plan/);
   assert.match(text(A.T.html()), /510 cal · 35 g protein · 48 g carbs · 15 g fat/);
+  assert.match(text(A.T.html()), /of 510/, 'the goal line comes back with the plan');
   assert.ok(A.T.html().includes('mrow ticked'));
   assert.deepStrictEqual(
     [totals(true).caloriesEaten, totals(true).proteinEaten, totals(true).carbsEaten, totals(true).fatEaten],
     [510, 35, 48, 15]);
+});
+
+test('planned meals off hides every goal that comes from the plan, including today, the Brofessor and what is sent', async () => {
+  const A = await open('day1Token');
+  const meal = idOf(A, 'Breakfast');
+  A.go('today');
+  assert.match(text(A.T.html()), /0 of 450 calories/);
+  A.go('coach');
+  assert.match(text(A.T.html()), /0 of 30 g/);
+  assert.match(text(A.T.html()), /Breakfast not ticked yet/);
+
+  A.togglePlannedMeals();
+  A.go('today');
+  const todayOff = text(A.T.html());
+  assert.match(todayOff, /0 eaten/);
+  assert.match(todayOff, /0 calories/);
+  assert.doesNotMatch(todayOff, /of 450/);
+  assert.doesNotMatch(todayOff, /of 30/);
+  A.go('food');
+  assert.doesNotMatch(text(A.T.html()), /of 450/);
+  A.go('coach');
+  const card = text(A.T.html());
+  assert.match(card, /Protein/);
+  assert.match(card, /0 g/);
+  assert.doesNotMatch(card, /of 30/);
+  assert.doesNotMatch(card, /Breakfast not ticked yet/);
+  assert.doesNotMatch(card, /Fix my protein/);
+  assert.match(card, /Weigh-in today/);
+
+  A.tickMeal(meal);
+  A.go('coach');
+  assert.doesNotMatch(text(A.T.html()), /of 30/, 'a checked plan still does not count');
+  assert.match(text(A.T.html()), /0 g/);
+  const lines = A.coachState().mealsToday.join('\n');
+  assert.match(lines, /Breakfast: .+, not yet/);
+  assert.doesNotMatch(lines, /, eaten/);
+  assert.doesNotMatch(lines, /Planned for the day/);
+  const due = A.BeastCore.dueAtSlot(A.state.items, A.state.log, TODAY, '08:00', A.state.foodLog, A.plannedMealsOn());
+  assert.strictEqual(due.length, 1, 'the breakfast reminder is still due');
+  const reminded = A.BeastCore.localReminders(A.state.items, A.state.log, {
+    now: new Date(2026, 11, 9, 7, 0, 0), days: 1, foodLog: A.state.foodLog, countPlans: A.plannedMealsOn()
+  });
+  assert.ok(reminded.some(r => r.slot === '08:00'));
+
+  const egg = A.BeastCore.foodEntry(A.BeastCore.cleanFood({
+    key: 'usda|egg', name: 'Egg', src: 'usda',
+    per100: { calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5 }
+  }), 100, 'g', { meal, id: 'egg1' });
+  A.BeastCore.addFood(A.state.foodLog, TODAY, egg);
+  A.render();
+  A.go('coach');
+  assert.match(text(A.T.html()), /13 g/);
+  assert.doesNotMatch(text(A.T.html()), /of 30/);
+  A.go('today');
+  assert.match(text(A.T.html()), /143 calories/);
+  assert.doesNotMatch(text(A.T.html()), /of 450/);
+  const eaten = A.coachState().mealsToday.join('\n');
+  assert.match(eaten, /ate something else\. Egg/);
+  assert.doesNotMatch(eaten, /Planned for the day/);
+  assert.strictEqual(A.BeastCore.dueAtSlot(A.state.items, A.state.log, TODAY, '08:00', A.state.foodLog, false).length, 0);
+
+  A.addWater(8);
+  A.openFoodMore();
+  const hist = A.T.sheet();
+  assert.doesNotMatch(hist, /The line is your plan for that day/);
+  assert.doesNotMatch(hist, /<u /);
+  A.closeSheet();
+
+  A.go('coach');
+  A.T.fetches.length = 0;
+  await tap(A, "askCoach('How is my day looking?')");
+  const asked = sentTo(A, '/coach').pop().body.state;
+  assert.doesNotMatch(asked.mealsToday.join('\n'), /Planned for the day/);
+  assert.match(asked.mealsToday.join('\n'), /Egg/);
+  assert.ok(asked.meals.length > 0, 'the written plan is still sent so the coach can talk about it');
+
+  A.go('today');
+  A.T.fetches.length = 0;
+  await tap(A, 'openSendDay()');
+  A.T.el('gratitude').value = 'The egg';
+  A.T.el('send-weight').value = '180';
+  await tap(A, 'sendDay()');
+  const report = sentTo(A, '/report').pop().body.report;
+  assert.strictEqual(report.meals.caloriesEaten, 143);
+  assert.strictEqual(report.meals.proteinEaten, 13);
+  assert.strictEqual(report.meals.calories, 0);
+  assert.strictEqual(report.meals.protein, 0);
 });
 
 test('the version in the core, the page and the service worker is the same, and the page clears the tab bar', () => {
