@@ -2181,6 +2181,41 @@ test('item 41: an error storm stops writing and sending after 20 in one opening 
   assert.match(lastStatus(A).errors.last, /^Error: and a promise \(app\.test\.js:\d+\)$/);
 });
 
+test('item 41: a Windows path or a file URL in the stack still keeps only the file and line', async () => {
+  const A = await open('day1Token');
+  // Fed in, not taken from this computer's own stack, so Linux CI sees what
+  // Windows Node prints. The folder and the drive letter are an address.
+  const frames = [
+    ['C:\\Users\\CLinkhorn\\GitHub\\beast-mode\\app.test.js:2181:10', 'app.test.js:2181'],
+    ['file:///C:/Users/CLinkhorn/GitHub/beast-mode/app.test.js:2181:10', 'app.test.js:2181'],
+    ['file:///C:\\Users\\CLinkhorn\\GitHub\\beast-mode\\index.html:1470:5', 'index.html:1470'],
+    ['file:///C:/Users/CLinkhorn/GitHub/beast-mode/beast-core.js:1907:13', 'beast-core.js:1907'],
+    ['https://app.thebrofessor.coach/beast-core.js?v=2:1907:13', 'beast-core.js:1907'],
+    ['/home/clinkhorn/GitHub/beast-mode/lz-string.min.js:12:3', 'lz-string.min.js:12'],
+    ['C:/Users/CLinkhorn/GitHub/beast-mode/native.js:8:1', 'native.js:8'],
+    ['C:\\Users\\Chris Linkhorn\\GitHub\\beast-mode\\barcode.js:4:2', 'barcode.js:4'],
+    ['C:app.test.js:10:5', 'app.test.js:10'],
+    ['\\\\server\\share\\beast-mode\\sw.js:3:1', 'sw.js:3']
+  ];
+  for (const [frame, want] of frames) {
+    A.appRejected({ reason: { name: 'Error', message: 'and a promise', stack: 'Error: and a promise\n    at TestContext.<anonymous> (' + frame + ')' } });
+    assert.strictEqual(A.T.saved().errors.last, 'Error: and a promise (' + want + ')', frame);
+  }
+  // Firefox writes the place after @, with no parentheses, and Node sometimes
+  // writes a file URL with no function name around it.
+  A.appRejected({ reason: { name: 'Error', message: 'and a promise', stack: 'appRejected@file:///C:/Users/CLinkhorn/GitHub/beast-mode/index.html:1470:5' } });
+  assert.strictEqual(A.T.saved().errors.last, 'Error: and a promise (index.html:1470)');
+  A.appRejected({ reason: { name: 'Error', message: 'and a promise', stack: 'Error: and a promise\n    at file:///C:/Users/CLinkhorn/GitHub/beast-mode/app.test.js:2181:10' } });
+  assert.strictEqual(A.T.saved().errors.last, 'Error: and a promise (app.test.js:2181)');
+  // The folder is not a place, and what an error quotes is still not kept.
+  A.appRejected({ reason: { name: 'SyntaxError', message: 'Unexpected token \'h\', "hello my secret words" is not valid JSON', stack: 'SyntaxError: x\n    at parse (C:\\Users\\CLinkhorn\\GitHub\\beast-mode\\index.html:9:1)' } });
+  const quoted = A.T.saved().errors.last;
+  assert.strictEqual(quoted, 'SyntaxError: Unexpected token "...", "..." is not valid JSON (index.html:9)');
+  assert.ok(!/CLinkhorn|Users|\\/.test(quoted), 'no folder and no backslash');
+  A.appRejected({ reason: { message: 'Bad code BMPLANZ:N4IgdghgtgpiBcIDKBXATgSwC4E8AOc8IA rest', stack: 'Error: x\n    at go (C:\\Users\\CLinkhorn\\beast-core.js:4:2)' } });
+  assert.strictEqual(A.T.saved().errors.last, 'Bad code ... rest (beast-core.js:4)');
+});
+
 test('a status the server refuses is sent once, not every few seconds, and goes again at the next real change', async () => {
   const routes = Object.assign({}, ROUTES, { '/status': { status: 400, body: { error: 'Bad day.' } } });
   const A = await open('day1Token', { routes });
