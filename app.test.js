@@ -350,7 +350,11 @@ function loadApp(seed, opts) {
     addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
     URL, URLSearchParams, TextEncoder, TextDecoder, AbortController, atob, btoa,
     // Ids the length of a real UUID, the same on every run.
-    crypto: { randomUUID() { T.uuids = (T.uuids || 0) + 1; return '00000000-0000-4000-8000-' + String(T.uuids).padStart(12, '0'); } },
+    crypto: {
+      randomUUID() { T.uuids = (T.uuids || 0) + 1; return '00000000-0000-4000-8000-' + String(T.uuids).padStart(12, '0'); },
+      // The device key. Counted, not random, so a run repeats.
+      getRandomValues(a) { T.uuids = (T.uuids || 0) + 1; for (let i = 0; i < a.length; i++) a[i] = (T.uuids * 31 + i * 7) % 256; return a; }
+    },
     Uint8Array, Uint8ClampedArray
   };
   if (opts.worker) {
@@ -2925,3 +2929,84 @@ test('the photo line says the picture goes to Anthropic for that reply', () => {
 });
 
 module.exports = { loadApp, SCREENS, open, seed };
+
+// ── the private key (CTO review 2026-12-09) ─────────────────────────────────
+
+const PRIV = { coach: 'bmp_' + 'a'.repeat(48), client: 'bmcp_' + 'b'.repeat(48) };
+const claimRoutes = body => Object.assign({}, ROUTES, { '/claim': { body } });
+
+test('private key: on opening, the phone swaps both link keys, keeps the private ones, and sends nothing else first', async () => {
+  const before = JSON.parse((await seed('day1Token'))['bm2.client'] || JSON.stringify(await seed('day1Token')));
+  const A = await open('day1Token', { routes: claimRoutes({ ok: true, coach: { token: PRIV.coach }, client: { token: PRIV.client } }) });
+  await A.T.settle();
+  const first = A.T.fetches[0];
+  assert.strictEqual(first.path, '/claim', 'the swap goes before anything else');
+  assert.strictEqual(first.body.token, before.coachToken);
+  assert.strictEqual(first.body.clientToken, before.clientToken);
+  assert.match(first.body.device, /^d_[0-9a-f]{48}$/);
+  const s = A.T.state();
+  assert.strictEqual(s.coachToken, PRIV.coach);
+  assert.strictEqual(s.clientToken, PRIV.client);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(s.linkKeys)), { coach: before.coachToken, client: before.clientToken });
+  assert.strictEqual(A.T.store.get('bm2.device'), first.body.device, 'the device key is kept beside the plan');
+  assert.strictEqual(JSON.parse(A.T.store.get('bm2.client')).coachToken, PRIV.coach, 'and the private key is saved');
+  const later = A.T.fetches.filter(f => f.path !== '/claim' && f.body && (f.body.token || f.body.clientToken));
+  assert.ok(later.length, 'the phone went on to talk to the server');
+  for (const f of later) {
+    assert.ok([PRIV.coach, PRIV.client].includes(f.body.token || f.body.clientToken), f.path + ' went out under a link key');
+  }
+  assert.strictEqual(A.T.fetches.filter(f => f.path === '/claim').length, 1, 'asked once');
+});
+
+test('private key: a plan that still carries the link keys changes nothing, and a new key is taken and swapped', async () => {
+  const A = await open('day1Token', { routes: claimRoutes({ ok: true, coach: { token: PRIV.coach }, client: { token: PRIV.client } }) });
+  await A.T.settle();
+  const link = JSON.parse(JSON.stringify(A.T.state().linkKeys));
+  A.T.fetches.length = 0;
+  A.T.run('takeLinkKey("coach", ' + JSON.stringify(link.coach) + '); takeLinkKey("client", ' + JSON.stringify(link.client) + '); claimKeys();');
+  await A.T.settle();
+  assert.strictEqual(A.T.state().coachToken, PRIV.coach);
+  assert.strictEqual(A.T.state().clientToken, PRIV.client);
+  assert.strictEqual(A.T.fetches.filter(f => f.path === '/claim').length, 0, 'nothing to swap');
+  A.T.routes = claimRoutes({ ok: true, coach: { token: 'bmp_' + 'c'.repeat(48) } });
+  A.T.run('takeLinkKey("coach", "bm_newlyissued"); claimKeys();');
+  assert.strictEqual(A.T.state().coachToken, 'bm_newlyissued', 'a key issued again replaces the old private one');
+  await A.T.settle();
+  const asked = A.T.fetches.filter(f => f.path === '/claim');
+  assert.strictEqual(asked.length, 1);
+  assert.strictEqual(asked[0].body.token, 'bm_newlyissued');
+  assert.strictEqual(asked[0].body.clientToken, undefined, 'the client key is already private');
+  assert.strictEqual(A.T.state().coachToken, 'bmp_' + 'c'.repeat(48));
+  assert.strictEqual(A.T.state().linkKeys.coach, 'bm_newlyissued');
+  assert.strictEqual(A.T.state().clientToken, PRIV.client);
+});
+
+test('private key: an older server, a link another phone holds, or no signal leave the link keys in place', async () => {
+  const before = JSON.parse((await seed('day1Token'))['bm2.client'] || JSON.stringify(await seed('day1Token')));
+  const old = await open('day1Token');                       // no /claim route: the server answers 404
+  await old.T.settle();
+  assert.strictEqual(old.T.state().coachToken, before.coachToken);
+  assert.ok(old.T.fetches.some(f => f.path === '/coach/status' || f.path === '/status'), 'the app carries on');
+  const used = await open('day1Token', { routes: claimRoutes({ ok: true, coach: { used: true }, client: { used: true } }) });
+  await used.T.settle();
+  assert.strictEqual(used.T.state().coachToken, before.coachToken);
+  assert.strictEqual(used.T.state().clientToken, before.clientToken);
+  const bad = await open('day1Token', { routes: claimRoutes({ ok: true, coach: { token: 'not-a-private-key' } }) });
+  await bad.T.settle();
+  assert.strictEqual(bad.T.state().coachToken, before.coachToken, 'only a private key is taken');
+  const off = await open('day1Token', { offline: true });
+  await off.T.settle();
+  assert.strictEqual(off.T.state().coachToken, before.coachToken);
+});
+
+test('private key: the same phone sends the same device key every time, and a transfer code carries it', async () => {
+  const A = await open('day1Token', { routes: claimRoutes({ ok: true, coach: { used: true }, client: { used: true } }) });
+  await A.T.settle();
+  const device = A.T.fetches.filter(f => f.path === '/claim')[0].body.device;
+  A.T.fetches.length = 0;
+  A.T.run('claimKeys()');
+  await A.T.settle();
+  assert.strictEqual(A.T.fetches.filter(f => f.path === '/claim')[0].body.device, device);
+  assert.strictEqual(A.T.run('deviceKey()'), device);
+  assert.strictEqual(A.T.state().device, device, 'kept in the plan too, in case the phone clears the other copy');
+});

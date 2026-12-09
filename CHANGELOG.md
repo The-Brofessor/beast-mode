@@ -1,5 +1,14 @@
 # Changelog
 
+## A private key for each phone
+
+The shared core is still 2.41.0.
+
+- The first time the app opens with a plan, it swaps the two keys that came in the plan link for private keys held only on this phone. It does this before it sends anything else.
+- A plan update that still carries the link's keys changes nothing. A newly issued key is taken and swapped in its turn.
+- The phone keeps a device key beside the plan, so the same phone always gets the same private keys back. A transfer code sends that device key, so the phone that redeems the code can take the link over.
+- With an older server, no signal, or a link another phone already holds, the app carries on with the keys it has.
+
 ## Error notes on Windows
 
 The shared core is still 2.41.0.

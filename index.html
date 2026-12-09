@@ -2696,6 +2696,7 @@ function applySetup(data) {
   // The welcome answered before the intake, in this app: the plan takes the
   // answers and skips the screen. Only with a token they can be sent under.
   save();
+  claimKeys();
   // Whether the held answers are this client's, read before they are taken:
   // takeHeldWelcome sends their sharing "no" itself (CTO, 2026-09-23).
   var heldTakes = BeastCore.heldWelcomeFits(heldWelcome(), { clientId: state.clientId });
@@ -2815,8 +2816,10 @@ function applyPlanUpdate(data) {
   if (!state.goalsAgreedAt || state.recommit) state.look = null;
 
   // A re-issued token replaces the old one; an absent one leaves it alone.
-  if (data.coachToken) state.coachToken = data.coachToken;
-  if (data.clientToken) state.clientToken = data.clientToken;
+  // The link key this phone already swapped for a private one changes nothing.
+  takeLinkKey('coach', data.coachToken);
+  takeLinkKey('client', data.clientToken);
+  claimKeys();
   if (typeof data.clientId === 'string' && data.clientId) state.clientId = data.clientId;
 
   // A new plan block is the moment to ask about the routine again (loop
@@ -3780,6 +3783,79 @@ function closeSheet() {
 // Set once the coach worker is deployed. Empty means the tab stays hidden, so
 // the app is unchanged for anyone without it.
 var COACH_URL = 'https://coach.thebrofessor.coach';
+
+/* The private key (CTO review 2026-12-09). A plan link carries the coach
+   token and the client token, and links get forwarded. So this phone swaps
+   each one, once, for a key the server gives to this phone alone, and uses
+   that from then on. state.linkKeys remembers which link key each private
+   key came from: the plan the phone fetches still carries the link keys,
+   and they must not replace the private ones. A new link key (the coach
+   issued again, a new link) is taken, and claimed in its turn.
+   The device key says "the same phone again", so a lost reply or a link
+   opened twice gets the same private keys back. It is kept beside the plan,
+   not in it, because a new plan replaces the plan's whole state. */
+var DEVICE_KEY = 'bm2.device';
+var KEY_FIELDS = { coach: 'coachToken', client: 'clientToken' };
+var claimBusy = false;
+function isPrivateKey(t) { return typeof t === 'string' && (t.indexOf('bmp_') === 0 || t.indexOf('bmcp_') === 0); }
+function deviceKey() {
+  var held = '';
+  try { held = localStorage.getItem(DEVICE_KEY) || ''; } catch (e) {}
+  if (!/^[A-Za-z0-9_-]{16,100}$/.test(held)) held = state && /^[A-Za-z0-9_-]{16,100}$/.test(state.device || '') ? state.device : '';
+  if (!held) {
+    var a = new Uint8Array(24);
+    crypto.getRandomValues(a);
+    held = 'd_' + Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+  try { localStorage.setItem(DEVICE_KEY, held); } catch (e) {}
+  if (state && state.device !== held) state.device = held;
+  return held;
+}
+// A key arriving in a plan or a link. The link key this phone already made
+// private is left alone; anything else replaces what is held.
+function takeLinkKey(kind, incoming) {
+  var field = KEY_FIELDS[kind];
+  if (!state || !field || !incoming) return;
+  if (state.linkKeys && state.linkKeys[kind] === incoming && isPrivateKey(state[field])) return;
+  if (state[field] === incoming) return;
+  state[field] = incoming;
+  if (state.linkKeys) delete state.linkKeys[kind];
+}
+function keysToClaim() {
+  var out = {}, any = false;
+  if (!COACH_URL || !state) return null;
+  if (state.coachToken && !isPrivateKey(state.coachToken)) { out.coach = state.coachToken; any = true; }
+  if (state.clientToken && !isPrivateKey(state.clientToken)) { out.client = state.clientToken; any = true; }
+  return any ? out : null;
+}
+// Returns null when there is nothing to swap, else a promise that settles
+// either way. An older server answers 404 and the link keys carry on.
+function claimKeys() {
+  var asked = keysToClaim();
+  if (!asked || claimBusy) return null;
+  claimBusy = true;
+  return (async function () {
+    try {
+      var r = await fetch(COACH_URL + '/claim', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token: asked.coach, clientToken: asked.client, device: deviceKey() }) });
+      if (!r.ok) return;
+      var got = await r.json().catch(function () { return {}; });
+      if (!state) return;
+      var changed = false;
+      Object.keys(KEY_FIELDS).forEach(function (kind) {
+        var field = KEY_FIELDS[kind], mine = got[kind];
+        // Only the key that was asked about, and only if it is still held.
+        if (!mine || !isPrivateKey(mine.token) || !asked[kind] || state[field] !== asked[kind]) return;
+        state.linkKeys = state.linkKeys || {};
+        state.linkKeys[kind] = asked[kind];
+        state[field] = mine.token;
+        changed = true;
+      });
+      if (changed) save();
+    } catch (e) { /* offline: the next open asks again */ }
+    finally { claimBusy = false; }
+  })();
+}
 var LINK_URL = 'https://thebrofessor.coach';   // where short links live
 var APP_URL = 'https://app.thebrofessor.coach';  // where the app itself lives
 // The iPhone app's App Store page, once it is published (native app brief).
@@ -5491,7 +5567,7 @@ async function openLinkText(text) {
     var link = '';
     try {
       var r = await fetch(COACH_URL + '/invite/redeem', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ code: inviteCode }) });
+        body: JSON.stringify({ code: inviteCode, device: deviceKey() }) });
       var got = await r.json().catch(function () { return {}; });
       if (!got.link) { toast(got.error || 'That code didn’t work. Text your coach for a new link.'); return; }
       link = got.link;
@@ -8316,8 +8392,14 @@ function boot() {
   if (state && intake && !intake.token && !intake.routineOnly && !intake.update && !intake.sent) clearIntakeSilently();
   syncStarts();   // badges for reminders or a chat from before they were badges
   if (!handleImport()) render();
-  if (sharingOn()) sendStatus();
-  checkForPlan();
+  // The keys from the link are swapped for private ones first, so nothing
+  // below goes out under a key the server is about to stop taking.
+  var afterKeys = function () {
+    if (sharingOn()) sendStatus();
+    checkForPlan();
+  };
+  var claiming = claimKeys();
+  if (claiming) claiming.then(afterKeys, afterKeys); else afterKeys();
   // In the iPhone app a tapped link arrives here instead of in the address.
   if (isNativeApp()) BeastNative.onLink(openLinkText);
   scheduleLocalReminders();
