@@ -3436,7 +3436,8 @@ test('with planned meals off, the goal, the coach lines, the day report and remi
   assert.strictEqual(C.mealTotals([meal], checked, day, foodLog, null, false).logged, 0, 'a checked plan is not logged food');
 
   const offLines = C.mealDayLines([meal], checked, {}, day, foodLog, null, false);
-  assert.deepStrictEqual(offLines, ['Lunch: Chicken, rice and broccoli, not yet']);
+  assert.match(offLines[0], /^Planned meals are switched off on this phone/, 'the coach is told the switch is off');
+  assert.deepStrictEqual(offLines.slice(1), ['Lunch: Chicken, rice and broccoli, nothing logged']);
   const onLines = C.mealDayLines([meal], checked, {}, day, foodLog, null, true);
   assert.match(onLines.join('\n'), /Planned for the day: 700 calories, 56 g protein/);
   assert.match(onLines.join('\n'), /Eaten so far today: 700 calories/);
@@ -3479,7 +3480,7 @@ test('with planned meals off, the goal, the coach lines, the day report and remi
   }), 100, 'g', { meal: meal.id, id: 'egg1' });
   foodLog[day] = [planFood, egg];
   const withEgg = C.mealDayLines([meal], checked, {}, day, foodLog, null, false).join('\n');
-  assert.match(withEgg, /ate something else\. Egg/);
+  assert.match(withEgg, /, logged: Egg/);
   assert.doesNotMatch(withEgg, /plan\|/);
   assert.doesNotMatch(withEgg, /Planned for the day/);
   assert.match(withEgg, /Eaten so far today: 143 calories, 13 g protein/);

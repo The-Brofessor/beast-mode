@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.41.0';
+  var VERSION = '2.42.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -360,7 +360,7 @@ var BeastCore = (function () {
       t.calories += on.calories; t.protein += on.protein;
       t.carbs += on.carbs || 0; t.fat += on.fat || 0;
       var own = foods.filter(function (f) { return f.meal === it.id; });
-      var planKey = 'plan|' + it.id;
+      var planKey = planFoodKey(it.id);
       // Plans off: a checked plan is kept in the log, but it adds nothing.
       if (countPlans === false) {
         var realOnly = own.filter(function (f) { return f && f.key !== planKey; });
@@ -373,15 +373,16 @@ var BeastCore = (function () {
         own.forEach(function (f) { if (!f || f.key !== planKey) add(f); });
       } else if (plan.count) {
         t.eaten++;
+        // At most one plan line counts, whatever the log holds.
         var line = own.filter(function (f) { return f && f.key === planKey; });
-        if (line.length) line.forEach(add);
+        if (line.length) add(line[0]);
         else add(on);
       }
     });
     foods.forEach(function (f) {
       // A checked plan stays in the log when the switch is off. It is not
       // food the person logged, so it is not a logged line either.
-      if (countPlans === false && f && typeof f.key === 'string' && f.key.indexOf('plan|') === 0) return;
+      if (countPlans === false && isPlanFood(f)) return;
       t.logged++;
       if (!under[f.meal]) { t.extra++; add(f); }
     });
@@ -418,12 +419,38 @@ var BeastCore = (function () {
      the description is hidden and the plan's numbers are left out. A tick
      with nothing else logged still means the plan was eaten. The meal item
      in the plan is not touched. */
+  /* The plan line (2.42.0): the one entry in a day's food log that stands for
+     "I ate the planned meal". It holds the plan's exact numbers as they were
+     when the meal was ticked. The core owns it: its key is written here and
+     nowhere else, a meal has at most one, and it counts only while the meal
+     is ticked and nothing else is logged under it. Before 2.42.0 the key was
+     written inline in nine places and nothing owned the line, so it could be
+     copied, doubled or left behind after an untick. */
+  var PLAN_FOOD_PREFIX = 'plan|';
+  function planFoodKey(mealId) { return PLAN_FOOD_PREFIX + (mealId || ''); }
+  function isPlanFood(f) { return !!(f && typeof f.key === 'string' && f.key.indexOf(PLAN_FOOD_PREFIX) === 0); }
+  // The day's log without that meal's plan line. Returns the same log.
+  function dropPlanFood(foodLog, ymd, mealId) {
+    var log = foodLog && typeof foodLog === 'object' ? foodLog : {};
+    var list = log[ymd];
+    if (!mealId || !Array.isArray(list)) return log;
+    var key = planFoodKey(mealId);
+    var next = list.filter(function (f) { return !f || f.key !== key; });
+    if (next.length === list.length) return log;
+    if (next.length) log[ymd] = next; else delete log[ymd];
+    return log;
+  }
+  // What the person logged under a meal themselves: everything but the plan line.
+  function realMealFoods(foodLog, ymd, mealId) {
+    return mealFoods(foodLog, ymd, mealId).filter(function (f) { return f && !isPlanFood(f); });
+  }
   function mealPlanState(foods, mealId, done, countPlans) {
-    var key = 'plan|' + (mealId || '');
+    var key = planFoodKey(mealId);
     var list = Array.isArray(foods) ? foods.filter(function (f) { return f && typeof f === 'object'; }) : [];
     var beside = list.filter(function (f) { return f.key !== key; });
-    var marked = list.some(function (f) { return f.key === key; });
-    if (!beside.length && !marked && done) marked = true;
+    // The tick is the one meaning of "dealt with" (2.42.0). A plan line left
+    // behind by an untick marks nothing.
+    var marked = !!done;
     // The switch is off: hide every plan and count none. The mark itself stays.
     if (countPlans === false) return { show: false, count: false, marked: marked };
     return { show: beside.length === 0, count: marked && beside.length === 0, marked: marked };
@@ -450,12 +477,12 @@ var BeastCore = (function () {
   // what was eaten, or zeros when the meal is still open.
   function mealEatenTotals(foods, mealId, done, planNumbers, countPlans) {
     var plan = mealPlanState(foods, mealId, done, countPlans);
-    var key = 'plan|' + (mealId || '');
+    var key = planFoodKey(mealId);
     var list = Array.isArray(foods) ? foods : [];
     if (!plan.show) return sumFoodMacros(list.filter(function (f) { return f && f.key !== key; }));
     if (!plan.count) return { calories: 0, protein: 0, carbs: 0, fat: 0 };
     var line = list.filter(function (f) { return f && f.key === key; });
-    if (line.length) return sumFoodMacros(line);
+    if (line.length) return sumFoodMacros(line.slice(0, 1));
     var p = planNumbers || {};
     return {
       calories: Math.round(Number(p.calories) || 0),
@@ -533,7 +560,7 @@ var BeastCore = (function () {
      absent from totals, so it is never shown as 0. */
   function dayMore(foodLog, ymd, countPlans) {
     var list = dayFoods(foodLog, ymd), totals = {}, withMore = 0;
-    if (countPlans === false) list = list.filter(function (f) { return !f || String(f.key || '').indexOf('plan|') !== 0; });
+    if (countPlans === false) list = list.filter(function (f) { return !isPlanFood(f); });
     list.forEach(function (f) {
       var m = moreSet(f.more);
       if (!m) return;
@@ -803,7 +830,7 @@ var BeastCore = (function () {
   // food has a line, and the last line is the day's total so far.
   function mealDayLines(items, log, picks, ymd, foodLog, overrides, countPlans) {
     var foodText = function (f) { return f.name + (f.brand ? ' (' + f.brand + ')' : '') + ', ' + f.amount + ': ' + macroLine(f); };
-    var planFood = function (f) { return f && typeof f.key === 'string' && f.key.indexOf('plan|') === 0; };
+    var planFood = isPlanFood;
     var meals = (items || []).filter(function (it) { return isMeal(it) && isAvailable(it, ymd); });
     var lines = meals.map(function (it) {
       var n = mealPick(it, picks, ymd), own = mealFoods(foodLog, ymd, it.id);
@@ -812,10 +839,10 @@ var BeastCore = (function () {
       var real = own.filter(function (f) { return !planFood(f); });
       // Switch off: a checked plan is not "eaten", and its line is not food.
       if (countPlans === false) {
-        if (real.length) return head + ', ate something else. ' + real.map(foodText).join('; ');
-        return head + ', not yet';
+        if (real.length) return head + ', logged: ' + real.map(foodText).join('; ');
+        return head + ', nothing logged';
       }
-      if (own.length) return head + ', ate something else. ' + own.map(foodText).join('; ');
+      if (real.length) return head + ', ate something else. ' + real.map(foodText).join('; ');
       if (on && on.swapped) {
         return head + ', swapped to ' + on.food + ' (' + Math.round(on.calories) + ' calories, ' +
           Math.round(on.protein) + ' g protein)' + (isDone(log, it.id, ymd) ? ', eaten' : ', not yet');
@@ -830,6 +857,11 @@ var BeastCore = (function () {
       if (countPlans === false && planFood(f)) return false;
       return true;
     }).forEach(function (f) { lines.push('Also logged: ' + foodText(f)); });
+    // The coach is told the switch is off (2.42.0). Without this every meal
+    // read as "not yet" and it chased meals the person never meant to tick.
+    if (countPlans === false && meals.length) {
+      lines.unshift('Planned meals are switched off on this phone. They log their own food and do not tick the planned meals, so a meal with nothing logged is not a missed meal.');
+    }
     var t = mealTotals(items, log, ymd, foodLog, overrides, countPlans);
     if (t.logged) {
       var eaten = 'Eaten so far today: ' + macroLine({ calories: t.caloriesEaten, protein: t.proteinEaten, carbs: t.carbsEaten, fat: t.fatEaten });
@@ -2880,7 +2912,7 @@ var BeastCore = (function () {
       // due until food is logged under it.
       if (countPlans === false && isMeal(it)) {
         var real = mealFoods(foodLog, ymd, it.id).filter(function (f) {
-          return f && String(f.key || '').indexOf('plan|') !== 0;
+          return f && !isPlanFood(f);
         });
         return !real.length;
       }
@@ -2965,6 +2997,9 @@ var BeastCore = (function () {
       mt.protein = 0;
       mt.carbs = 0;
       mt.fat = 0;
+      // Said out loud (2.42.0), so the dashboard can tell "plans off" from
+      // "ate nothing". Only ever true; left out when plans are on.
+      mt.plansOff = true;
     }
     if (mt.meals || mt.logged) extra.meals = mt;
 
@@ -5706,7 +5741,7 @@ var BeastCore = (function () {
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
-    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealEatenLine: mealEatenLine, mealPlanState: mealPlanState, mealEatenTotals: mealEatenTotals, plansOn: plansOn, dayGoal: dayGoal, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodPortionChoices: foodPortionChoices, foodPortionPreview: foodPortionPreview, portionQtyText: portionQtyText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
+    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealEatenLine: mealEatenLine, mealPlanState: mealPlanState, planFoodKey: planFoodKey, isPlanFood: isPlanFood, dropPlanFood: dropPlanFood, realMealFoods: realMealFoods, mealEatenTotals: mealEatenTotals, plansOn: plansOn, dayGoal: dayGoal, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodPortionChoices: foodPortionChoices, foodPortionPreview: foodPortionPreview, portionQtyText: portionQtyText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
     weekProgress: weekProgress, replyBlocks: replyBlocks, replyInline: replyInline, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     nextMealLabel: nextMealLabel, weighInWhen: weighInWhen, coachBriefing: coachBriefing,
     parseCoachAmount: parseCoachAmount, formatCoachQty: formatCoachQty, scaleCoachFood: scaleCoachFood,

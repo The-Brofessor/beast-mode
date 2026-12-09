@@ -608,8 +608,8 @@ async function buildPhone(o) {
     A.openFoodFor(meal, date);
     if (d === 5) A.logSavedMeal(0);
     else { assert.ok(A.logFood(food(A, FOODS.egg), 3, 'serving')); assert.ok(A.logFood(food(A, FOODS.oats), 60, 'g')); }
-    // Logging food no longer marks the meal eaten. These days were finished.
-    A.tickMeal(meal);
+    // Logging food under a meal ticks it (2.42.0), so these days are finished.
+    assert.ok(A.BeastCore.isDone(A.state.log, meal, date), 'breakfast is ticked by the food logged under it');
     A.closeSheet();
     A.addWater(16);
     if (d === 2) {
@@ -1095,7 +1095,7 @@ test('tier 3: a food found by search is logged under a meal, the day\'s totals m
   let logged = A.T.saved().foodLog[TODAY];
   assert.strictEqual(logged.length, 1);
   assert.deepStrictEqual([logged[0].meal, logged[0].name, logged[0].qty, logged[0].unit, Math.round(logged[0].calories)], [meal, 'Rolled oats', 80, 'g', 303]);
-  assert.strictEqual(done(A, meal, TODAY), false, 'logging food does not mark the plan eaten');
+  assert.strictEqual(done(A, meal, TODAY), true, 'logging food under a meal ticks the meal');
   assert.notDeepStrictEqual(totals(), before);
   assert.strictEqual(A.T.sheet(), '', 'back on the card it was opened from');
   assert.match(text(A.T.html()), /303 of 450 calories/);
@@ -1205,13 +1205,16 @@ test('tier 3: a tick logs the planned meal, untick removes it, and other foods a
 
   A.foodCtx = { meal: meal };
   assert.ok(A.logFood(food(A, FOODS.egg), 2, 'serving'));
-  assert.strictEqual(done(A, meal, TODAY), false, 'logging food does not check the meal');
+  assert.strictEqual(done(A, meal, TODAY), true, 'logging food under a meal ticks the meal');
   A.openMealCard = meal;
   A.go('food');
-  assert.doesNotMatch(text(A.T.html()), /3 eggs, 2 slices of toast\./, 'the unchecked plan is hidden once food is logged');
-  assert.ok(!A.T.html().includes('mrow ticked'));
+  assert.doesNotMatch(text(A.T.html()), /3 eggs, 2 slices of toast\./, 'the plan is hidden once other food is logged');
+  assert.ok(A.T.html().includes('mrow ticked'));
   const eggLine = A.T.saved().foodLog[TODAY][0];
-  assert.strictEqual(A.BeastCore.mealTotals(A.state.items, A.state.log, TODAY, A.state.foodLog).caloriesEaten, eggLine.calories);
+  assert.strictEqual(A.BeastCore.mealTotals(A.state.items, A.state.log, TODAY, A.state.foodLog).caloriesEaten, eggLine.calories, 'only the food logged counts, not the plan');
+  A.tickMeal(meal);
+  assert.strictEqual(done(A, meal, TODAY), false, 'a tap still unticks by hand');
+  assert.strictEqual(A.T.saved().foodLog[TODAY].length, 1, 'and the food stays');
   A.tickMeal(meal);
   today = A.T.saved().foodLog[TODAY];
   assert.strictEqual(done(A, meal, TODAY), true, 'the tick still marks the meal done');
@@ -1219,9 +1222,6 @@ test('tier 3: a tick logs the planned meal, untick removes it, and other foods a
   assert.strictEqual(today.length, 1);
   assert.strictEqual(today[0].name, 'Egg, whole');
   assert.strictEqual(A.BeastCore.mealTotals(A.state.items, A.state.log, TODAY, A.state.foodLog).caloriesEaten, eggLine.calories, 'a tick on top of logged food does not add the plan');
-  A.tickMeal(meal);
-  today = A.T.saved().foodLog[TODAY];
-  assert.strictEqual(done(A, meal, TODAY), false);
   assert.strictEqual(today.length, 1);
 
   const oats = food(A, FOODS.oats);
@@ -1583,7 +1583,8 @@ test('planned meals off hides every goal that comes from the plan, including tod
   assert.doesNotMatch(text(A.T.html()), /of 30/, 'a checked plan still does not count');
   assert.match(text(A.T.html()), /0 g/);
   const lines = A.coachState().mealsToday.join('\n');
-  assert.match(lines, /Breakfast: .+, not yet/);
+  assert.match(lines, /^Planned meals are switched off on this phone/);
+  assert.match(lines, /Breakfast: .+, nothing logged/);
   assert.doesNotMatch(lines, /, eaten/);
   assert.doesNotMatch(lines, /Planned for the day/);
   const due = A.BeastCore.dueAtSlot(A.state.items, A.state.log, TODAY, '08:00', A.state.foodLog, A.plannedMealsOn());
@@ -1606,7 +1607,7 @@ test('planned meals off hides every goal that comes from the plan, including tod
   assert.match(text(A.T.html()), /143 calories/);
   assert.doesNotMatch(text(A.T.html()), /of 450/);
   const eaten = A.coachState().mealsToday.join('\n');
-  assert.match(eaten, /ate something else\. Egg/);
+  assert.match(eaten, /, logged: Egg/);
   assert.doesNotMatch(eaten, /Planned for the day/);
   assert.strictEqual(A.BeastCore.dueAtSlot(A.state.items, A.state.log, TODAY, '08:00', A.state.foodLog, false).length, 0);
 
@@ -3009,4 +3010,157 @@ test('private key: the same phone sends the same device key every time, and a tr
   assert.strictEqual(A.T.fetches.filter(f => f.path === '/claim')[0].body.device, device);
   assert.strictEqual(A.T.run('deviceKey()'), device);
   assert.strictEqual(A.T.state().device, device, 'kept in the plan too, in case the phone clears the other copy');
+});
+
+
+// ── one meal rule (2.42.0) ─────────────────────────────────────────────────
+
+test('rule: logging food under a meal ticks the meal, and taking the food away opens it again', async () => {
+  const A = await open('day1Token');
+  const C = A.BeastCore, meal = idOf(A, 'Breakfast');
+  const eaten = () => C.mealTotals(A.state.items, A.state.log, TODAY, A.state.foodLog).caloriesEaten;
+  const real = A.confirm;
+  A.confirm = () => true;
+  try {
+    A.foodCtx = { meal: meal };
+    assert.ok(A.logFood(food(A, FOODS.egg), 2, 'serving'));
+    assert.strictEqual(done(A, meal, TODAY), true, 'food logged, meal ticked');
+    const egg = A.T.saved().foodLog[TODAY][0];
+    assert.strictEqual(eaten(), Math.round(egg.calories), 'the food counts, the plan does not');
+    A.removeFoodEntry(egg.id);
+    assert.strictEqual(done(A, meal, TODAY), false, 'the last food gone, the meal is open again');
+    assert.strictEqual(eaten(), 0);
+
+    // The planned meal, ticked: its exact numbers, once.
+    A.tickMeal(meal);
+    const line = A.T.saved().foodLog[TODAY][0];
+    assert.strictEqual(line.key, C.planFoodKey(meal));
+    assert.deepStrictEqual([line.calories, line.protein], [450, 30]);
+    assert.strictEqual(eaten(), 450);
+    A.removeFoodEntry(line.id);
+    assert.strictEqual(done(A, meal, TODAY), false, 'removing the planned line unticks the meal');
+    assert.strictEqual(eaten(), 0);
+  } finally { A.confirm = real; }
+});
+
+test('rule: unticking a meal on Today takes its planned numbers out of the day', async () => {
+  const A = await open('day1Token');
+  const C = A.BeastCore, meal = idOf(A, 'Breakfast');
+  A.tickMeal(meal);
+  assert.strictEqual(C.mealTotals(A.state.items, A.state.log, TODAY, A.state.foodLog).caloriesEaten, 450);
+  A.toggleItem(meal, TODAY);
+  assert.strictEqual(done(A, meal, TODAY), false);
+  assert.strictEqual(A.T.saved().foodLog[TODAY], undefined, 'no planned line is left behind');
+  const t = C.mealTotals(A.state.items, A.state.log, TODAY, A.state.foodLog);
+  assert.deepStrictEqual([t.caloriesEaten, t.eaten, t.logged], [0, 0, 0]);
+  // A line left behind by an older build counts for nothing while unticked.
+  A.state.foodLog[TODAY] = [C.foodEntry({ key: C.planFoodKey(meal), name: 'Breakfast', calories: 450, protein: 30, per: { qty: 1, unit: 'serving' } }, 1, 'serving', { meal: meal, id: 'old1' })];
+  assert.strictEqual(C.mealTotals(A.state.items, A.state.log, TODAY, A.state.foodLog).caloriesEaten, 0);
+  assert.strictEqual(C.mealPlanState(A.state.foodLog[TODAY], meal, false).marked, false);
+});
+
+test('rule: a planned meal counts once, however many planned lines the log holds', async () => {
+  const A = await open('day1Token');
+  const C = A.BeastCore, meal = idOf(A, 'Breakfast');
+  const y = C.addDays(TODAY, -1);
+  A.tickMeal(meal);
+  const line = A.T.saved().foodLog[TODAY][0];
+  // Two planned lines, as "Same as yesterday" used to leave behind.
+  A.state.foodLog[TODAY] = [line, Object.assign({}, line, { id: 'dup1' })];
+  assert.strictEqual(C.mealTotals(A.state.items, A.state.log, TODAY, A.state.foodLog).caloriesEaten, 450, 'never 900');
+  assert.strictEqual(C.mealEatenTotals(A.state.foodLog[TODAY], meal, true, { calories: 450, protein: 30 }).calories, 450);
+
+  // Same as yesterday, when yesterday was the planned meal: a tick, not a copy.
+  A.toggleItem(meal, TODAY);
+  assert.strictEqual(A.T.saved().foodLog[TODAY], undefined);
+  A.findItem(meal).addedAt = y;
+  A.state.foodLog[y] = [Object.assign({}, line, { id: 'y-plan' })];
+  A.save();
+  A.copyFoodsFrom(meal);
+  const today = A.T.saved().foodLog[TODAY];
+  assert.strictEqual(today.length, 1, 'one planned line');
+  assert.strictEqual(today[0].key, C.planFoodKey(meal));
+  assert.notStrictEqual(today[0].id, 'y-plan', "today's own line, not yesterday's copied");
+  assert.strictEqual(done(A, meal, TODAY), true);
+  A.copyFoodsFrom(meal);
+  assert.strictEqual(A.T.saved().foodLog[TODAY].length, 1, 'asking again adds nothing');
+  assert.strictEqual(C.mealTotals(A.state.items, A.state.log, TODAY, A.state.foodLog).caloriesEaten, 450);
+});
+
+test('the plan line key is written once, in the core', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  assert.strictEqual((page.match(/['"]plan\|['"]/g) || []).length, 0, 'index.html never spells the key');
+  const core = fs.readFileSync(path.join(__dirname, 'beast-core.js'), 'utf8');
+  assert.strictEqual((core.match(/'plan\|'/g) || []).length, 1, 'beast-core.js spells it once');
+});
+
+// ── chat: limits, a reply left hanging, a lost photo (2.42.0) ──────────────
+
+test('at a limit the chat shows the line the server sent, not "Didn\'t send", and Retry is back after a reload', async () => {
+  const LIMIT = 'That is your limit for today. Ask me again tomorrow.';
+  const routes = Object.assign({}, ROUTES, { '/coach': { status: 429, body: { error: LIMIT, usage: { messagesToday: 20, dailyCap: 20 } } } });
+  const A = await open('day1Token', { routes });
+  await tap(A, "go('coach')");
+  A.T.el('coach-input').value = 'One more question';
+  await tap(A, 'askCoach()');
+  assert.match(text(A.T.html()), new RegExp(LIMIT.replace(/\./g, '\.')));
+  assert.doesNotMatch(text(A.T.html()), /Didn't send/);
+  assert.match(text(A.T.html()), /20 \/ 20 today/);
+  assert.strictEqual(A.T.saved().coachLog[0].unsent, true, 'still kept out of the next question');
+  const B = loadApp(dump(A), { routes: ROUTES });
+  await B.T.settle();
+  await tap(B, "go('coach')");
+  assert.match(text(B.T.html()), /Didn't send · Retry/, 'tomorrow the question can be sent again');
+});
+
+test('an app closed in the middle of a reply opens with the half reply gone and Retry on the question', async () => {
+  const A = await open('day1Token');
+  A.state.coachLog = [
+    { role: 'user', content: 'Earlier question', id: 'm0', replyId: 'r0' },
+    { role: 'assistant', content: 'Earlier answer.', id: 'r0' },
+    { role: 'user', content: 'Should I add cardio?', id: 'm1', replyId: 'r1' },
+    { role: 'assistant', content: 'Half a sen', id: 'r1', live: true }
+  ];
+  A.save();
+  const B = loadApp(dump(A), { routes: ROUTES });
+  await B.T.settle();
+  await tap(B, "go('coach')");
+  assert.doesNotMatch(text(B.T.html()), /Half a sen/);
+  assert.match(text(B.T.html()), /Earlier answer\./, 'a finished reply is untouched');
+  assert.strictEqual((text(B.T.html()).match(/Didn't send · Retry/g) || []).length, 1);
+  const log = B.T.state().coachLog;
+  assert.deepStrictEqual(log.map(m => m.id), ['m0', 'r0', 'm1']);
+  assert.strictEqual(log[2].unsent, true);
+  assert.ok(!log[0].unsent);
+});
+
+test('a coach that never answers gives the question back with Retry, and Send works again', async () => {
+  const A = await open('day1Token');
+  await tap(A, "go('coach')");
+  A.T.run('fetch = function () { return new Promise(function () {}); };');
+  A.T.el('coach-input').value = 'Are you there?';
+  A.askCoach();
+  await A.T.settle();
+  assert.strictEqual(A.T.run('coachBusy'), true, 'waiting');
+  A.T.runTimers();   // two minutes pass with no word
+  await A.T.settle();
+  assert.strictEqual(A.T.run('coachBusy'), false, 'not stuck');
+  assert.match(text(A.T.html()), /Didn't send · Retry/);
+  assert.strictEqual(A.T.state().coachLog[0].unsent, true);
+});
+
+test('Retry on a photo question whose photo is gone sends nothing and says so', async () => {
+  const A = await open('day1Token');
+  await tap(A, "go('coach')");
+  A.state.coachLog = [{ role: 'user', content: 'Is this a good lunch?', id: 'm1', replyId: 'r1', photo: true, unsent: true }];
+  A.save();
+  A.render();
+  const before = A.T.fetches.filter(f => f.path === '/coach').length;
+  A.retryCoach('m1');
+  await A.T.settle();
+  assert.strictEqual(A.T.fetches.filter(f => f.path === '/coach').length, before, 'the words are not sent without the photo');
+  assert.strictEqual(A.T.state().coachLog.length, 0);
+  assert.match(text(A.T.html()), /That photo did not send/);
+  assert.strictEqual(A.T.el('coach-input').value, 'Is this a good lunch?', 'their words are back in the box');
 });
