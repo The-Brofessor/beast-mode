@@ -2069,7 +2069,7 @@ test('a draft pasted with words round it: the plan block is found', () => {
   const res = C.validateDraft(reply);
   assert.ok(res.ok, res.errors.join(' '));
   assert.strictEqual(res.items[0].name, 'Walk {easy} "pace"');
-  assert.match(C.validateDraft('Just words, no plan.').errors[0], /not valid JSON/);
+  assert.match(C.validateDraft('Just words, no plan.').errors[0], /has no plan block/);
 });
 
 // ── a flexible item ticked on a full day (2.25.1) ──────────────────────────
@@ -3628,4 +3628,28 @@ test('the serving and count a logged entry was saved at (2.43.0)', () => {
   assert.deepStrictEqual(C.entryPortionPick(own, { qty: 2, unit: 'serving', amount: '2 servings' }), { key: 'serving', qty: 2 });
   assert.strictEqual(C.entryPortionPick(banana, { qty: 0, unit: 'g', amount: '' }), null);
   assert.strictEqual(C.entryPortionPick(null, { qty: 1, unit: 'g' }), null);
+});
+
+test('a draft whose plan block cannot be read says why: missing, cut off, or where the mistake is (2.44.0)', () => {
+  const good = '{"items":[{"id":"a","name":"Walk","kind":"habit"}]}';
+  const prose = '**GOAL:** Lean gain.\n\n- one {curly} aside\n\n```json\n';
+  // Words only.
+  let r = C.validateDraft('**GOAL:** Lean gain to 210 lbs.');
+  assert.deepStrictEqual([r.fault, r.cut], ['none', false]);
+  assert.match(r.errors[0], /has no plan block/);
+  // The reply ran out of room part way through the block.
+  r = C.validateDraft(prose + good.slice(0, 30));
+  assert.deepStrictEqual([r.fault, r.cut], ['cut', true]);
+  assert.match(r.errors[0], /cut off: it starts but never ends/);
+  // A whole block with one mistake in it: the words around the mistake are shown.
+  r = C.validateDraft(prose + '{"items":[{"id":"a","name":"Walk" "kind":"habit"}]}\n```');
+  assert.deepStrictEqual([r.fault, r.cut], ['bad', false]);
+  assert.match(r.errors[0], /^That is not valid JSON\. Check for a missing comma or bracket\. The mistake is near: .*"Walk"/);
+  // A good block inside the same prose still passes, and carries no fault.
+  r = C.validateDraft(prose + good + '\n```');
+  assert.strictEqual(r.fault, undefined);
+  assert.strictEqual(r.items.length, 1);
+  // A bare paste that is not JSON keeps the old line.
+  assert.match(C.validateDraft('{"items": [').errors[0], /cut off/);
+  assert.match(C.validateDraft('').errors[0], /not valid JSON/);
 });
