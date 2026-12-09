@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.39.0';
+  var VERSION = '2.41.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -333,12 +333,16 @@ var BeastCore = (function () {
   /* What a day's meals add up to, and how much of it is eaten.
 
      With a food log (2.30.0) the eaten side is what the client really ate:
-     a planned meal that is ticked counts as planned; a planned meal with
-     foods logged under it counts those foods in its place ("ate something
-     else"), ticked or not; a food logged under no meal adds to the day.
-     `logged` is how many foods were logged; `extra` how many of those sit
-     under no planned meal. Eaten can run past planned. */
-  function mealTotals(items, log, ymd, foodLog, overrides) {
+     a planned meal that is ticked, with nothing else logged, counts as
+     planned; foods logged under a meal count in its place. Logging those
+     foods does not by itself mark the plan eaten (2.40.0): once other
+     foods are there, the plan's own numbers stay out even if the tick is
+     on, and a plan line left beside them is not added on top. A food logged
+     under no meal adds to the day. `logged` is how many foods were logged;
+     `extra` how many of those sit under no planned meal. Eaten can run
+     past planned. The meal item itself is never removed. */
+  function mealTotals(items, log, ymd, foodLog, overrides, countPlans) {
+    // Missing means the plan counts, which is how the Food tab starts.
     var t = { meals: 0, eaten: 0, calories: 0, protein: 0, carbs: 0, fat: 0,
       caloriesEaten: 0, proteinEaten: 0, carbsEaten: 0, fatEaten: 0, logged: 0, extra: 0 };
     var foods = dayFoods(foodLog, ymd), under = {};
@@ -356,15 +360,109 @@ var BeastCore = (function () {
       t.calories += on.calories; t.protein += on.protein;
       t.carbs += on.carbs || 0; t.fat += on.fat || 0;
       var own = foods.filter(function (f) { return f.meal === it.id; });
-      if (own.length) { t.eaten++; own.forEach(add); }
-      else if (isDone(log, it.id, ymd)) { t.eaten++; add(on); }
+      var planKey = 'plan|' + it.id;
+      // Plans off: a checked plan is kept in the log, but it adds nothing.
+      if (countPlans === false) {
+        var realOnly = own.filter(function (f) { return f && f.key !== planKey; });
+        if (realOnly.length) { t.eaten++; realOnly.forEach(add); }
+        return;
+      }
+      var plan = mealPlanState(own, it.id, isDone(log, it.id, ymd));
+      if (!plan.show) {
+        t.eaten++;
+        own.forEach(function (f) { if (!f || f.key !== planKey) add(f); });
+      } else if (plan.count) {
+        t.eaten++;
+        var line = own.filter(function (f) { return f && f.key === planKey; });
+        if (line.length) line.forEach(add);
+        else add(on);
+      }
     });
     foods.forEach(function (f) {
+      // A checked plan stays in the log when the switch is off. It is not
+      // food the person logged, so it is not a logged line either.
+      if (countPlans === false && f && typeof f.key === 'string' && f.key.indexOf('plan|') === 0) return;
       t.logged++;
       if (!under[f.meal]) { t.extra++; add(f); }
     });
     ['caloriesEaten', 'proteinEaten', 'carbsEaten', 'fatEaten'].forEach(function (k) { t[k] = Math.round(t[k]); });
     return t;
+  }
+
+  function sumFoodMacros(list) {
+    var s = { calories: 0, protein: 0, carbs: 0, fat: 0 };
+    (list || []).forEach(function (f) {
+      if (!f) return;
+      s.calories += Number(f.calories) || 0;
+      s.protein += Number(f.protein) || 0;
+      s.carbs += Number(f.carbs) || 0;
+      s.fat += Number(f.fat) || 0;
+    });
+    ['calories', 'protein', 'carbs', 'fat'].forEach(function (k) { s[k] = Math.round(s[k]); });
+    return s;
+  }
+  // "7:30am · 700 cal · 56 g protein · 96 g carbs · 9 g fat". What was eaten
+  // only: no target, and every word written out. Whole numbers.
+  function mealEatenLine(when, macros) {
+    var n = function (v) { return Math.round(Number(v) || 0); };
+    var m = macros || {};
+    var bits = n(m.calories) + ' cal \u00B7 ' + n(m.protein) + ' g protein \u00B7 ' +
+      n(m.carbs) + ' g carbs \u00B7 ' + n(m.fat) + ' g fat';
+    when = when == null ? '' : String(when);
+    return when ? when + ' \u00B7 ' + bits : bits;
+  }
+  /* The planned meal on one row (2.40.0). `foods` are the lines logged under
+     that meal. The plan stays on screen, and its numbers count, only while
+     nothing else is logged. Logging other foods does not mark the plan
+     eaten, and there is no separate "ate the plan" control after that, so
+     the description is hidden and the plan's numbers are left out. A tick
+     with nothing else logged still means the plan was eaten. The meal item
+     in the plan is not touched. */
+  function mealPlanState(foods, mealId, done, countPlans) {
+    var key = 'plan|' + (mealId || '');
+    var list = Array.isArray(foods) ? foods.filter(function (f) { return f && typeof f === 'object'; }) : [];
+    var beside = list.filter(function (f) { return f.key !== key; });
+    var marked = list.some(function (f) { return f.key === key; });
+    if (!beside.length && !marked && done) marked = true;
+    // The switch is off: hide every plan and count none. The mark itself stays.
+    if (countPlans === false) return { show: false, count: false, marked: marked };
+    return { show: beside.length === 0, count: marked && beside.length === 0, marked: marked };
+  }
+  // Default is on. Only an explicit false turns planned meals off.
+  function plansOn(prefs) {
+    return !prefs || prefs.plannedMeals !== false;
+  }
+  // The small "of N" under a day number. Those numbers are the planned
+  // meals added up. The phone has no separate calorie or macro target for
+  // the day, so with the switch off there is no goal line to show.
+  function dayGoal(totals, countPlans) {
+    if (countPlans === false || !totals) return null;
+    var goal = {
+      calories: Math.round(Number(totals.calories) || 0),
+      protein: Math.round(Number(totals.protein) || 0),
+      carbs: Math.round(Number(totals.carbs) || 0),
+      fat: Math.round(Number(totals.fat) || 0)
+    };
+    if (!(goal.calories || goal.protein || goal.carbs || goal.fat)) return null;
+    return goal;
+  }
+  // The numbers for one meal row: logged foods, or the plan when that is
+  // what was eaten, or zeros when the meal is still open.
+  function mealEatenTotals(foods, mealId, done, planNumbers, countPlans) {
+    var plan = mealPlanState(foods, mealId, done, countPlans);
+    var key = 'plan|' + (mealId || '');
+    var list = Array.isArray(foods) ? foods : [];
+    if (!plan.show) return sumFoodMacros(list.filter(function (f) { return f && f.key !== key; }));
+    if (!plan.count) return { calories: 0, protein: 0, carbs: 0, fat: 0 };
+    var line = list.filter(function (f) { return f && f.key === key; });
+    if (line.length) return sumFoodMacros(line);
+    var p = planNumbers || {};
+    return {
+      calories: Math.round(Number(p.calories) || 0),
+      protein: Math.round(Number(p.protein) || 0),
+      carbs: Math.round(Number(p.carbs) || 0),
+      fat: Math.round(Number(p.fat) || 0)
+    };
   }
 
   /* ── The food log (2.30.0) ───────────────────────────────────────────────
@@ -433,8 +531,9 @@ var BeastCore = (function () {
   /* A day's extra nutrients: { totals: { fiber: 12.5, ... }, withMore, foods }.
      `withMore` of the `foods` logged listed any; a nutrient no food listed is
      absent from totals, so it is never shown as 0. */
-  function dayMore(foodLog, ymd) {
+  function dayMore(foodLog, ymd, countPlans) {
     var list = dayFoods(foodLog, ymd), totals = {}, withMore = 0;
+    if (countPlans === false) list = list.filter(function (f) { return !f || String(f.key || '').indexOf('plan|') !== 0; });
     list.forEach(function (f) {
       var m = moreSet(f.more);
       if (!m) return;
@@ -461,7 +560,24 @@ var BeastCore = (function () {
       : 'own|' + (name + '|' + brand).toLowerCase().replace(/[^a-z0-9|]+/g, '-');
     var food = { key: key, name: name, brand: brand, src: src, per100: per100, serving: serving, own: own };
     if (more) food.more = more;
+    // USDA portion sizes (2.40.0). Optional. An older server omits them.
+    if (per100) {
+      var portions = cleanPortions(raw.portions);
+      if (portions.length) food.portions = portions;
+    }
     return food;
+  }
+  function cleanPortions(raw) {
+    if (!Array.isArray(raw)) return [];
+    var out = [];
+    raw.forEach(function (p) {
+      if (!p || typeof p !== 'object') return;
+      var label = String(p.label == null ? '' : p.label).replace(/\s+/g, ' ').trim().slice(0, 40);
+      var grams = Number(p.grams);
+      if (!label || !isFinite(grams) || grams <= 0 || grams > 2000) return;
+      out.push({ label: label, grams: Math.round(grams * 10) / 10 });
+    });
+    return out;
   }
   // The units a food can be logged in.
   function foodUnits(food) {
@@ -502,14 +618,96 @@ var BeastCore = (function () {
     var label = food && food.serving && food.serving.label ? food.serving.label : '';
     return q + (Number(qty) === 1 ? ' serving' : ' servings') + (label ? ' (' + label + (Number(qty) === 1 ? '' : ' each') + ')' : '');
   }
+  // "0.5" reads as a half. Anything else is the number.
+  function portionQtyText(qty) {
+    var n = Math.round(Number(qty) * 100) / 100;
+    if (n === 0.5) return '\u00BD';
+    return String(n);
+  }
+  // "1 medium", "1/2 cup" (the label already says the one), "2 medium", "2 × 1/2 cup".
+  function portionAmountLabel(qty, label) {
+    var named = /^\d/.test(label);
+    if (Number(qty) === 1) return named ? label : '1 ' + label;
+    return portionQtyText(qty) + (named ? ' \u00D7 ' : ' ') + label;
+  }
+  /* Chips for the amount sheet (2.40.0). A search result's `portions` come
+     first, in order. Grams and ounces always follow a weighed food. With no
+     portions, a label serving already on the food is the first chip (the old
+     serving), then grams and ounces. A food with neither is grams and ounces
+     only. A food typed from a label stays one serving, as it always has. */
+  function foodPortionChoices(food) {
+    var out = [];
+    if (!food) return out;
+    if (food.own && !food.per100) {
+      out.push({ key: 'serving', label: 'serving', kind: 'own', step: 1, min: 0.5, qty: 1 });
+      return out;
+    }
+    if (!food.per100) return out;
+    if (food.portions && food.portions.length) {
+      food.portions.forEach(function (p, i) {
+        out.push({ key: 'p' + i, label: p.label, kind: 'portion', grams: p.grams, step: 1, min: 0.5, qty: 1 });
+      });
+    } else if (food.serving && Number(food.serving.grams) > 0) {
+      var label = food.serving.label ? String(food.serving.label) : (food.serving.grams + ' g');
+      out.push({ key: 'serving', label: label, kind: 'portion', grams: Number(food.serving.grams), step: 1, min: 0.5, qty: 1 });
+    }
+    out.push({ key: 'g', label: 'g', kind: 'g', grams: 1, step: 10, min: 10, qty: 100 });
+    out.push({ key: 'oz', label: 'oz', kind: 'oz', grams: GRAMS_PER_OZ, step: 1, min: 1, qty: 1 });
+    return out;
+  }
+  // What one chip at one count comes to. Null when the amount is no good.
+  // A portion is saved as its grams plus a label such as "1 medium".
+  function foodPortionPreview(food, choiceKey, qty) {
+    var choices = foodPortionChoices(food), choice = null, i;
+    for (i = 0; i < choices.length; i++) if (choices[i].key === choiceKey) choice = choices[i];
+    if (!choice) return null;
+    qty = Number(qty);
+    if (!isFinite(qty) || qty + 1e-9 < choice.min) return null;
+    var macros = null, grams = null, unit, saveQty, amount, sizeLine = '';
+    if (choice.kind === 'g') {
+      macros = foodMacros(food, qty, 'g');
+      if (!macros) return null;
+      grams = macros.grams; unit = 'g'; saveQty = qty; amount = foodAmountText(food, qty, 'g');
+      sizeLine = Math.round(grams) + ' g';
+    } else if (choice.kind === 'oz') {
+      macros = foodMacros(food, qty, 'oz');
+      if (!macros) return null;
+      grams = macros.grams; unit = 'oz'; saveQty = qty; amount = foodAmountText(food, qty, 'oz');
+      sizeLine = portionQtyText(qty) + ' oz = ' + Math.round(grams) + ' g';
+    } else if (choice.kind === 'own') {
+      macros = foodMacros(food, qty, 'serving');
+      if (!macros) return null;
+      unit = 'serving'; saveQty = qty; amount = foodAmountText(food, qty, 'serving');
+    } else {
+      macros = foodMacros(food, qty * choice.grams, 'g');
+      if (!macros) return null;
+      grams = macros.grams; unit = 'g'; saveQty = macros.grams;
+      amount = portionAmountLabel(qty, choice.label);
+      sizeLine = amount + ' = ' + Math.round(grams) + ' g';
+    }
+    var whole = function (v) { return Math.round(Number(v) || 0); };
+    return {
+      choice: choice, qty: qty, grams: grams, unit: unit, saveQty: saveQty, amount: amount,
+      calories: macros.calories, protein: macros.protein, carbs: macros.carbs, fat: macros.fat,
+      sizeLine: sizeLine,
+      macroLine: whole(macros.calories) + ' calories \u00B7 ' + whole(macros.protein) + ' g protein \u00B7 ' +
+        whole(macros.carbs) + ' g carbs \u00B7 ' + whole(macros.fat) + ' g fat',
+      more: macros.more || null
+    };
+  }
   // One entry for the log, or null. `opts`: { meal, id, at }.
   function foodEntry(food, qty, unit, opts) {
     food = cleanFood(food);
     var m = foodMacros(food, qty, unit);
     if (!m) return null;
     opts = opts || {};
+    var amount = foodAmountText(food, qty, unit);
+    if (opts.amount) {
+      var custom = String(opts.amount).replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (custom) amount = custom;
+    }
     var entry = { id: String(opts.id || newId()), meal: opts.meal ? String(opts.meal) : '', key: food.key, name: food.name, brand: food.brand,
-      qty: Math.round(Number(qty) * 100) / 100, unit: unit, amount: foodAmountText(food, qty, unit),
+      qty: Math.round(Number(qty) * 100) / 100, unit: unit, amount: amount,
       calories: m.calories, protein: m.protein, carbs: m.carbs, fat: m.fat, at: opts.at || null };
     if (m.more) entry.more = m.more;
     return entry;
@@ -540,10 +738,18 @@ var BeastCore = (function () {
   /* The foods a client has logged before, newest first, each with the amount
      it was last logged at: [{ food, qty, unit, last }]. A new list is
      returned; the newest FOOD_RECENTS are kept. */
-  function rememberFood(recents, food, qty, unit, ymd) {
+  function rememberFood(recents, food, qty, unit, ymd, pick) {
     food = cleanFood(food);
     var list = (Array.isArray(recents) ? recents : []).filter(function (r) { return r && r.food && (!food || r.food.key !== food.key); });
-    if (food && foodMacros(food, qty, unit)) list.unshift({ food: food, qty: Number(qty), unit: unit, last: ymd });
+    if (food && foodMacros(food, qty, unit)) {
+      var row = { food: food, qty: Number(qty), unit: unit, last: ymd };
+      // The chip last used (a USDA portion, grams, or ounces), when we know it.
+      if (pick && typeof pick === 'object' && pick.key) {
+        var pq = Number(pick.qty);
+        if (isFinite(pq) && pq > 0) row.pick = { key: String(pick.key).slice(0, 16), qty: Math.round(pq * 100) / 100 };
+      }
+      list.unshift(row);
+    }
     return list.slice(0, FOOD_RECENTS);
   }
   // "248 calories, 46 g protein, 0 g carbs, 5 g fat"
@@ -595,13 +801,20 @@ var BeastCore = (function () {
   // Today's meals for the coach: which are eaten, and any swap picked.
   // With a food log, a meal says what was eaten in its place, each extra
   // food has a line, and the last line is the day's total so far.
-  function mealDayLines(items, log, picks, ymd, foodLog, overrides) {
+  function mealDayLines(items, log, picks, ymd, foodLog, overrides, countPlans) {
     var foodText = function (f) { return f.name + (f.brand ? ' (' + f.brand + ')' : '') + ', ' + f.amount + ': ' + macroLine(f); };
+    var planFood = function (f) { return f && typeof f.key === 'string' && f.key.indexOf('plan|') === 0; };
     var meals = (items || []).filter(function (it) { return isMeal(it) && isAvailable(it, ymd); });
     var lines = meals.map(function (it) {
       var n = mealPick(it, picks, ymd), own = mealFoods(foodLog, ymd, it.id);
       var on = mealOnDay(it, picks, overrides, ymd);
       var head = (it.group ? it.group + ': ' : '') + it.name;
+      var real = own.filter(function (f) { return !planFood(f); });
+      // Switch off: a checked plan is not "eaten", and its line is not food.
+      if (countPlans === false) {
+        if (real.length) return head + ', ate something else. ' + real.map(foodText).join('; ');
+        return head + ', not yet';
+      }
       if (own.length) return head + ', ate something else. ' + own.map(foodText).join('; ');
       if (on && on.swapped) {
         return head + ', swapped to ' + on.food + ' (' + Math.round(on.calories) + ' calories, ' +
@@ -612,12 +825,19 @@ var BeastCore = (function () {
     });
     var ids = {};
     meals.forEach(function (it) { ids[it.id] = true; });
-    dayFoods(foodLog, ymd).filter(function (f) { return !ids[f.meal]; }).forEach(function (f) { lines.push('Also logged: ' + foodText(f)); });
-    var t = mealTotals(items, log, ymd, foodLog, overrides);
+    dayFoods(foodLog, ymd).filter(function (f) {
+      if (ids[f.meal]) return false;
+      if (countPlans === false && planFood(f)) return false;
+      return true;
+    }).forEach(function (f) { lines.push('Also logged: ' + foodText(f)); });
+    var t = mealTotals(items, log, ymd, foodLog, overrides, countPlans);
     if (t.logged) {
-      lines.push('Eaten so far today: ' + macroLine({ calories: t.caloriesEaten, protein: t.proteinEaten, carbs: t.carbsEaten, fat: t.fatEaten }) +
-        (t.meals ? '. Planned for the day: ' + t.calories + ' calories, ' + t.protein + ' g protein' +
-          (t.carbs || t.fat ? ', ' + t.carbs + ' g carbs, ' + t.fat + ' g fat' : '') : '') + '.');
+      var eaten = 'Eaten so far today: ' + macroLine({ calories: t.caloriesEaten, protein: t.proteinEaten, carbs: t.carbsEaten, fat: t.fatEaten });
+      if (countPlans !== false && t.meals) {
+        eaten += '. Planned for the day: ' + t.calories + ' calories, ' + t.protein + ' g protein' +
+          (t.carbs || t.fat ? ', ' + t.carbs + ' g carbs, ' + t.fat + ' g fat' : '');
+      }
+      lines.push(eaten + '.');
     }
     return lines;
   }
@@ -2652,10 +2872,18 @@ var BeastCore = (function () {
 
   // What is still outstanding at a given slot on a given date. Anything already
   // done is left out, so a client who finished early is not nagged.
-  function dueAtSlot(items, log, ymd, slot) {
+  function dueAtSlot(items, log, ymd, slot, foodLog, countPlans) {
     return (items || []).filter(function (it) {
       if (dueByOn(it, ymd) !== slot) return false;
       if (!isAvailable(it, ymd)) return false;
+      // Switch off: checking the plan does not finish the meal. It is still
+      // due until food is logged under it.
+      if (countPlans === false && isMeal(it)) {
+        var real = mealFoods(foodLog, ymd, it.id).filter(function (f) {
+          return f && String(f.key || '').indexOf('plan|') !== 0;
+        });
+        return !real.length;
+      }
       return !isDone(log, it.id, ymd);
     });
   }
@@ -2689,7 +2917,7 @@ var BeastCore = (function () {
         var slot = slots[i];
         if (d === 0 && minutesOfDay(slot) <= nowMin) continue;
         if (inQuietHours(slot, opts.quiet)) continue;
-        var due = dueAtSlot(items, log || {}, ymd, slot);
+        var due = dueAtSlot(items, log || {}, ymd, slot, opts.foodLog, opts.countPlans);
         if (due.length) out.push({ date: ymd, slot: slot, text: reminderText(due, slot) });
       }
     }
@@ -2729,7 +2957,15 @@ var BeastCore = (function () {
     var extra = {};
     var lb = validWeight(opts.weight);
     if (lb !== null) extra.weight = lb;
-    var mt = mealTotals(items, log, date, opts.foodLog, opts.mealOverrides);
+    var mt = mealTotals(items, log, date, opts.foodLog, opts.mealOverrides, opts.countPlans);
+    // The calorie and macro goals on this object are the planned meals added
+    // up. With the switch off they are not the day's goal.
+    if (opts.countPlans === false) {
+      mt.calories = 0;
+      mt.protein = 0;
+      mt.carbs = 0;
+      mt.fat = 0;
+    }
     if (mt.meals || mt.logged) extra.meals = mt;
 
     return Object.assign({
@@ -4999,6 +5235,28 @@ var BeastCore = (function () {
     if (facts.waiting) {
       return { protein: null, mealLine: '', weighLine: '', prompt: '', chips: COACH_CHIPS_WAITING.slice() };
     }
+    // Planned meals off: the card counts food that was logged, and it does
+    // not name the next planned meal or a protein goal from the plan.
+    if (facts.plansOff) {
+      var eatenOnly = Math.round(Number(facts.proteinEaten) || 0);
+      if (eatenOnly < 0) eatenOnly = 0;
+      var weighOff = String(facts.weighIn || '').trim();
+      var hourOff = Number(facts.hour);
+      if (!isFinite(hourOff)) hourOff = 12;
+      var mealQOff = hourOff < 11 ? "What's for breakfast?" : hourOff < 17 ? "What's for lunch?" : "What's for dinner?";
+      var chipsOff = [];
+      var addOff = function (s) { if (s && chipsOff.indexOf(s) === -1 && chipsOff.length < 3) chipsOff.push(s); };
+      addOff(mealQOff);
+      addOff('What should I do next?');
+      addOff('How is my day looking?');
+      return {
+        protein: { eaten: eatenOnly, target: 0, loggedOnly: true },
+        mealLine: '',
+        weighLine: weighOff ? 'Weigh-in ' + weighOff : '',
+        prompt: '',
+        chips: chipsOff
+      };
+    }
     var target = Math.round(Number(facts.proteinTarget) || 0);
     var eaten = Math.round(Number(facts.proteinEaten) || 0);
     if (eaten < 0) eaten = 0;
@@ -5448,7 +5706,7 @@ var BeastCore = (function () {
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
-    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
+    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealEatenLine: mealEatenLine, mealPlanState: mealPlanState, mealEatenTotals: mealEatenTotals, plansOn: plansOn, dayGoal: dayGoal, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodPortionChoices: foodPortionChoices, foodPortionPreview: foodPortionPreview, portionQtyText: portionQtyText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
     weekProgress: weekProgress, replyBlocks: replyBlocks, replyInline: replyInline, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     nextMealLabel: nextMealLabel, weighInWhen: weighInWhen, coachBriefing: coachBriefing,
     parseCoachAmount: parseCoachAmount, formatCoachQty: formatCoachQty, scaleCoachFood: scaleCoachFood,

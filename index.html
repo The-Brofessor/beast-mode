@@ -290,30 +290,60 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .mrow.ticked::before { background: var(--tick-on); }
 .mrow.ticked { background: #131519; }
 :root[data-theme="light"] .mrow.ticked { background: var(--surface); }
-.mline { display: flex; align-items: center; gap: 10px; min-height: 62px; padding: 8px 10px 8px 14px; }
-.mtick { flex: 0 0 30px; width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid var(--acc); color: #fff; display: grid; place-items: center; padding: 0; }
+/* Two lines (2.40.0). The arrow sits on the name line. The eaten line is
+   12px and runs the full width under it, stopping 8px short of the arrow's
+   right edge so the two do not collide. The dots are tightened so a full
+   line ("11:30am · 700 cal · 56 g protein · 100 g carbs · 19 g fat") fits
+   at 375px and 390px. Ellipsis is only for a phone narrower than 360px. */
+.mline { display: flex; align-items: flex-start; gap: 6px; min-height: 62px; padding: 10px 6px 10px 8px; }
+.mtick { flex: 0 0 30px; width: 30px; height: 30px; margin-top: 1px; border-radius: 50%; border: 2.5px solid var(--acc); color: #fff; display: grid; place-items: center; padding: 0; }
 .mtick svg { width: 17px; height: 17px; stroke-width: 3; opacity: 0; }
 .mrow.ticked .mtick { background: var(--tick-on); border-color: var(--tick-on); }
 .mrow.ticked .mtick svg { opacity: 1; }
-.mhit { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; color: inherit; padding: 0; }
-.minfo { flex: 1; min-width: 0; }
-.mname { font: 700 20px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mtime { font-size: 12.5px; color: var(--text2); margin-top: 4px; }
+.mhit { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 28px; column-gap: 8px; row-gap: 2px; align-items: center; text-align: left; color: inherit; padding: 0; cursor: pointer; }
+.mname { grid-column: 1; grid-row: 1; min-width: 0; font: 700 20px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mchev { grid-column: 2; grid-row: 1; width: 28px; height: 28px; display: grid; place-items: center; color: var(--text3); }
+.mchev svg.i { width: 18px; height: 18px; }
+.mrow.mopen .mchev { color: var(--acc); }
+.mate { grid-column: 1 / -1; grid-row: 2; min-width: 0; padding-right: 8px; font-size: 12px; line-height: 1.25; letter-spacing: -0.04em; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.mate .sep { margin: 0 -0.1em; letter-spacing: 0; }
+.mate .textlink { font-weight: 700; color: var(--acc-ink); letter-spacing: 0; }
+.planswitch { display: flex; align-items: center; gap: 10px; margin: 2px 0 12px; }
+.planswitch .plabel { flex: 1; min-width: 0; }
+.planswitch b { display: block; font-size: 15px; font-weight: 700; color: var(--text); }
+.planswitch p { margin: 2px 0 0; font-size: 12px; line-height: 1.3; color: var(--text2); }
+.planswitch .pstate { flex: 0 0 auto; font-size: 13px; font-weight: 700; color: var(--text); }
+.switch { flex: 0 0 auto; width: 46px; height: 28px; border-radius: 999px; background: var(--surface2); border: 1.5px solid var(--line); position: relative; }
+.switch i { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--text3); }
+.switch.on { background: var(--acc); border-color: var(--acc); }
+.switch.on i { left: 22px; background: var(--on-acc); }
+@media (max-width: 359px) {
+  .mate { text-overflow: ellipsis; }
+}
 .mrow.ticked .mname { color: #B8BDC6; }
-.mrow.ticked .mtime { color: var(--text3); }
+.mrow.ticked .mate { color: var(--text3); }
 :root[data-theme="light"] .mrow.ticked .mname { color: var(--text2); }
-.mnums { text-align: right; white-space: nowrap; }
-.mnums .cal { font-size: 13px; color: var(--text2); }
-.mnums .cal b { font: 700 18px/1 var(--display); color: var(--text); }
-.mnums .pro { font-size: 12px; color: var(--text3); margin-top: 3px; }
-.mrow.ticked .mnums .cal, .mrow.ticked .mnums .cal b { color: #C9CDD3; }
-.mhit > svg.i { width: 18px; height: 18px; color: var(--text3); flex: 0 0 auto; }
-.mrow.mopen .mhit > svg.i { color: var(--acc); }
 .mdetail { padding: 0 12px 12px 14px; }
 .mdetail .sep { height: 1px; background: var(--line); margin: 0 0 8px; }
 .dtext { padding-left: 40px; }
 .mdish { font-size: 15px; font-weight: 600; color: var(--text); }
 .mrecipe { font-size: 13.5px; line-height: 1.45; color: var(--text2); margin-top: 2px; }
+/* Amount sheet (2.40.0): the food, USDA portion chips, then how many. */
+.amtname { font-size: 20px; font-weight: 700; line-height: 1.25; color: var(--text); margin: 0 0 2px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.usdab { flex: 0 0 auto; font: 700 10px/1 Inter, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--text2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 7px; }
+.amtlabel { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text3); margin: 16px 0 8px; }
+.amtchips { display: flex; flex-wrap: wrap; gap: 8px; }
+.amtchip { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface2); color: var(--text); font-size: 14px; font-weight: 600; }
+.amtchip.on { border-color: var(--acc); background: var(--acc); color: var(--on-acc); }
+.amtnote { font-size: 12.5px; line-height: 1.4; color: var(--text3); margin: 8px 0 0; }
+.stepper { display: flex; align-items: center; gap: 8px; }
+.stepper .step { width: 44px; height: 44px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface2); color: var(--text); font-size: 22px; line-height: 1; padding: 0; }
+.stepper .stepval { min-width: 72px; text-align: center; font: 700 28px/1 var(--display); color: var(--text); }
+.stepper .half { min-height: 36px; margin-left: 4px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc); color: var(--text); font-size: 16px; font-weight: 700; }
+.amteq { font-size: 14px; color: var(--text2); margin: 14px 0 2px; }
+.amtmacros { font-size: 15px; font-weight: 600; color: var(--text); margin: 0 0 4px; line-height: 1.35; }
+.amtfoot .btn { height: 52px; margin-top: 14px; text-transform: uppercase; letter-spacing: .04em; font: 700 20px/1.1 var(--display); }
+.amtfoot .btn.sec { margin-top: 8px; }
 .mpills { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .mpill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 10px; border-radius: 999px; border: 1.5px solid var(--acc); color: var(--text); font-size: 13px; font-weight: 600; }
 .mpill svg.i { width: 15px; height: 15px; color: var(--acc); }
@@ -1222,7 +1252,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.39.0';
+var BUILT_AGAINST = '2.41.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -3591,7 +3621,8 @@ function sendDay() {
     points: p.points, streak: p.streak, rank: p.level.rank,
     weight: (state.weightLog || {})[today],
     foodLog: state.foodLog,
-    mealOverrides: state.mealOverrides
+    mealOverrides: state.mealOverrides,
+    countPlans: plannedMealsOn()
   });
   var code = BeastCore.encodePayload('report', report);
   var msg = (state.profile.name || 'Me') + ' - ' + today + '\n' +
@@ -3792,7 +3823,7 @@ function coachState() {
     // The meal plan, so the coach can always talk about it (methods 4b).
     meals: BeastCore.mealLines ? BeastCore.mealLines(state.items) : [],
     // Today's meals: which are eaten, and any swap picked (2.28.0).
-    mealsToday: BeastCore.mealDayLines ? BeastCore.mealDayLines(state.items, state.log, state.mealPicks, today, state.foodLog, state.mealOverrides) : [],
+    mealsToday: BeastCore.mealDayLines ? BeastCore.mealDayLines(state.items, state.log, state.mealPicks, today, state.foodLog, state.mealOverrides, plannedMealsOn()) : [],
     // Water logged today, in ounces (2.31.0). Nothing until they log some.
     waterOz: (state.water || {})[today] || undefined,
     // Where day-one points come from, so the coach never guesses (step 5).
@@ -4287,13 +4318,15 @@ async function deleteMyChats() {
 // empty or no question has been sent today, then it folds away.
 function briefingFacts() {
   var today = BeastCore.todayLocal();
-  var totals = BeastCore.mealTotals ? BeastCore.mealTotals(state.items, state.log, today, state.foodLog, state.mealOverrides) : {};
+  var plans = plannedMealsOn();
+  var totals = BeastCore.mealTotals ? BeastCore.mealTotals(state.items, state.log, today, state.foodLog, state.mealOverrides, plans) : {};
   var waiting = !!state.waiting;
   return {
     waiting: waiting,
+    plansOff: !plans,
     proteinEaten: totals.proteinEaten || 0,
-    proteinTarget: totals.protein || 0,
-    meal: waiting || !BeastCore.nextMealLabel ? '' : BeastCore.nextMealLabel(state.items, state.log, today),
+    proteinTarget: plans ? (totals.protein || 0) : 0,
+    meal: !plans || waiting || !BeastCore.nextMealLabel ? '' : BeastCore.nextMealLabel(state.items, state.log, today),
     weighIn: waiting || !BeastCore.weighInWhen ? '' : BeastCore.weighInWhen(state.items, state.log, today),
     hour: new Date().getHours()
   };
@@ -4311,9 +4344,13 @@ function briefingCard() {
   var title = 'Day ' + dayNumber() + ' \u00B7 ' + (progress().streak || 0) + '-day streak';
   var protein = '';
   if (b.protein) {
-    var pct = b.protein.target ? Math.max(0, Math.min(100, Math.round(b.protein.eaten / b.protein.target * 100))) : 0;
-    protein = '<div class="bpro"><span>Protein</span><b>' + b.protein.eaten + ' of ' + b.protein.target + ' g</b></div>' +
-      '<div class="bbar"><i style="width:' + pct + '%"></i></div>';
+    if (b.protein.loggedOnly) {
+      protein = '<div class="bpro"><span>Protein</span><b>' + b.protein.eaten + ' g</b></div>';
+    } else {
+      var pct = b.protein.target ? Math.max(0, Math.min(100, Math.round(b.protein.eaten / b.protein.target * 100))) : 0;
+      protein = '<div class="bpro"><span>Protein</span><b>' + b.protein.eaten + ' of ' + b.protein.target + ' g</b></div>' +
+        '<div class="bbar"><i style="width:' + pct + '%"></i></div>';
+    }
   }
   var rows = (b.mealLine ? '<div class="brow">' + icon('check') + '<span>' + esc(b.mealLine) + '</span></div>' : '') +
     (b.weighLine ? '<div class="brow">' + icon('week') + '<span>' + esc(b.weighLine) + '</span></div>' : '');
@@ -4928,7 +4965,7 @@ function idb() {
 function writeMirror() {
   var today = BeastCore.todayLocal();
   var due = BeastCore.reminderSlots(state.items).map(function (slot) {
-    var items = BeastCore.dueAtSlot(state.items, state.log, today, slot);
+    var items = BeastCore.dueAtSlot(state.items, state.log, today, slot, state.foodLog, plannedMealsOn());
     return { date: today, slot: slot, text: BeastCore.reminderText(items, slot) };
   }).filter(function (r) { return r.text; });
 
@@ -5077,7 +5114,7 @@ function scheduleLocalReminders() {
 function sendLocalReminders() {
   if (!isNativeApp() || !BeastNative.setReminders || !BeastCore.localReminders) return;
   var on = !!(state && state.reminders && state.reminders.native);
-  var list = on ? BeastCore.localReminders(state.items || [], state.log || {}, { days: LOCAL_DAYS, max: LOCAL_MAX }) : [];
+  var list = on ? BeastCore.localReminders(state.items || [], state.log || {}, { days: LOCAL_DAYS, max: LOCAL_MAX, foodLog: state.foodLog, countPlans: plannedMealsOn() }) : [];
   BeastNative.setReminders(list.map(function (r) { return { at: r.date + 'T' + r.slot, text: r.text }; }));
 }
 document.addEventListener('visibilitychange', function () {
@@ -6403,16 +6440,21 @@ function pickSwap(id, date, n) {
 // The day's calories and protein, eaten of planned. Opens that day's meals.
 function mealBar(date, up) {
   if (!BeastCore.mealTotals) return '';
-  var t = BeastCore.mealTotals(state.items, state.log, date, state.foodLog, state.mealOverrides);
+  var plans = plannedMealsOn();
+  var t = BeastCore.mealTotals(state.items, state.log, date, state.foodLog, state.mealOverrides, plans);
   if (!t.meals) return '';
   var n = function (v) { return Number(v).toLocaleString(); };
+  var goal = BeastCore.dayGoal ? BeastCore.dayGoal(t, plans) : null;
   // Carbs and fat join once the plan gives them or a food is logged.
-  var cf = t.carbs || t.fat ? n(t.carbsEaten) + ' of ' + n(t.carbs) + FOOD_WORDING.carbs + ' \u00B7 ' + n(t.fatEaten) + ' of ' + n(t.fat) + FOOD_WORDING.fat
-    : t.logged ? n(t.carbsEaten) + FOOD_WORDING.carbs + ' \u00B7 ' + n(t.fatEaten) + FOOD_WORDING.fat : '';
+  // With planned meals off, the "of N" goal is hidden. Only what was logged shows.
+  var cf = goal && (goal.carbs || goal.fat)
+    ? n(t.carbsEaten) + ' of ' + n(goal.carbs) + FOOD_WORDING.carbs + ' \u00B7 ' + n(t.fatEaten) + ' of ' + n(goal.fat) + FOOD_WORDING.fat
+    : (!goal || t.logged) ? n(t.carbsEaten) + FOOD_WORDING.carbs + ' \u00B7 ' + n(t.fatEaten) + FOOD_WORDING.fat : '';
+  var mealsTxt = goal ? (t.eaten + ' of ' + t.meals) : (t.eaten + ' eaten');
   return '<button class="toward mealbar' + up + '" onclick="openMealsOn(\'\')"><span class="lbl">' + esc(MEAL_WORDING.bar) + '</span>' +
-    '<span class="more">' + t.eaten + ' of ' + t.meals + '</span>' +
-    '<span class="g">' + n(t.caloriesEaten) + ' of ' + n(t.calories) + esc(MEAL_WORDING.calories) + '<br>' +
-      n(t.proteinEaten) + ' of ' + n(t.protein) + esc(MEAL_WORDING.protein) + (cf ? '<br>' + esc(cf) : '') + '</span></button>';
+    '<span class="more">' + mealsTxt + '</span>' +
+    '<span class="g">' + n(t.caloriesEaten) + (goal ? ' of ' + n(goal.calories) : '') + esc(MEAL_WORDING.calories) + '<br>' +
+      n(t.proteinEaten) + (goal ? ' of ' + n(goal.protein) : '') + esc(MEAL_WORDING.protein) + (cf ? '<br>' + esc(cf) : '') + '</span></button>';
 }
 // Today's meals and nothing else (Chris, 2026-12-04): each with its time,
 // its numbers, the food as picked, and whether it is eaten.
@@ -6558,6 +6600,24 @@ function dropPlanFood(id, day) {
 function realFoods(id, day) {
   return BeastCore.mealFoods(state.foodLog, day, id).filter(function (f) { return f && f.key !== planKey(id); });
 }
+// The eaten line, with the dots pulled in so the whole line fits a phone.
+// The words stay whole. The text still reads "7:30am · 700 cal · ...".
+function plannedMealsOn() {
+  return BeastCore.plansOn(readPrefs());
+}
+function togglePlannedMeals() {
+  setPref('plannedMeals', !plannedMealsOn());
+}
+function plannedMealsSwitch() {
+  var on = plannedMealsOn(), W = FOOD_WORDING;
+  return '<div class="planswitch"><div class="plabel"><b>' + esc(W.planSwitch) + '</b>' +
+    '<p>' + esc(on ? W.planOnHelp : W.planOffHelp) + '</p></div>' +
+    '<span class="pstate">' + esc(on ? W.planOn : W.planOff) + '</span>' +
+    '<button class="switch' + (on ? ' on' : '') + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + attr(W.planSwitch) + '" onclick="togglePlannedMeals()"><i></i></button></div>';
+}
+function mealEatenHtml(when, eaten) {
+  return esc(BeastCore.mealEatenLine(when, eaten)).replace(/ · /g, '<span class="sep"> · </span>');
+}
 function mealSums(list) {
   var s = { calories: 0, protein: 0, carbs: 0, fat: 0 };
   (list || []).forEach(function (f) {
@@ -6590,7 +6650,7 @@ function logPlannedMeal(it) {
   if (onDay && onDay.food) entry.amount = String(onDay.food).slice(0, 200);
   foodCtx = { meal: it.id };
   state.foodLog = BeastCore.addFood(state.foodLog || {}, foodDay(), entry);
-  foodLogged();
+  foodLogged(true);
   return true;
 }
 // Tick logs the planned meal. Tick again removes that line. Foods already
@@ -6641,10 +6701,13 @@ function foodTab() {
   var meals = state.items.filter(function (it) { return BeastCore.isMeal(it) && BeastCore.isAvailable(it, today); });
   meals.sort(function (x, y) { return (BeastCore.minutesOfDay(x.dueBy) || 0) - (BeastCore.minutesOfDay(y.dueBy) || 0); });
   var canLog = !!BeastCore.foodEntry, W = FOOD_WORDING;
-  var t = BeastCore.mealTotals(state.items, state.log, today, state.foodLog, state.mealOverrides);
+  var plans = plannedMealsOn();
+  var t = BeastCore.mealTotals(state.items, state.log, today, state.foodLog, state.mealOverrides, plans);
+  var goal = BeastCore.dayGoal ? BeastCore.dayGoal(t, plans) : null;
   var n = function (v) { return Number(v).toLocaleString(); };
   var box = function (eaten, plan, unit, label) {
-    return '<div><b>' + n(eaten) + '</b><span>' + esc(label) + '</span><small>' + (plan ? 'of ' + n(plan) + unit : unit ? unit.trim() : '&nbsp;') + '</small></div>';
+    var small = !goal ? '&nbsp;' : (plan ? 'of ' + n(plan) + unit : unit ? unit.trim() : '&nbsp;');
+    return '<div><b>' + n(eaten) + '</b><span>' + esc(label) + '</span><small>' + small + '</small></div>';
   };
   var foodRows = function (list) {
     return list.map(function (f) {
@@ -6667,39 +6730,49 @@ function foodTab() {
   return '<div class="foodtab">' + (canLog ? '<div class="daynav"><button aria-label="' + attr(W.dayBefore) + '" onclick="stepMealsDay(-1)"' + (before < BeastCore.addDays(real, -FOOD_BACK_DAYS) ? ' disabled' : '') + '>\u2039 ' + esc(W.dayBeforeShort) + '</button>' +
       '<b>' + esc(title) + '</b>' +
       '<button aria-label="' + attr(W.dayAfter) + '" onclick="stepMealsDay(1)"' + (past ? '' : ' disabled') + '>' + esc(W.dayAfterShort) + ' \u203A</button></div>' : '<h2 style="font-size:20px;margin-bottom:8px">' + esc(title) + '</h2>') +
-    (canLog ? '<div class="macros">' + box(t.caloriesEaten, t.calories, '', W.calLabel) + box(t.proteinEaten, t.protein, ' g', W.proLabel) +
-      box(t.carbsEaten, t.carbs, ' g', W.carbLabel) + box(t.fatEaten, t.fat, ' g', W.fatLabel) + '</div>' +
+    (canLog ? '<div class="macros">' + box(t.caloriesEaten, goal && goal.calories, '', W.calLabel) + box(t.proteinEaten, goal && goal.protein, ' g', W.proLabel) +
+      box(t.carbsEaten, goal && goal.carbs, ' g', W.carbLabel) + box(t.fatEaten, goal && goal.fat, ' g', W.fatLabel) + '</div>' +
       '<div class="foodquick"><button onclick="foodQuick(\'search\')">' + icon('search') + esc(W.quickSearch) + '</button>' +
       (window.BeastBarcode ? '<button onclick="foodQuick(\'scan\')">' + icon('scan') + esc(W.quickScan) + '</button>' : '') +
       (COACH_URL ? '<button onclick="foodQuick(\'photo\')">' + icon('camera') + esc(W.quickPhoto) + '</button>' : '') + '</div>' +
-      (foodPhotoNote ? '<p class="photonote">' + esc(foodPhotoNote) + '</p>' : '') : '') +
+      (foodPhotoNote ? '<p class="photonote">' + esc(foodPhotoNote) + '</p>' : '') +
+      plannedMealsSwitch() : '') +
     '<div class="meals">' + meals.map(function (it) {
       var own = canLog ? BeastCore.mealFoods(state.foodLog, today, it.id) : [];
-      var sum = mealSums(own);
       var onDay = BeastCore.mealOnDay ? BeastCore.mealOnDay(it, state.mealPicks, state.mealOverrides, today) : null;
-      var planCal = Math.round(Number(onDay ? onDay.calories : (it.detail && it.detail.calories)) || 0);
-      var planPro = Math.round(Number(onDay ? onDay.protein : (it.detail && it.detail.protein)) || 0);
       var ticked = BeastCore.isDone(state.log, it.id, today);
+      var plan = BeastCore.mealPlanState ? BeastCore.mealPlanState(own, it.id, ticked, plans) : { show: plans };
+      var eaten = BeastCore.mealEatenTotals ? BeastCore.mealEatenTotals(own, it.id, ticked, onDay || (it.detail || {}), plans) : mealSums(own);
+      var when = it.dueBy ? BeastCore.formatDueBy(it.dueBy) : '';
       var open = openMealCard === it.id;
       var yest = BeastCore.mealFoods(state.foodLog, before, it.id);
       var dish = it.name;
       var recipe = onDay ? onDay.food : BeastCore.mealFood(it, state.mealPicks, today);
+      var real = own.filter(function (f) { return f && f.key !== planKey(it.id); });
+      var listed = plans && plan.show ? own : real;
       var label = (ticked ? 'Undo ' : 'Complete ') + (it.group || it.name);
-      return '<div class="mrow' + (ticked ? ' ticked' : '') + (open ? ' mopen' : '') + '"><div class="mline">' +
-        (canTick(today)
-          ? '<button class="mtick" aria-label="' + attr(label) + '" onclick="tickMeal(\'' + attr(it.id) + '\')">' + icon('check') + '</button>'
-          : '<span class="mtick" aria-hidden="true">' + icon('check') + '</span>') +
-        '<button class="mhit" onclick="toggleMealCard(\'' + attr(it.id) + '\')">' +
-          '<span class="minfo"><span class="mname">' + esc(it.group || it.name) + '</span>' +
-            '<span class="mtime">' + esc(it.dueBy ? BeastCore.formatDueBy(it.dueBy) : '') + '</span></span>' +
-          '<span class="mnums"><span class="cal"><b>' + n(sum.calories) + '</b> / ' + n(planCal) + ' cal</span>' +
-            '<span class="pro">' + n(sum.protein) + ' / ' + n(planPro) + ' g protein</span></span>' +
-          icon(open ? 'chevdown' : 'next') +
-        '</button></div>' +
+      var canCheck = plans && canTick(today);
+      var rowAct = canCheck ? 'tickMeal(\'' + attr(it.id) + '\')' : 'toggleMealCard(\'' + attr(it.id) + '\')';
+      var mateInner = (!plans && !real.length)
+        ? esc(W.nothingYet) + ' <span class="sep">\u00B7</span> <button class="textlink" onclick="event.stopPropagation();openFoodAdd(\'' + attr(it.id) + '\')">' + esc(W.logFoodInline) + '</button>'
+        : mealEatenHtml(when, eaten);
+      return '<div class="mrow' + (plans && ticked ? ' ticked' : '') + (open ? ' mopen' : '') + '"><div class="mline">' +
+        (plans
+          ? (canTick(today)
+            ? '<button class="mtick" aria-label="' + attr(label) + '" onclick="tickMeal(\'' + attr(it.id) + '\')">' + icon('check') + '</button>'
+            : '<span class="mtick" aria-hidden="true">' + icon('check') + '</span>')
+          : '') +
+        '<div class="mhit" onclick="' + rowAct + '">' +
+          '<span class="mname">' + esc(it.group || it.name) + '</span>' +
+          '<span class="mate">' + mateInner + '</span>' +
+          '<button class="mchev" aria-label="' + attr((open ? 'Hide ' : 'Show ') + (it.group || it.name)) + '" onclick="event.stopPropagation();toggleMealCard(\'' + attr(it.id) + '\')">' + icon(open ? 'chevdown' : 'next') + '</button>' +
+        '</div></div>' +
         (open ? '<div class="mdetail"><div class="sep"></div><div class="dtext">' +
-            '<div class="mdish">' + esc(dish) + '</div>' +
-            (recipe ? '<div class="mrecipe">' + esc(recipe) + '</div>' : '') +
-            (own.length ? tapRows(own) : '') +
+            (plan.show
+              ? '<div class="mplan"><div class="mdish">' + esc(dish) + '</div>' +
+                (recipe ? '<div class="mrecipe">' + esc(recipe) + '</div>' : '') + '</div>'
+              : '') +
+            (listed.length ? tapRows(listed) : '') +
           '</div><div class="mpills">' +
             '<button class="mpill" onclick="openFoodAdd(\'' + attr(it.id) + '\')">' + icon('plus') + esc(W.cardAdd) + '</button>' +
             (yest.length ? '<button class="mpill" onclick="copyFoodsFrom(\'' + attr(it.id) + '\')">' + icon('history') + esc(W.copyYesterday) + '</button>' : '') +
@@ -6731,7 +6804,7 @@ var FOOD_WORDING = {
   extras: 'Snacks and extras', extra: 'Add a snack or extra', remove: 'Remove ',
   removeAsk: 'Remove this food from today?',
   addTitle: 'What did you eat?', inPlace: 'In place of ', asExtra: 'A snack or extra, on top of your meals.',
-  searchPh: 'Search a food', search: 'Search', searching: 'Searching\u2026',
+  searchPh: 'Search foods', search: 'Search', searching: 'Searching\u2026',
   none: 'Nothing found. Try other words, or enter it yourself.',
   noLink: 'Food search needs your coach link set up on this phone. You can still enter a food yourself.',
   failed: 'Food search is not answering right now. Try again, or enter the food yourself.',
@@ -6751,6 +6824,10 @@ var FOOD_WORDING = {
   searchHint: 'Type at least 2 letters.',
   per100: 'Per 100 g: ', perServing: 'Per serving: ', last: 'Last time: ',
   howMuch: 'How much?', servings: 'servings', grams: 'grams', ounces: 'ounces',
+  servingSize: 'Serving size', howMany: 'How many?',
+  portionNote: 'Sizes come from USDA. Packaged foods show their label serving.',
+  portionNoteOff: 'Sizes come from the product label.',
+  addTo: 'Add to ', half: '\u00BD', less: 'Less', moreAmt: 'More',
   save: 'Save', needAmount: 'Enter an amount.',
   ownTitle: 'Enter a food', ownText: 'Use the numbers on the label for one serving.',
   name: 'Food', cal: 'Calories', pro: 'Protein, g', carb: 'Carbs, g', fatF: 'Fat, g', count: 'Servings eaten',
@@ -6762,6 +6839,9 @@ var FOOD_WORDING = {
   removeMeal: 'Remove ', removeMealAsk: 'Remove this saved meal? Food you already logged stays.',
   // 2.31.0, all DRAFT: edit, other days, copy, water, nutrients, history, recipes, photo.
   cardAdd: 'Log what you ate',
+  planSwitch: 'Planned meals', planOn: 'On', planOff: 'Off',
+  planOnHelp: 'Show the meals from your plan', planOffHelp: 'Only show food you logged',
+  nothingYet: 'Nothing logged yet', logFoodInline: '+ Log food',
   youAte: 'You ate', ateAsPlanned: 'Eaten as planned', planWas: 'The plan: ',
   quickSearch: 'Search', quickScan: 'Scan', quickPhoto: 'Photo', dayBeforeShort: 'Before', dayAfterShort: 'After',
   change: 'Change the amount of ', changed: 'Changed',
@@ -6868,7 +6948,11 @@ function recentPlusList() {
 function addRecentNow(i) {
   var r = (state.foods || [])[i];
   var food = r && BeastCore.cleanFood(r.food);
-  if (!food || !logFood(food, r.qty, r.unit)) { toast(FOOD_WORDING.needAmount); return; }
+  var preview = food && r.pick && BeastCore.foodPortionPreview && BeastCore.foodPortionPreview(food, r.pick.key, r.pick.qty);
+  var ok = preview
+    ? logFood(food, preview.saveQty, preview.unit, preview.amount, { key: preview.choice.key, qty: preview.qty })
+    : food && logFood(food, r.qty, r.unit);
+  if (!ok) { toast(FOOD_WORDING.needAmount); return; }
   foodDone();
 }
 function mealCall(id) { return '\'' + attr(id || '') + '\''; }
@@ -6919,8 +7003,10 @@ function historyTab() {
     if (rows.length >= 20) return;
     var food = r && BeastCore.cleanFood(r.food);
     if (!food) return;
-    var macros = BeastCore.foodMacros(food, r.qty, r.unit);
-    var sub = W.lastTime + BeastCore.foodAmountText(food, r.qty, r.unit) + (macros ? ' \u00B7 ' + BeastCore.macroLine(macros) : '');
+    var remembered = r.pick && BeastCore.foodPortionPreview && BeastCore.foodPortionPreview(food, r.pick.key, r.pick.qty);
+    var macros = remembered || BeastCore.foodMacros(food, r.qty, r.unit);
+    var shown = remembered ? remembered.amount : BeastCore.foodAmountText(food, r.qty, r.unit);
+    var sub = W.lastTime + shown + (macros ? ' \u00B7 ' + BeastCore.macroLine(macros) : '');
     rows.push(plusRow(food.name, sub, 'addRecentNow(' + i + ')', 'Add ' + food.name));
   });
   return '<div class="sheetlist"><div class="lhead"><span>' + esc(W.loggedHead) + '</span><em>' + esc(W.newest) + '</em></div>' + rows.join('') + '</div>';
@@ -6970,7 +7056,13 @@ function foodsTab() {
 }
 function logMyFood(i) {
   var food = BeastCore.cleanFood((state.myFoods || [])[i]);
-  if (!food || !logFood(food, 1, 'serving')) { toast(FOOD_WORDING.needAmount); return; }
+  if (!food) { toast(FOOD_WORDING.needAmount); return; }
+  var last = null;
+  (state.foods || []).forEach(function (r) { if (!last && r && r.food && r.food.key === food.key) last = r; });
+  var qty = 1, pick = null;
+  if (last && last.unit === 'serving' && Number(last.qty) > 0) qty = last.qty;
+  if (last && last.pick && last.pick.key === 'serving') { qty = last.pick.qty; pick = last.pick; }
+  if (!logFood(food, qty, 'serving', null, pick)) { toast(FOOD_WORDING.needAmount); return; }
   foodDone();
 }
 function sheetTabBody() {
@@ -6992,7 +7084,15 @@ function sheetTabRow() {
 function openFoodAdd(mealId, keepTab) {
   var W = FOOD_WORDING, it = mealId ? findItem(mealId) : null;
   foodCtx = { meal: it ? it.id : '' };
-  if (!keepTab) foodSheetTab = 'history';
+  // Every open starts blank. Switching tabs redraws this same sheet and keeps
+  // what was typed. Old results are dropped with the query.
+  if (!keepTab) {
+    stopFoodSearchTimer();
+    foodSearchSeq++;
+    foodQuery = '';
+    foodChoices.r = [];
+    foodSheetTab = 'history';
+  }
   foodChoices.m = (state.foods || []).filter(function (r) { return r && BeastCore.cleanFood(r.food); }).slice(0, 12);
   var q = (foodQuery || '').trim();
   if (recipeMode) {
@@ -7090,14 +7190,12 @@ function rememberBarcode(code, food) {
   if (!k || !food) return;
   state.foodCodes = [{ code: k, food: food }].concat((state.foodCodes || []).filter(function (c) { return c && c.code !== k; })).slice(0, FOOD_CODES_KEPT);
 }
-// A food at the amount it was last logged at, or one serving, or 100 g.
+// A food at the amount it was last logged at, or the first portion, or 100 g.
 function openFoodAtLast(food) {
-  var units = BeastCore.foodUnits(food), last = null;
+  var last = null;
   (state.foods || []).forEach(function (r) { if (!last && r && r.food && r.food.key === food.key) last = r; });
-  var def = BeastCore.foodDefaultAmount(food);
-  var unit = last && units.indexOf(last.unit) !== -1 ? last.unit : def.unit;
-  var qty = (last && last.unit === unit && last.qty) || (unit === def.unit ? def.qty : (unit === 'g' ? 100 : 1));
-  openFoodAmount(food, qty, unit);
+  if (last) openFoodAmount(food, last.qty, last.unit, last.pick);
+  else openFoodAmount(food);
 }
 function canScanFood() { return !!(window.BeastBarcode && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
 function stopFoodScan() {
@@ -7207,37 +7305,104 @@ document.addEventListener('visibilitychange', function () {
 function pickFood(kind, i) {
   var c = foodChoices[kind][i];
   if (!c) return;
-  var units = BeastCore.foodUnits(c.food);
-  var def = BeastCore.foodDefaultAmount(c.food);
-  var unit = c.unit && units.indexOf(c.unit) !== -1 ? c.unit : def.unit;
-  var qty = c.qty || (unit === def.unit ? def.qty : (unit === 'g' ? 100 : 1));
-  openFoodAmount(c.food, qty, unit);
+  if (c.unit || c.pick) openFoodAmount(c.food, c.qty, c.unit, c.pick);
+  else openFoodAmount(c.food);
 }
-function foodUnitLabel(food, unit) {
+function foodDestName() {
+  var it = foodCtx.meal ? findItem(foodCtx.meal) : null;
+  return it ? (it.group || it.name) : FOOD_WORDING.extras;
+}
+// The chip and count the sheet should open on. A remembered chip wins, then
+// grams or ounces when that is the unit, then the first chip (a USDA portion
+// or the label serving).
+function portionOpen(food, qty, unit, pick) {
+  if (!food || !BeastCore.foodPortionPreview) return null;
+  var choices = BeastCore.foodPortionChoices(food);
+  var key = pick && pick.key;
+  var q = pick && Number(pick.qty) > 0 ? Number(pick.qty) : Number(qty);
+  var preview = key && BeastCore.foodPortionPreview(food, key, q);
+  if (preview) return preview;
+  if ((unit === 'g' || unit === 'oz') && BeastCore.foodPortionPreview(food, unit, qty)) return BeastCore.foodPortionPreview(food, unit, qty);
+  if (!choices.length) return null;
+  var first = choices[0];
+  if (unit === 'serving' || !unit) {
+    preview = BeastCore.foodPortionPreview(food, first.key, Number(qty) > 0 ? qty : first.qty);
+    if (preview) return preview;
+  }
+  return BeastCore.foodPortionPreview(food, first.key, first.qty);
+}
+function openFoodAmount(food, qty, unit, pick) {
   var W = FOOD_WORDING;
-  if (unit === 'g') return W.grams;
-  if (unit === 'oz') return W.ounces;
-  var s = food.serving;
-  return W.servings + (s ? ' (' + (s.label || s.grams + ' g') + ')' : '');
+  var preview = portionOpen(food, qty, unit, pick);
+  if (!preview) return;
+  var choices = BeastCore.foodPortionChoices(food);
+  foodPicked = { food: food, key: preview.choice.key, qty: preview.qty, preview: preview };
+  var note = !food.per100 ? '' : (food.src === 'off' ? W.portionNoteOff : W.portionNote);
+  var dest = foodDestName();
+  var addLabel = foodCtx.edit || recipeMode ? W.save : (W.addTo + dest);
+  var half = preview.choice.min <= 0.5
+    ? '<button class="half" onclick="setFoodHalf()" aria-label="' + attr(W.half) + '">' + esc(W.half) + '</button>'
+    : '';
+  showSheet('<h2 class="amtname">' + esc(food.name) +
+      (food.src === 'usda' ? '<span class="usdab">USDA</span>' : '') + '</h2>' +
+    (food.brand ? '<p class="imeta" style="margin:0 0 2px">' + esc(food.brand) + '</p>' : '') +
+    '<div class="amtlabel">' + esc(W.servingSize) + '</div>' +
+    '<div class="amtchips">' + choices.map(function (c) {
+      return '<button class="amtchip' + (c.key === preview.choice.key ? ' on' : '') + '" onclick="setFoodChoice(\'' + attr(c.key) + '\')">' + esc(c.label) + '</button>';
+    }).join('') + '</div>' +
+    (note ? '<p class="amtnote">' + esc(note) + '</p>' : '') +
+    '<div class="amtlabel">' + esc(W.howMany) + '</div>' +
+    '<div class="stepper">' +
+      '<button class="step" aria-label="' + attr(W.less) + '" onclick="stepFoodQty(-1)">\u2212</button>' +
+      '<span class="stepval" id="food-qty">' + esc(BeastCore.portionQtyText(preview.qty)) + '</span>' +
+      '<button class="step" aria-label="' + attr(W.moreAmt) + '" onclick="stepFoodQty(1)">+</button>' +
+      half +
+    '</div>' +
+    '<p class="amteq" id="food-eq">' + esc(preview.sizeLine) + '</p>' +
+    '<p class="amtmacros" id="food-macros">' + esc(preview.macroLine) + '</p>' +
+    '<p class="amtnote" id="food-more">' + esc(preview.more ? moreLine(preview.more) : '') + '</p>' +
+    '<div class="amtfoot">' +
+      '<button class="btn" onclick="saveFood()">' + esc(addLabel) + '</button>' +
+      '<button class="btn sec" onclick="' + (foodCtx.edit ? 'openDayMeals()' : reopenFood()) + '">' + esc(W.back) + '</button>' +
+    '</div>');
 }
-function openFoodAmount(food, qty, unit) {
-  var W = FOOD_WORDING, units = BeastCore.foodUnits(food);
-  foodPicked = { food: food, qty: qty, unit: unit };
-  var credit = foodSourceCredit(food.src);
-  showSheet('<h2 style="font-size:20px;margin-bottom:4px">' + esc(food.name) + '</h2>' +
-    '<p class="imeta">' + esc((food.brand ? food.brand + ' \u00B7 ' : '') + (food.per100 ? W.per100 + BeastCore.macroLine(food.per100) : W.perServing + BeastCore.macroLine(food.own))) + '</p>' +
-    (credit ? '<p class="imeta" style="font-size:12px;margin:0 0 8px">' + esc(credit) + '</p>' : '') +
-    '<div class="field" style="margin:14px 0 0"><label for="food-qty">' + esc(W.howMuch) + '</label><div class="foodamt" style="margin-top:0">' +
-      '<input id="food-qty" type="number" inputmode="decimal" min="0" step="any" value="' + attr(qty) + '" oninput="foodLive()">' +
-      '<select id="food-unit" onchange="foodLive()"' + (units.length < 2 ? ' disabled' : '') + '>' + units.map(function (u) {
-        return '<option value="' + u + '"' + (u === unit ? ' selected' : '') + '>' + esc(foodUnitLabel(food, u)) + '</option>';
-      }).join('') + '</select></div></div>' +
-    '<div class="macros" id="food-live"></div>' +
-    '<p class="imeta" id="food-more" style="font-size:12.5px;margin:2px 0 8px"></p>' +
-    (food.src === 'off' ? '<p class="imeta" style="font-size:12px;margin:0 0 10px">' + esc(W.sourceOff) + '</p>' : '') +
-    '<button class="btn" onclick="saveFood()">' + esc(W.save) + '</button>' +
-    '<button class="btn sec" onclick="' + (foodCtx.edit ? 'openDayMeals()' : reopenFood()) + '">' + esc(W.back) + '</button>');
-  foodLive();
+function paintFoodAmount() {
+  if (!foodPicked) return;
+  var preview = BeastCore.foodPortionPreview(foodPicked.food, foodPicked.key, foodPicked.qty);
+  if (!preview) return;
+  foodPicked.preview = preview;
+  var q = document.getElementById('food-qty');
+  if (q) q.textContent = BeastCore.portionQtyText(preview.qty);
+  var eq = document.getElementById('food-eq');
+  if (eq) eq.textContent = preview.sizeLine || '';
+  var mac = document.getElementById('food-macros');
+  if (mac) mac.textContent = preview.macroLine;
+  var extra = document.getElementById('food-more');
+  if (extra) extra.textContent = preview.more ? moreLine(preview.more) : '';
+}
+function setFoodChoice(key) {
+  if (!foodPicked) return;
+  var choice = null;
+  BeastCore.foodPortionChoices(foodPicked.food).forEach(function (c) { if (c.key === key) choice = c; });
+  if (!choice) return;
+  openFoodAmount(foodPicked.food, choice.qty, choice.key === 'g' || choice.key === 'oz' ? choice.key : 'serving', { key: choice.key, qty: choice.qty });
+}
+function stepFoodQty(dir) {
+  if (!foodPicked) return;
+  var choice = null;
+  BeastCore.foodPortionChoices(foodPicked.food).forEach(function (c) { if (c.key === foodPicked.key) choice = c; });
+  if (!choice) return;
+  var next = Math.round((Number(foodPicked.qty) + dir * choice.step) * 100) / 100;
+  if (next < choice.min) next = choice.min;
+  if (!BeastCore.foodPortionPreview(foodPicked.food, choice.key, next)) return;
+  foodPicked.qty = next;
+  paintFoodAmount();
+}
+function setFoodHalf() {
+  if (!foodPicked) return;
+  if (!BeastCore.foodPortionPreview(foodPicked.food, foodPicked.key, 0.5)) return;
+  foodPicked.qty = 0.5;
+  paintFoodAmount();
 }
 // "Fiber 4 g · Sugar 1 g · Sodium 120 mg" for the extras a food lists, or ''.
 function moreLine(more) {
@@ -7246,35 +7411,26 @@ function moreLine(more) {
     return n.label + ' ' + Number(more[n.key]).toLocaleString() + ' ' + n.unit;
   }).join(' \u00B7 ');
 }
-function foodLive() {
-  var W = FOOD_WORDING, q = document.getElementById('food-qty'), u = document.getElementById('food-unit'), out = document.getElementById('food-live');
-  if (!foodPicked || !q || !u || !out) return;
-  foodPicked.qty = Number(q.value); foodPicked.unit = u.value;
-  var m = BeastCore.foodMacros(foodPicked.food, foodPicked.qty, foodPicked.unit);
-  var box = function (v, unit, label) { return '<div><b>' + (m ? Math.round(v).toLocaleString() : '\u2013') + '</b><span>' + esc(label) + '</span><small>' + (unit || '&nbsp;') + '</small></div>'; };
-  m = m || {};
-  var ok = m.calories !== undefined;
-  if (!ok) m = null;
-  out.innerHTML = box(ok ? m.calories : 0, '', W.calLabel) + box(ok ? m.protein : 0, 'g', W.proLabel) + box(ok ? m.carbs : 0, 'g', W.carbLabel) + box(ok ? m.fat : 0, 'g', W.fatLabel);
-  var extra = document.getElementById('food-more');
-  if (extra) extra.textContent = ok ? moreLine(m.more) : '';
-}
 // One food onto today's log, remembered for next time. Nothing is saved yet.
-function putFood(food, qty, unit) {
+// `amount` is the human label ("1 medium") when a portion chip was used.
+// `pick` is that chip, so History can open it again. A real food drops a
+// plan line already on this meal so the plan is not counted as well. The
+// meal in the plan is left as it is.
+function putFood(food, qty, unit, amount, pick) {
   var today = foodDay();
-  // A real food replaces the ticked planned meal, so the plan is not counted again.
   if (foodCtx.meal && (!food || food.key !== planKey(foodCtx.meal))) dropPlanFood(foodCtx.meal, today);
-  var entry = BeastCore.foodEntry(food, qty, unit, { meal: foodCtx.meal, at: new Date().toISOString() });
+  var entry = BeastCore.foodEntry(food, qty, unit, { meal: foodCtx.meal, at: new Date().toISOString(), amount: amount });
   if (!entry) return false;
   state.foodLog = BeastCore.addFood(state.foodLog || {}, today, entry);
-  state.foods = BeastCore.rememberFood(state.foods, food, qty, unit, today);
+  state.foods = BeastCore.rememberFood(state.foods, food, qty, unit, today, pick);
   return true;
 }
-// After food went onto the log: tick the meal it stands in for, and save.
-function foodLogged() {
+// After food went onto the log. Logging a food does not mark the planned
+// meal eaten. Only logPlannedMeal passes asPlanned, and that is the tick.
+function foodLogged(asPlanned) {
   var today = foodDay();
   var it = foodCtx.meal ? findItem(foodCtx.meal) : null;
-  if (it && canTick(today) && !BeastCore.isDone(state.log, it.id, today)) {
+  if (asPlanned && it && canTick(today) && !BeastCore.isDone(state.log, it.id, today)) {
     var prev = BeastCore.entryFor(state.log, it.id, today);
     BeastCore.markDone(state.log, it, today, true, prev && prev.values);
   }
@@ -7283,10 +7439,8 @@ function foodLogged() {
   checkMilestones();
   toast(FOOD_WORDING.saved);
 }
-// Writes one food to today, remembers it for next time, and ticks the meal
-// it stands in for.
-function logFood(food, qty, unit) {
-  if (!putFood(food, qty, unit)) return false;
+function logFood(food, qty, unit, amount, pick) {
+  if (!putFood(food, qty, unit, amount, pick)) return false;
   if (foodCtx.code) { rememberBarcode(foodCtx.code, food); foodCtx.code = ''; }
   foodLogged();
   return true;
@@ -7377,15 +7531,20 @@ function saveMealDraft() {
 }
 function saveFood() {
   var p = foodPicked, W = FOOD_WORDING;
-  if (!p || !BeastCore.foodMacros(p.food, p.qty, p.unit)) { toast(W.needAmount); return; }
+  var preview = p && BeastCore.foodPortionPreview(p.food, p.key, p.qty);
+  if (!preview) { toast(W.needAmount); return; }
+  var pick = { key: preview.choice.key, qty: preview.qty };
   if (recipeMode && recipeDraft) {
-    recipeDraft.items.push({ food: p.food, qty: p.qty, unit: p.unit });
+    recipeDraft.items.push({ food: p.food, qty: preview.saveQty, unit: preview.unit });
     if (foodCtx.code) { rememberBarcode(foodCtx.code, p.food); foodCtx.code = ''; save(); }
     foodPicked = null;
     openRecipe();
     return;
   }
-  if (foodCtx.edit ? !replaceFoodEntry(foodCtx.edit, p.food, p.qty, p.unit) : !logFood(p.food, p.qty, p.unit)) { toast(W.needAmount); return; }
+  var ok = foodCtx.edit
+    ? replaceFoodEntry(foodCtx.edit, p.food, preview.saveQty, preview.unit, preview.amount, pick)
+    : logFood(p.food, preview.saveQty, preview.unit, preview.amount, pick);
+  if (!ok) { toast(W.needAmount); return; }
   foodPicked = null;
   foodDone(!!foodCtx.edit);
 }
@@ -7409,20 +7568,22 @@ function openFoodEdit(id) {
   BeastCore.dayFoods(state.foodLog, foodDay()).forEach(function (e) { if (e.id === id) entry = e; });
   var f = entry && foodOfEntry(entry);
   if (!f) return;
+  var rec = null;
+  (state.foods || []).forEach(function (r) { if (!rec && r && r.food && r.food.key === entry.key) rec = r; });
   foodCtx = { meal: entry.meal || '', edit: id };
-  openFoodAmount(f.food, f.qty, f.unit);
+  openFoodAmount(f.food, f.qty, f.unit, rec && rec.pick);
 }
-function replaceFoodEntry(id, food, qty, unit) {
+function replaceFoodEntry(id, food, qty, unit, amount, pick) {
   var day = foodDay(), list = (state.foodLog || {})[day], done = false;
   if (!Array.isArray(list)) return false;
   list.forEach(function (e, i) {
     if (done || !e || e.id !== id) return;
-    var next = BeastCore.foodEntry(food, qty, unit, { id: e.id, meal: e.meal, at: e.at });
+    var next = BeastCore.foodEntry(food, qty, unit, { id: e.id, meal: e.meal, at: e.at, amount: amount });
     if (!next) return;
     // Its own name stays when the food had to be rebuilt from the entry.
     if (next.key !== e.key) { next.key = e.key; next.name = e.name; next.amount = String(Math.round(Number(qty) * 100) / 100) + ' \u00D7 ' + e.amount; }
     list[i] = next; done = true;
-    if (food.key === e.key) state.foods = BeastCore.rememberFood(state.foods, food, qty, unit, day);
+    if (food.key === e.key) state.foods = BeastCore.rememberFood(state.foods, food, qty, unit, day, pick);
   });
   if (!done) return false;
   save();
@@ -7464,14 +7625,15 @@ function addWater(oz) {
    protein and water as bars. Everything here is read from the phone. */
 function openFoodMore() {
   var W = FOOD_WORDING, day = foodDay(), real = BeastCore.todayLocal();
-  var m = BeastCore.dayMore ? BeastCore.dayMore(state.foodLog, day) : { totals: {}, withMore: 0, foods: 0 };
+  var plansOnNow = plannedMealsOn();
+  var m = BeastCore.dayMore ? BeastCore.dayMore(state.foodLog, day, plansOnNow) : { totals: {}, withMore: 0, foods: 0 };
   var rows = (BeastCore.MORE_NUTRIENTS || []).filter(function (x) { return m.totals[x.key] !== undefined; }).map(function (x) {
     return '<div class="nutrow"><span>' + esc(x.label) + '</span><b>' + Number(m.totals[x.key]).toLocaleString() + ' ' + x.unit + '</b></div>';
   }).join('');
   var note = !m.foods ? W.moreEmpty : !m.withMore ? W.moreNone : m.withMore === m.foods ? W.moreAll : m.withMore + ' of ' + m.foods + W.moreFrom;
   var days = [];
   for (var i = 13; i >= 0; i--) days.push(BeastCore.addDays(real, -i));
-  var totals = days.map(function (d) { return BeastCore.mealTotals(state.items, state.log, d, state.foodLog, state.mealOverrides); });
+  var totals = days.map(function (d) { return BeastCore.mealTotals(state.items, state.log, d, state.foodLog, state.mealOverrides, plannedMealsOn()); });
   var chart = function (title, got, plan, unit) {
     var top = Math.max.apply(null, got.concat(plan).concat([1]));
     var used = got.filter(function (v) { return v > 0; });
@@ -7485,16 +7647,18 @@ function openFoodMore() {
       (used.length ? '<p>' + esc(W.histAvg + avg.toLocaleString() + unit + '.') + '</p>' : '') + '</div>';
   };
   var cal = totals.map(function (t) { return t.caloriesEaten || 0; }), pro = totals.map(function (t) { return t.proteinEaten || 0; });
+  var calPlan = plansOnNow ? totals.map(function (t) { return t.calories || 0; }) : cal.map(function () { return 0; });
+  var proPlan = plansOnNow ? totals.map(function (t) { return t.protein || 0; }) : pro.map(function () { return 0; });
   var water = days.map(function (d) { return (state.water || {})[d] || 0; });
   var any = cal.concat(water).some(function (v) { return v > 0; });
   showSheet('<h2 style="font-size:20px;margin-bottom:4px">' + esc(W.moreTitle) + '</h2>' +
     '<p class="imeta" style="margin-bottom:6px">' + esc(day === real ? W.moreToday : BeastCore.localToDate(day).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })) + '</p>' +
     rows + '<p class="imeta" style="font-size:12.5px;margin-top:8px">' + esc(note) + '</p>' +
     '<h2 style="font-size:20px;margin:22px 0 0">' + esc(W.historyTitle) + '</h2>' +
-    (any ? chart(W.histCal, cal, totals.map(function (t) { return t.calories || 0; }), ' calories') +
-        chart(W.histPro, pro, totals.map(function (t) { return t.protein || 0; }), ' g of protein') +
+    (any ? chart(W.histCal, cal, calPlan, ' calories') +
+        chart(W.histPro, pro, proPlan, ' g of protein') +
         (water.some(function (v) { return v > 0; }) ? chart(W.histWater, water, water.map(function () { return 0; }), ' oz of water') : '') +
-        '<p class="imeta" style="font-size:12.5px">' + esc(W.histLine) + '</p>'
+        (plansOnNow ? '<p class="imeta" style="font-size:12.5px">' + esc(W.histLine) + '</p>' : '')
       : '<p class="imeta" style="margin-top:8px">' + esc(W.histNone) + '</p>') +
     '<button class="btn" style="margin-top:16px" onclick="openDayMeals()">' + esc(W.back) + '</button>');
 }
