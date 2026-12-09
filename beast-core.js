@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.42.0';
+  var VERSION = '2.43.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -666,21 +666,69 @@ var BeastCore = (function () {
     var out = [];
     if (!food) return out;
     if (food.own && !food.per100) {
-      out.push({ key: 'serving', label: 'serving', kind: 'own', step: 1, min: 0.5, qty: 1 });
+      out.push({ key: 'serving', label: 'serving', kind: 'own', step: 1, min: 0.5, qty: 1, least: 0.1, most: 50 });
       return out;
     }
     if (!food.per100) return out;
     if (food.portions && food.portions.length) {
       food.portions.forEach(function (p, i) {
-        out.push({ key: 'p' + i, label: p.label, kind: 'portion', grams: p.grams, step: 1, min: 0.5, qty: 1 });
+        out.push({ key: 'p' + i, label: p.label, kind: 'portion', grams: p.grams, step: 1, min: 0.5, qty: 1, least: 0.1, most: 50 });
       });
     } else if (food.serving && Number(food.serving.grams) > 0) {
       var label = food.serving.label ? String(food.serving.label) : (food.serving.grams + ' g');
-      out.push({ key: 'serving', label: label, kind: 'portion', grams: Number(food.serving.grams), step: 1, min: 0.5, qty: 1 });
+      out.push({ key: 'serving', label: label, kind: 'portion', grams: Number(food.serving.grams), step: 1, min: 0.5, qty: 1, least: 0.1, most: 50 });
     }
-    out.push({ key: 'g', label: 'g', kind: 'g', grams: 1, step: 10, min: 10, qty: 100 });
-    out.push({ key: 'oz', label: 'oz', kind: 'oz', grams: GRAMS_PER_OZ, step: 1, min: 1, qty: 1 });
+    out.push({ key: 'g', label: 'g', kind: 'g', grams: 1, step: 10, min: 10, qty: 100, least: 1, most: 5000 });
+    out.push({ key: 'oz', label: 'oz', kind: 'oz', grams: GRAMS_PER_OZ, step: 1, min: 1, qty: 1, least: 0.1, most: 176 });
     return out;
+  }
+  /* A typed amount (2.43.0). The stepper moves in tens of grams from 10 and
+     in whole ounces, so 5 g of creatine or 137 g of chicken could not be
+     logged. `min` and `step` are still the stepper's; a typed amount may be
+     anything from `least` to `most`. Returns the number, or null when what
+     was typed is not an amount: blank, zero, words, too many decimals, or
+     out of range. A comma is read as a decimal point. */
+  function parsePortionQty(text, choice) {
+    var t = String(text == null ? '' : text).trim().replace(',', '.');
+    if (!choice || !/^(\d{1,4}(\.\d{0,2})?|\.\d{1,2})$/.test(t)) return null;
+    var n = Number(t);
+    if (!isFinite(n) || n <= 0) return null;
+    var least = Number(choice.least) > 0 ? Number(choice.least) : Number(choice.min) || 0;
+    var most = Number(choice.most) > 0 ? Number(choice.most) : Infinity;
+    if (n + 1e-9 < least || n > most) return null;
+    return n;
+  }
+  /* The stepper's next amount. It keeps to its own grid, so a typed 137 g
+     goes to 140 or 130, and it never goes under the stepper's own floor. */
+  function stepPortionQty(choice, qty, dir) {
+    if (!choice) return null;
+    var step = Number(choice.step) || 1, q = Number(qty) || 0;
+    var next = dir > 0 ? (Math.floor(q / step + 1e-9) + 1) * step : (Math.ceil(q / step - 1e-9) - 1) * step;
+    next = Math.round(next * 100) / 100;
+    if (next < choice.min) next = q > choice.min ? choice.min : Math.min(q, choice.min);
+    if (Number(choice.most) > 0 && next > choice.most) next = choice.most;
+    return next;
+  }
+  /* The serving and count a logged entry was saved at (2.43.0), so changing
+     it opens on its own amount. An entry keeps grams and the words it was
+     logged with ("2 medium bananas"); the choice whose words match is the
+     one it was logged as. Failing that, its own unit and amount. */
+  function entryPortionPick(food, entry) {
+    if (!food || !entry) return null;
+    var choices = foodPortionChoices(food), qty = Number(entry.qty), i;
+    if (!(qty > 0)) return null;
+    if (entry.unit === 'g') {
+      for (i = 0; i < choices.length; i++) {
+        var c = choices[i];
+        if (c.kind !== 'portion' || !(c.grams > 0)) continue;
+        var n = Math.round(qty / c.grams * 100) / 100;
+        if (n > 0 && portionAmountLabel(n, c.label) === entry.amount) return { key: c.key, qty: n };
+      }
+    }
+    for (i = 0; i < choices.length; i++) {
+      if (choices[i].key === entry.unit || (entry.unit === 'serving' && choices[i].kind === 'own')) return { key: choices[i].key, qty: qty };
+    }
+    return null;
   }
   // What one chip at one count comes to. Null when the amount is no good.
   // A portion is saved as its grams plus a label such as "1 medium".
@@ -689,7 +737,9 @@ var BeastCore = (function () {
     for (i = 0; i < choices.length; i++) if (choices[i].key === choiceKey) choice = choices[i];
     if (!choice) return null;
     qty = Number(qty);
-    if (!isFinite(qty) || qty + 1e-9 < choice.min) return null;
+    var least = Number(choice.least) > 0 ? Number(choice.least) : choice.min;
+    if (!isFinite(qty) || qty + 1e-9 < least) return null;
+    if (Number(choice.most) > 0 && qty > choice.most) return null;
     var macros = null, grams = null, unit, saveQty, amount, sizeLine = '';
     if (choice.kind === 'g') {
       macros = foodMacros(food, qty, 'g');
@@ -5646,7 +5696,12 @@ var BeastCore = (function () {
     if (!card) return { ok: false, reason: coachActionIssue(action, bag.items, ymd) || 'This card cannot be applied.' };
     if (card.type === 'log_water') {
       var before = clonePlain(bag.water || {}) || {};
-      return { ok: true, water: addWaterOz(before, ymd, card.ounces, ymd), prior: { kind: 'water', water: before }, card: card };
+      var after = addWaterOz(before, ymd, card.ounces, ymd);
+      // What this card added, and to which day (2.43.0). Undo takes exactly
+      // that back. Before, it restored the whole record from before the
+      // card, which wiped any water logged since.
+      var added = (Number(after[ymd]) || 0) - (Number(before[ymd]) || 0);
+      return { ok: true, water: after, prior: { kind: 'water', day: ymd, ounces: added }, card: card };
     }
     var meal = findCoachMeal(bag.items, card.meal, ymd);
     if (!meal) return { ok: false, reason: 'That meal is not on today\u2019s plan.' };
@@ -5661,7 +5716,15 @@ var BeastCore = (function () {
     bag = bag || {};
     var overrides = clonePlain(bag.mealOverrides || {}) || {};
     var water = clonePlain(bag.water || {}) || {};
-    if (prior && prior.kind === 'water' && prior.water && typeof prior.water === 'object') water = clonePlain(prior.water) || {};
+    if (prior && prior.kind === 'water' && prior.day && isFinite(Number(prior.ounces))) {
+      var left = (Number(water[prior.day]) || 0) - Math.round(Number(prior.ounces));
+      if (left > 0) water[prior.day] = left; else delete water[prior.day];
+    } else if (prior && prior.kind === 'water' && prior.water && typeof prior.water === 'object') {
+      // A card applied before 2.43.0 kept the whole record. Take back its
+      // ounces from today's figure where the card says how many; only with
+      // nothing else to go on is the old record put back.
+      water = clonePlain(prior.water) || {};
+    }
     if (prior && prior.kind === 'meal' && prior.key) {
       if (prior.prev) overrides[prior.key] = clonePlain(prior.prev);
       else delete overrides[prior.key];
@@ -5741,7 +5804,7 @@ var BeastCore = (function () {
     reminderText: reminderText, inQuietHours: inQuietHours, localReminders: localReminders,
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
-    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealEatenLine: mealEatenLine, mealPlanState: mealPlanState, planFoodKey: planFoodKey, isPlanFood: isPlanFood, dropPlanFood: dropPlanFood, realMealFoods: realMealFoods, mealEatenTotals: mealEatenTotals, plansOn: plansOn, dayGoal: dayGoal, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodPortionChoices: foodPortionChoices, foodPortionPreview: foodPortionPreview, portionQtyText: portionQtyText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
+    extractDraft: extractDraft, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealEatenLine: mealEatenLine, mealPlanState: mealPlanState, planFoodKey: planFoodKey, isPlanFood: isPlanFood, dropPlanFood: dropPlanFood, realMealFoods: realMealFoods, mealEatenTotals: mealEatenTotals, plansOn: plansOn, dayGoal: dayGoal, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodPortionChoices: foodPortionChoices, parsePortionQty: parsePortionQty, stepPortionQty: stepPortionQty, entryPortionPick: entryPortionPick, foodPortionPreview: foodPortionPreview, portionQtyText: portionQtyText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
     weekProgress: weekProgress, replyBlocks: replyBlocks, replyInline: replyInline, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
     nextMealLabel: nextMealLabel, weighInWhen: weighInWhen, coachBriefing: coachBriefing,
     parseCoachAmount: parseCoachAmount, formatCoachQty: formatCoachQty, scaleCoachFood: scaleCoachFood,

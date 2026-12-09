@@ -1085,10 +1085,10 @@ test('tier 3: a food found by search is logged under a meal, the day\'s totals m
   await tap(A, "pickFood('r',0)");
   assert.match(text(A.T.sheet()), /Rolled oats/);
   await tap(A, "setFoodChoice('g')");
-  assert.strictEqual(A.T.el('food-qty').textContent, '100');
+  assert.strictEqual(A.T.el('food-qty').value, '100');
   await tap(A, 'stepFoodQty(-1)');
   await tap(A, 'stepFoodQty(-1)');
-  assert.strictEqual(A.T.el('food-qty').textContent, '80');
+  assert.strictEqual(A.T.el('food-qty').value, '80');
   assert.match(text(A.T.sheet()), /303 calories/, 'the numbers follow the amount');
   await tap(A, 'saveFood()');
 
@@ -1105,12 +1105,12 @@ test('tier 3: a food found by search is logged under a meal, the day\'s totals m
   assert.ok(!A.T.html().includes('mopen'), 'meal rows start closed');
   await tap(A, new RegExp("toggleMealCard\\('" + meal + "'\\)"));
   await tap(A, "openFoodEdit('" + logged[0].id + "')");
-  assert.strictEqual(A.T.el('food-qty').textContent, '80');
+  assert.strictEqual(A.T.el('food-qty').value, '80');
   await tap(A, 'stepFoodQty(-1)');
   await tap(A, 'stepFoodQty(-1)');
   await tap(A, 'stepFoodQty(-1)');
   await tap(A, 'stepFoodQty(-1)');
-  assert.strictEqual(A.T.el('food-qty').textContent, '40');
+  assert.strictEqual(A.T.el('food-qty').value, '40');
   await tap(A, 'saveFood()');
   const changed = A.T.saved().foodLog[TODAY];
   assert.strictEqual(changed.length, 1);
@@ -1193,7 +1193,7 @@ test('tier 3: a tick logs the planned meal, untick removes it, and other foods a
   assert.strictEqual(today[0].protein, 30);
   assert.strictEqual(done(A, meal, TODAY), true);
   A.go('food');
-  assert.match(A.T.html(), /class="mrow ticked"/);
+  assert.match(A.T.html(), /class="mrow ticked( late)?"/);
   assert.match(text(A.T.html()), /8am · 450 cal · 30 g protein · 0 g carbs · 0 g fat/);
   assert.match(text(A.T.html()), /450 Calories of 450/);
 
@@ -1295,6 +1295,7 @@ test('tier 3: the add sheet tabs, saved foods, and plus buttons stay on the meal
   const oldCopy = JSON.stringify(oldEntry);
   A.state.foodLog = A.state.foodLog || {};
   A.state.foodLog[oldDay] = [oldEntry];
+  delete A.state.myFoodsGathered;   // a phone from before 2.43.0: gathered once more
   A.migrateMyFoods();
   A.migrateMyFoods();
   assert.strictEqual(A.state.myFoods.filter(f => f.name === 'JYM Protein Powder').length, 1);
@@ -1456,7 +1457,7 @@ test('tier 3: a serving starts at 1, grams stay at 100, and the credit matches t
   assert.match(sheet, /Food data from USDA FoodData Central/);
   assert.doesNotMatch(sheet, /Open Food Facts/);
   await tap(A, "pickFood('r',0)");
-  assert.strictEqual(A.T.el('food-qty').textContent, '1');
+  assert.strictEqual(A.T.el('food-qty').value, '1');
   assert.match(text(A.T.sheet()), /1\/2 cup/);
   assert.match(text(A.T.sheet()), /USDA/);
   assert.match(text(A.T.sheet()), /Sizes come from USDA/);
@@ -1466,7 +1467,7 @@ test('tier 3: a serving starts at 1, grams stay at 100, and the credit matches t
   sheet = await show([FOODS.chicken]);
   assert.match(sheet, /Food data from USDA FoodData Central/);
   await tap(A, "pickFood('r',0)");
-  assert.strictEqual(A.T.el('food-qty').textContent, '100');
+  assert.strictEqual(A.T.el('food-qty').value, '100');
   assert.match(A.T.sheet(), /setFoodChoice\('g'\)/);
   assert.match(A.T.sheet(), /setFoodChoice\('oz'\)/);
 
@@ -3163,4 +3164,201 @@ test('Retry on a photo question whose photo is gone sends nothing and says so', 
   assert.strictEqual(A.T.state().coachLog.length, 0);
   assert.match(text(A.T.html()), /That photo did not send/);
   assert.strictEqual(A.T.el('coach-input').value, 'Is this a good lunch?', 'their words are back in the box');
+});
+
+// ── R3 (2.43.0): amounts, saved foods, cards ───────────────────────────────
+
+test('an exact amount can be typed: 5 g, 137 g, half an ounce, and what is not an amount is refused', async () => {
+  const A = await open('day1Token');
+  const meal = idOf(A, 'Breakfast');
+  A.foodCtx = { meal: meal };
+  A.openFoodAmount(food(A, FOODS.oats), 100, 'g');
+  assert.match(A.T.sheet(), /<input class="stepval" id="food-qty"[^>]*inputmode="decimal"/);
+  A.typeFoodQty('137');
+  assert.match(text(A.T.sheet()), /137 g/);
+  A.stepFoodQty(1);
+  assert.strictEqual(A.T.el('food-qty').value, '140', 'the stepper keeps to its tens');
+  A.stepFoodQty(-1); A.stepFoodQty(-1);
+  assert.strictEqual(A.T.el('food-qty').value, '120');
+  A.typeFoodQty('5');
+  A.saveFood();
+  let line = A.T.saved().foodLog[TODAY].filter(f => f.name === 'Rolled oats')[0];
+  assert.deepStrictEqual([line.qty, line.unit], [5, 'g']);
+
+  A.foodCtx = { meal: meal };
+  A.openFoodAmount(food(A, FOODS.oats), 1, 'oz');
+  A.typeFoodQty('0,5');   // a comma keyboard
+  A.saveFood();
+  assert.ok(A.T.saved().foodLog[TODAY].some(f => f.unit === 'oz' && f.qty === 0.5), 'half an ounce');
+
+  const count = () => A.T.saved().foodLog[TODAY].length;
+  const before = count();
+  for (const bad of ['', '0', 'abc', '99999', '1.234', '-3']) {
+    A.foodCtx = { meal: meal };
+    A.openFoodAmount(food(A, FOODS.oats), 100, 'g');
+    A.typeFoodQty(bad);
+    assert.strictEqual(A.T.el('food-qty').className, 'stepval bad', JSON.stringify(bad) + ' marks the box');
+    A.saveFood();
+    assert.strictEqual(count(), before, JSON.stringify(bad) + ' is not saved, and the old 100 g is not saved in its place');
+  }
+});
+
+test('changing a logged food opens on that entry\'s own amount, not the amount last used elsewhere', async () => {
+  const A = await open('day1Token');
+  const meal = idOf(A, 'Breakfast');
+  A.foodCtx = { meal: meal };
+  assert.ok(A.logFood(food(A, FOODS.egg), 50, 'g', '1 large', { key: 'serving', qty: 1 }));
+  const first = A.T.saved().foodLog[TODAY][0];
+  A.foodCtx = { meal: '' };
+  assert.ok(A.logFood(food(A, FOODS.egg), 150, 'g', '3 \u00D7 1 large', { key: 'serving', qty: 3 }));
+  A.openFoodEdit(first.id);
+  assert.strictEqual(A.T.el('food-qty').value, '1', 'the one egg, not the three logged since');
+  A.saveFood();
+  const after = A.T.saved().foodLog[TODAY].find(f => f.id === first.id);
+  assert.strictEqual(Math.round(after.calories), Math.round(first.calories), 'Save without a change changes nothing');
+});
+
+test('saved meals, recipes and your own foods can be removed, and a removed food stays removed', async () => {
+  const A = await open('mid');
+  const real = A.confirm;
+  A.confirm = () => true;
+  try {
+    A.openFoodAdd('');
+    for (const [tab, list, call] of [['meals', 'savedMeals', 'removeSavedMeal'], ['recipes', 'recipes', 'removeRecipe']]) {
+      A.setFoodSheetTab(tab);
+      const n = A.state[list].length;
+      assert.ok(n > 0, 'the seed has ' + list);
+      assert.match(A.T.sheet(), new RegExp(call + '\\(0\\)'), 'a remove button on the ' + tab + ' tab');
+      A[call](0);
+      assert.strictEqual(A.state[list].length, n - 1);
+      assert.match(A.T.sheet(), new RegExp('sheetab on[^>]*>[^<]*', 'i'), 'still on the sheet');
+    }
+    A.state.myFoods = [{ key: 'own|my-shake|', name: 'My shake', src: 'own', own: { calories: 200, protein: 30, carbs: 5, fat: 3 } }];
+    A.state.foodLog[TODAY] = (A.state.foodLog[TODAY] || []).concat([{ id: 'k1', meal: '', key: 'own|my-shake|', name: 'My shake', brand: '', qty: 1, unit: 'serving', amount: '1 serving', calories: 200, protein: 30, carbs: 5, fat: 3, at: null }]);
+    A.save();
+    A.setFoodSheetTab('foods');
+    assert.match(A.T.sheet(), /removeMyFood\(0\)/);
+    A.removeMyFood(0);
+    assert.strictEqual(A.state.myFoods.length, 0);
+    assert.ok(A.T.saved().foodLog[TODAY].some(f => f.id === 'k1'), 'what was logged from it stays logged');
+    const B = loadApp(dump(A), { routes: ROUTES });
+    await B.T.settle();
+    assert.strictEqual(B.T.state().myFoods.length, 0, 'opening the app does not bring it back from the log');
+  } finally { A.confirm = real; }
+  assert.ok(!/function savedMealList|function recipeList|function pickRecipe/.test(require('node:fs').readFileSync(require('node:path').join(__dirname, 'index.html'), 'utf8')), 'the unreachable lists are gone');
+});
+
+test('My Foods is gathered once and never takes a recipe', async () => {
+  const A = await open('mid');
+  const recipe = A.BeastCore.cleanFood(A.state.recipes[0].food);
+  A.state.myFoods = [];
+  delete A.state.myFoodsGathered;
+  A.migrateMyFoods();
+  assert.ok(!A.state.myFoods.some(f => f.key === recipe.key), 'the recipe is not one of "Foods you entered yourself"');
+  assert.strictEqual(A.state.myFoodsGathered, true);
+});
+
+const cardReply = (day, actions) => ({ role: 'assistant', content: 'Here you go.', id: 'r-card', day, actions });
+
+test('Undo on a water card takes back only what the card added', async () => {
+  const A = await open('day1Token');
+  A.state.coachLog = [cardReply(TODAY, [{ type: 'log_water', ounces: 8 }])];
+  A.state.water = {}; A.state.water[TODAY] = 12;
+  A.save();
+  A.applyCoachCard('r-card', 0);
+  assert.strictEqual(A.T.state().water[TODAY], 20);
+  A.addWater(16);
+  assert.strictEqual(A.T.state().water[TODAY], 36);
+  A.undoCoachCard('r-card', 0);
+  assert.strictEqual(A.T.state().water[TODAY], 28, '36 less the 8 oz of the card: the 16 oz logged since stays');
+});
+
+test('a card is for the day it was offered: on a later day it cannot be applied', async () => {
+  const A = await open('day1Token');
+  const y = A.BeastCore.addDays(TODAY, -2);
+  A.state.coachLog = [cardReply(y, [{ type: 'log_water', ounces: 8 }, { type: 'swap_meal', meal: 'Breakfast', dish: 'Greek yogurt bowl', calories: 400, protein: 35, carbs: 40, fat: 8 }])];
+  A.save();
+  await tap(A, "go('coach')");
+  assert.strictEqual((text(A.T.html()).match(/This card was for another day\./g) || []).length, 2);
+  assert.ok(!/applyCoachCard\(/.test(A.T.html()), 'no Apply on either card');
+  A.applyCoachCard('r-card', 0); A.applyCoachCard('r-card', 1);
+  assert.ok(!A.T.state().water || !A.T.state().water[TODAY], 'a direct call changes nothing either');
+  assert.deepStrictEqual(Object.keys(A.T.state().mealOverrides || {}), []);
+});
+
+test('a reply that brings a card is stamped with its day', async () => {
+  const routes = Object.assign({}, ROUTES, { '/coach': { body: { reply: 'Drink up.', actions: [{ type: 'log_water', ounces: 8 }] } } });
+  const A = await open('day1Token', { routes });
+  await tap(A, "go('coach')");
+  A.T.el('coach-input').value = 'How much water?';
+  await tap(A, 'askCoach()');
+  const said = A.T.saved().coachLog.find(m => m.role === 'assistant');
+  assert.strictEqual(said.day, TODAY);
+  assert.match(A.T.html(), /applyCoachCard\(/);
+});
+
+test('changing the dish on a swap card drops the old numbers, and the card is not applied with them', async () => {
+  const A = await open('day1Token');
+  A.state.coachLog = [cardReply(TODAY, [{ type: 'swap_meal', meal: 'Breakfast', dish: 'Side salad', calories: 450, protein: 30, carbs: 20, fat: 12 }])];
+  A.save();
+  await tap(A, "go('coach')");
+  A.editCoachCard('r-card', 0);
+  A.T.el('swap-dish').value = 'Double cheeseburger';
+  A.saveCoachEdit('r-card', 0);
+  const card = A.T.saved().coachLog[0].actions[0];
+  assert.strictEqual(card.dish, 'Double cheeseburger');
+  assert.ok(!('calories' in card) && !('protein' in card), "the salad's numbers are gone");
+  assert.match(text(A.T.html()), /Double cheeseburger/);
+  assert.match(text(A.T.html()), /You changed the dish, so its numbers are not known\./);
+  assert.ok(!/applyCoachCard\(/.test(A.T.html()), 'no Apply');
+  A.applyCoachCard('r-card', 0);
+  assert.deepStrictEqual(Object.keys(A.T.state().mealOverrides || {}), [], 'nothing is logged at 450 calories');
+  const before = A.T.fetches.filter(f => f.path === '/coach').length;
+  await A.askCoachForCard('r-card', 0);
+  await A.T.settle();
+  const sent = A.T.fetches.filter(f => f.path === '/coach');
+  assert.strictEqual(sent.length, before + 1);
+  assert.match(sent[sent.length - 1].body.messages.slice(-1)[0].content, /swap Breakfast to Double cheeseburger/);
+  // The same dish saved again is not a change.
+  A.state.coachLog = [cardReply(TODAY, [{ type: 'swap_meal', meal: 'Breakfast', dish: 'Side salad', calories: 450, protein: 30, carbs: 20, fat: 12 }])];
+  A.editCoachCard('r-card', 0);
+  A.T.el('swap-dish').value = 'Side salad';
+  A.saveCoachEdit('r-card', 0);
+  assert.strictEqual(A.state.coachLog[0].actions[0].calories, 450);
+});
+
+test('rule: a logged meal on the Food tab takes the colour Today gives it: done on time, or late', async () => {
+  const A = await open('day1Token');
+  const C = A.BeastCore, meal = idOf(A, 'Breakfast');   // due by 8am
+  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, 'index.html'), 'utf8');
+  // One colour for done and one for late, the same two the Today headers use.
+  assert.match(page, /button\.group-label\.complete b \{ color: var\(--nav-on\); \}/);
+  assert.match(page, /\.mrow\.ticked \.mname \{ color: var\(--nav-on\); \}/);
+  assert.match(page, /\.mrow\.ticked\.late \.mname \{ color: var\(--warn\); \}/);
+  assert.match(page, /button\.group-label\.complete\.late b[^{]*\{ color: var\(--warn\); \}/);
+
+  const at = (h, m) => { const d = C.localToDate(TODAY); d.setHours(h, m, 0, 0); return d.getTime(); };
+  A.T.clock.t = at(7, 30);
+  A.tickMeal(meal);
+  A.go('food');
+  assert.match(A.T.html(), /class="mrow ticked"/, 'ticked before 8am: done');
+  assert.match(text(A.T.html()), /Meal Logged\. Press to edit\./);
+  assert.ok(A.T.html().includes('class="mhit" onclick="toggleMealCard(&#39;' + meal + '&#39;)"') || A.T.html().includes('class="mhit" onclick="toggleMealCard(\'' + meal + '\')"'), 'a press on a logged meal opens it, and does not untick it');
+  A.toggleMealCard(meal);
+  assert.strictEqual(done(A, meal, TODAY), true, 'still logged after the press');
+  assert.match(A.T.html(), /mrow ticked mopen/);
+  A.toggleMealCard(meal);
+  A.go('today');
+  assert.match(A.T.html(), /group-label[^"]*complete(?! late)[^"]*"[^>]*><b>Breakfast/, 'and Today says the same');
+
+  A.tickMeal(meal);          // untick
+  A.go('food');
+  assert.doesNotMatch(text(A.T.html()), /Meal Logged/, 'an open meal does not say it');
+  assert.ok(/class="mhit" onclick="tickMeal\(/.test(A.T.html()), 'a press on an open meal still ticks it');
+  A.T.clock.t = at(12, 0);
+  A.tickMeal(meal);
+  A.go('food');
+  assert.match(A.T.html(), /class="mrow ticked late"/, 'ticked at noon: late');
+  A.go('today');
+  assert.match(A.T.html(), /group-label[^"]*complete late[^"]*"[^>]*><b>Breakfast/, 'and Today says the same');
 });
