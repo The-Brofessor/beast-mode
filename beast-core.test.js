@@ -3250,7 +3250,7 @@ test('applying a meal swap changes that day only, and undo puts the plan back', 
   assert.strictEqual(C.mealTotals(items, {}, '2026-12-09', {}, back.mealOverrides).calories, 640);
 });
 
-test('applying water uses the same add as the Food tab, and undo restores the exact log', () => {
+test('applying water uses the same add as the Food tab, and undo takes back what the card added', () => {
   const stale = '2026-10-01';
   const water = {};
   water[stale] = 8;
@@ -3260,8 +3260,17 @@ test('applying water uses the same add as the Food tab, and undo restores the ex
   assert.strictEqual(applied.water['2026-12-09'], 28);
   assert.strictEqual(applied.water[stale], undefined, 'a day older than five weeks is dropped, as Add water does');
   assert.strictEqual(water[stale], 8, 'the log passed in is left as it was');
+  assert.deepStrictEqual(applied.prior, { kind: 'water', day: '2026-12-09', ounces: 16 });
   const back = C.undoCoachAction({ water: applied.water }, applied.prior);
-  assert.deepStrictEqual(back.water, water);
+  assert.deepStrictEqual(back.water, { '2026-12-09': 12 });
+  // Water logged after the card stays (2.43.0): 12, the card's 16, then 20 more.
+  const later = Object.assign({}, applied.water, { '2026-12-09': 48 });
+  assert.deepStrictEqual(C.undoCoachAction({ water: later }, applied.prior).water, { '2026-12-09': 32 });
+  // The card's ounces were the day's only water: the day goes, not a zero.
+  const only = C.applyCoachAction({ items: [], water: {} }, { type: 'log_water', ounces: 8 }, '2026-12-09');
+  assert.deepStrictEqual(C.undoCoachAction({ water: only.water }, only.prior).water, {});
+  // A card applied before 2.43.0 kept the whole record: still undone its old way.
+  assert.deepStrictEqual(C.undoCoachAction({ water: { '2026-12-09': 28 } }, { kind: 'water', water: { '2026-12-09': 12 } }).water, { '2026-12-09': 12 });
 });
 
 test('an unknown meal or an unknown card is a reason, not a throw', () => {
@@ -3580,4 +3589,43 @@ test('portion chips use USDA portions, then grams and ounces, and fall back when
   assert.deepStrictEqual(remembered[0].pick, { key: 'p0', qty: 1 });
   assert.strictEqual(remembered[0].unit, 'g');
   assert.strictEqual(remembered[0].qty, 118);
+});
+
+test('a typed amount: what counts, what does not, and the stepper keeps its own steps (2.43.0)', () => {
+  const oats = C.cleanFood({ key: 'usda|oats', name: 'Rolled oats', src: 'usda', per100: { calories: 379, protein: 13.2, carbs: 67.7, fat: 6.5 }, serving: { grams: 40, label: '1/2 cup' } });
+  const by = k => C.foodPortionChoices(oats).find(c => c.key === k);
+  const g = by('g'), oz = by('oz'), sv = by('serving');
+  assert.deepStrictEqual([g.min, g.step, oz.min, sv.min], [10, 10, 1, 0.5], "the stepper's own floor and step are as they were");
+  assert.strictEqual(C.parsePortionQty('5', g), 5);
+  assert.strictEqual(C.parsePortionQty(' 137 ', g), 137);
+  assert.strictEqual(C.parsePortionQty('0.5', oz), 0.5);
+  assert.strictEqual(C.parsePortionQty('0,5', oz), 0.5);
+  assert.strictEqual(C.parsePortionQty('.25', sv), 0.25);
+  assert.strictEqual(C.parsePortionQty('1.', sv), 1, 'part way through typing 1.5');
+  for (const bad of ['', ' ', '0', '0.0', 'abc', '1e3', '-5', '1.234', '5001', '12 g', '1/2']) {
+    assert.strictEqual(C.parsePortionQty(bad, g), null, JSON.stringify(bad));
+  }
+  assert.strictEqual(C.parsePortionQty('0.5', g), null, 'half a gram is not an amount');
+  assert.strictEqual(C.parsePortionQty('5', null), null);
+  assert.strictEqual(Math.round(C.foodPortionPreview(oats, 'g', 5).calories), 19);
+  assert.strictEqual(C.foodPortionPreview(oats, 'g', 5001), null);
+  assert.strictEqual(C.foodPortionPreview(oats, 'g', 0.5), null);
+  assert.deepStrictEqual([C.stepPortionQty(g, 137, 1), C.stepPortionQty(g, 137, -1), C.stepPortionQty(g, 100, -1), C.stepPortionQty(g, 10, -1), C.stepPortionQty(g, 5, -1), C.stepPortionQty(g, 5, 1)],
+    [140, 130, 90, 10, 5, 10]);
+  assert.deepStrictEqual([C.stepPortionQty(sv, 1, -1), C.stepPortionQty(sv, 0.5, 1), C.stepPortionQty(sv, 0.5, -1), C.stepPortionQty(sv, 1.5, 1)], [0.5, 1, 0.5, 2]);
+});
+
+test('the serving and count a logged entry was saved at (2.43.0)', () => {
+  const banana = C.cleanFood({ key: 'usda|banana', name: 'Banana', src: 'usda', per100: { calories: 89, protein: 1.1, carbs: 22.8, fat: 0.3 },
+    portions: [{ label: 'medium', grams: 118 }, { label: 'cup, sliced', grams: 150 }] });
+  const logged = (key, qty) => { const p = C.foodPortionPreview(banana, key, qty); return { qty: p.saveQty, unit: p.unit, amount: p.amount }; };
+  assert.deepStrictEqual(C.entryPortionPick(banana, logged('p0', 1)), { key: 'p0', qty: 1 });
+  assert.deepStrictEqual(C.entryPortionPick(banana, logged('p0', 2)), { key: 'p0', qty: 2 });
+  assert.deepStrictEqual(C.entryPortionPick(banana, logged('p1', 0.5)), { key: 'p1', qty: 0.5 });
+  assert.deepStrictEqual(C.entryPortionPick(banana, logged('g', 137)), { key: 'g', qty: 137 });
+  assert.deepStrictEqual(C.entryPortionPick(banana, logged('oz', 3)), { key: 'oz', qty: 3 });
+  const own = C.cleanFood({ name: 'My shake', own: { calories: 200, protein: 30, carbs: 5, fat: 3 } });
+  assert.deepStrictEqual(C.entryPortionPick(own, { qty: 2, unit: 'serving', amount: '2 servings' }), { key: 'serving', qty: 2 });
+  assert.strictEqual(C.entryPortionPick(banana, { qty: 0, unit: 'g', amount: '' }), null);
+  assert.strictEqual(C.entryPortionPick(null, { qty: 1, unit: 'g' }), null);
 });

@@ -287,7 +287,11 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 /* Slim meal rows (2.37.0). Closed by default so a full day fits above the tab bar. */
 .mrow { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; margin: 0 0 6px; }
 .mrow::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--acc); }
-.mrow.ticked::before { background: var(--tick-on); }
+/* A logged meal takes the colour a finished section takes on Today: the
+   done colour, or the late colour when it was ticked late (Chris,
+   2026-12-09: one meaning for a colour, everywhere). */
+.mrow.ticked::before { background: var(--nav-on); }
+.mrow.ticked.late::before { background: var(--warn); }
 .mrow.ticked { background: #131519; }
 :root[data-theme="light"] .mrow.ticked { background: var(--surface); }
 /* Two lines (2.40.0). The arrow sits on the name line. The eaten line is
@@ -298,7 +302,8 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .mline { display: flex; align-items: flex-start; gap: 6px; min-height: 62px; padding: 10px 6px 10px 8px; }
 .mtick { flex: 0 0 30px; width: 30px; height: 30px; margin-top: 1px; border-radius: 50%; border: 2.5px solid var(--acc); color: #fff; display: grid; place-items: center; padding: 0; }
 .mtick svg { width: 17px; height: 17px; stroke-width: 3; opacity: 0; }
-.mrow.ticked .mtick { background: var(--tick-on); border-color: var(--tick-on); }
+.mrow.ticked .mtick { background: var(--nav-on); border-color: var(--nav-on); }
+.mrow.ticked.late .mtick { background: var(--warn); border-color: var(--warn); }
 .mrow.ticked .mtick svg { opacity: 1; }
 .mhit { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 28px; column-gap: 8px; row-gap: 2px; align-items: center; text-align: left; color: inherit; padding: 0; cursor: pointer; }
 .mname { grid-column: 1; grid-row: 1; min-width: 0; font: 700 20px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -320,9 +325,13 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 @media (max-width: 359px) {
   .mate { text-overflow: ellipsis; }
 }
-.mrow.ticked .mname { color: #B8BDC6; }
+.mrow.ticked .mname { color: var(--nav-on); }
+.mrow.ticked.late .mname { color: var(--warn); }
 .mrow.ticked .mate { color: var(--text3); }
-:root[data-theme="light"] .mrow.ticked .mname { color: var(--text2); }
+.mlogged { grid-column: 1 / -1; grid-row: 3; margin-top: 3px; font-size: 12px; font-weight: 700; line-height: 1.25; color: var(--nav-on); }
+.mrow.ticked.late .mlogged { color: var(--warn); }
+:root[data-theme="light"] .mrow.ticked .mname { color: var(--nav-on); }
+:root[data-theme="light"] .mrow.ticked.late .mname { color: var(--warn); }
 .mdetail { padding: 0 12px 12px 14px; }
 .mdetail .sep { height: 1px; background: var(--line); margin: 0 0 8px; }
 .dtext { padding-left: 40px; }
@@ -337,8 +346,10 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .amtchip.on { border-color: var(--acc); background: var(--acc); color: var(--on-acc); }
 .amtnote { font-size: 12.5px; line-height: 1.4; color: var(--text3); margin: 8px 0 0; }
 .stepper { display: flex; align-items: center; gap: 8px; }
-.stepper .step { width: 44px; height: 44px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface2); color: var(--text); font-size: 22px; line-height: 1; padding: 0; }
-.stepper .stepval { min-width: 72px; text-align: center; font: 700 28px/1 var(--display); color: var(--text); }
+.stepper .step { width: 44px; height: 44px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface2); color: var(--text); font-size: 22px; line-height: 1; padding: 0; justify-content: center; align-items: center; }
+.stepper .stepval { width: 96px; min-width: 72px; height: 44px; padding: 0 4px; text-align: center; font: 700 28px/1 var(--display); color: var(--text); background: var(--surface2); border: 1.5px solid var(--line); border-radius: 12px; }
+.stepper .stepval:focus { outline: none; border-color: var(--acc); }
+.stepper .stepval.bad { border-color: var(--bad); }
 .stepper .half { min-height: 36px; margin-left: 4px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc); color: var(--text); font-size: 16px; font-weight: 700; }
 .amteq { font-size: 14px; color: var(--text2); margin: 14px 0 2px; }
 .amtmacros { font-size: 15px; font-weight: 600; color: var(--text); margin: 0 0 4px; line-height: 1.35; }
@@ -488,6 +499,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .mealpick .go b { display: block; font-size: 15px; font-weight: 600; color: var(--text); }
 .mealpick .go small { display: block; font-size: 12.5px; color: var(--text2); margin-top: 2px; line-height: 1.35; }
 .mealpick .x { flex: 0 0 44px; height: 44px; color: var(--text3); font-size: 22px; line-height: 1; }
+.fitem .x { flex: 0 0 44px; height: 44px; color: var(--text3); font-size: 22px; line-height: 1; background: none; padding: 0; }
 .addfood + .addfood { margin-left: 8px; }
 /* The barcode scan: the camera's picture, a box to aim with, a line across. */
 .scanbox { position: relative; margin: 12px 0 6px; border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
@@ -1252,7 +1264,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.42.0';
+var BUILT_AGAINST = '2.43.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -3948,6 +3960,10 @@ function planForCoach() {
 
 var COACH_OFFLINE = 'Could not reach The Brofessor. Check your signal and try again.';
 var COACH_NO_ANSWER = 'No answer came back. Try again.';
+// DRAFT wording, for Chris to approve (2.43.0).
+var COACH_CARD_OLD = 'This card was for another day.';
+var COACH_CARD_EDITED = 'You changed the dish, so its numbers are not known.';
+var COACH_CARD_ASK = 'Ask for the numbers';
 // DRAFT wording, for Chris to approve (2.42.0).
 var COACH_PHOTO_GONE = 'That photo did not send, and it is no longer on this phone. Take it again and send it.';
 
@@ -4251,7 +4267,7 @@ function paintCoachLive(mine, photo, acc) {
   var foods = coachFoods(acc.foods);
   if (foods.length) { said.foods = foods; said.day = said.day || BeastCore.todayLocal(); }
   var actions = keptCoachActions(acc.actions);
-  if (actions.length) said.actions = actions;
+  if (actions.length) { said.actions = actions; said.day = said.day || BeastCore.todayLocal(); }
   renderKeepingDraft();
 }
 
@@ -4284,7 +4300,7 @@ function finishCoachDone(mine, photo, acc) {
     if (photo && photo.data) said.fromPhoto = true;
     if (foods.length) { said.foods = foods; said.day = BeastCore.todayLocal(); }
     else delete said.foods;
-    if (actions.length) said.actions = actions;
+    if (actions.length) { said.actions = actions; said.day = said.day || BeastCore.todayLocal(); }
     else delete said.actions;
     state.coachPrevConversation = null;
     earnStart('coach', '', true);
@@ -4382,7 +4398,7 @@ function finishCoachJson(mine, photo, data) {
       var card = coachFoods(data.foods);
       if (card.length) { said.foods = card; said.day = BeastCore.todayLocal(); }
       var actions = keptCoachActions(data.actions);
-      if (actions.length) said.actions = actions;
+      if (actions.length) { said.actions = actions; said.day = said.day || BeastCore.todayLocal(); }
       state.coachLog.push(said);
       state.coachPrevConversation = null;
       earnStart('coach', '', true);   // quiet: a toast would sit over his reply
@@ -4839,13 +4855,26 @@ function coachOne(m) {
 
 function coachActionCards(m) {
   if (!m || !m.actions || !m.actions.length || !BeastCore.coachActionView) return '';
-  var day = m.day || BeastCore.todayLocal();
+  var today = BeastCore.todayLocal();
+  var day = m.day || today;
   return m.actions.map(function (a, i) {
+    // The dish was changed by hand (2.43.0): its numbers are not known, so
+    // it is not applied with the old dish's numbers.
+    if (a.edited && !a.applied) {
+      return '<div class="act off"><div class="at">Swap ' + esc(a.meal || 'meal') + '</div>' +
+        '<div class="as">' + esc(a.dish || '') + '</div>' +
+        (!m.viewOnly && !m.live && !a.asked && day === today
+          ? '<div class="abtn"><button class="volt" onclick="askCoachForCard(' + attr(jsq(m.id)) + ',' + i + ')">' + esc(COACH_CARD_ASK) + '</button></div>' : '') +
+        '<p class="why">' + esc(COACH_CARD_EDITED) + '</p></div>';
+    }
     var view;
     try { view = BeastCore.coachActionView(a, state.items, state.mealPicks, state.mealOverrides, day); }
     catch (e) { view = { title: 'Card', disabled: 'This card cannot be applied.' }; }
     if (!view) view = { title: 'Card', disabled: 'This card cannot be applied.' };
     var why = a.applied ? '' : (view.disabled || a.disabled || '');
+    // A card is for the day it was offered. Monday's "swap dinner" tapped on
+    // Wednesday changed Wednesday's dinner.
+    if (!a.applied && m.day && m.day !== today) why = COACH_CARD_OLD;
     var id = attr(jsq(m.id));
     if (view.compact || view.type === 'log_water') {
       var side = '';
@@ -4880,9 +4909,11 @@ function applyCoachCard(id, index) {
   var m = coachById(id);
   var a = m && m.actions && m.actions[index];
   if (!m || m.live || m.viewOnly || !a || a.applied) return;
+  var today = BeastCore.todayLocal();
+  if (a.edited || (m.day && m.day !== today)) { render(); return; }
   var result = BeastCore.applyCoachAction({
     items: state.items, mealOverrides: state.mealOverrides || {}, water: state.water || {}, picks: state.mealPicks || {}
-  }, a, BeastCore.todayLocal());
+  }, a, today);
   if (!result.ok) {
     a.disabled = result.reason || 'This card cannot be applied.';
     save();
@@ -4930,9 +4961,25 @@ function saveCoachEdit(id, index) {
   var dish = el ? String(el.value || '').replace(/\s+/g, ' ').trim().slice(0, 160) : '';
   if (!a || a.applied) { closeSheet(); return; }
   if (!dish) { toast('Name the dish first.'); return; }
-  a.dish = dish;
+  if (dish !== a.dish) {
+    // The calories and macros were the old dish's (2.43.0): "Burger" was
+    // logged at the salad's 450 calories.
+    a.dish = dish;
+    a.edited = true;
+    ['calories', 'protein', 'carbs', 'fat'].forEach(function (k) { delete a[k]; });
+  }
   save();
   closeSheet();
+  render();
+}
+
+// Asks for a card with real numbers for the dish they typed.
+function askCoachForCard(id, index) {
+  var m = coachById(id), a = m && m.actions && m.actions[index];
+  if (!m || !a || !a.edited || a.asked || coachBusy) return;
+  a.asked = true;
+  save();
+  return askCoach('What are the numbers if I swap ' + (a.meal || 'that meal') + ' to ' + a.dish + '?');
 }
 
 // Past chats exist only when this server answers /chats/list. A 404 is an
@@ -6912,11 +6959,16 @@ function foodTab() {
       var listed = plans && plan.show ? own : real;
       var label = (ticked ? 'Undo ' : 'Complete ') + (it.group || it.name);
       var canCheck = plans && canTick(today);
-      var rowAct = canCheck ? 'tickMeal(\'' + attr(it.id) + '\')' : 'toggleMealCard(\'' + attr(it.id) + '\')';
+      // A logged meal says "Press to edit" (Chris, 2026-12-09), so a press on
+      // it opens the meal. It used to untick it. The tick itself still unticks.
+      var rowAct = canCheck && !ticked ? 'tickMeal(\'' + attr(it.id) + '\')' : 'toggleMealCard(\'' + attr(it.id) + '\')';
       var mateInner = (!plans && !real.length)
         ? esc(W.nothingYet) + ' <span class="sep">\u00B7</span> <button class="textlink" onclick="event.stopPropagation();openFoodAdd(\'' + attr(it.id) + '\')">' + esc(W.logFoodInline) + '</button>'
         : mealEatenHtml(when, eaten);
-      return '<div class="mrow' + (plans && ticked ? ' ticked' : '') + (open ? ' mopen' : '') + '"><div class="mline">' +
+      // Late is judged the way Today judges it, so the two tabs agree.
+      var tickEntry = ticked ? BeastCore.entryFor(state.log, it.id, today) : null;
+      var lateTick = !!(tickEntry && tickEntry.done) && !BeastCore.isOnTime(it, tickEntry, today);
+      return '<div class="mrow' + (plans && ticked ? ' ticked' + (lateTick ? ' late' : '') : '') + (open ? ' mopen' : '') + '"><div class="mline">' +
         (plans
           ? (canTick(today)
             ? '<button class="mtick" aria-label="' + attr(label) + '" onclick="tickMeal(\'' + attr(it.id) + '\')">' + icon('check') + '</button>'
@@ -6925,6 +6977,7 @@ function foodTab() {
         '<div class="mhit" onclick="' + rowAct + '">' +
           '<span class="mname">' + esc(it.group || it.name) + '</span>' +
           '<span class="mate">' + mateInner + '</span>' +
+          (plans && ticked ? '<span class="mlogged">' + esc(W.mealLogged) + '</span>' : '') +
           '<button class="mchev" aria-label="' + attr((open ? 'Hide ' : 'Show ') + (it.group || it.name)) + '" onclick="event.stopPropagation();toggleMealCard(\'' + attr(it.id) + '\')">' + icon(open ? 'chevdown' : 'next') + '</button>' +
         '</div></div>' +
         (open ? '<div class="mdetail"><div class="sep"></div><div class="dtext">' +
@@ -6963,6 +7016,8 @@ var FOOD_WORDING = {
   else: 'Ate something else', more: 'Add another food', instead: 'You logged',
   extras: 'Snacks and extras', extra: 'Add a snack or extra', remove: 'Remove ',
   removeAsk: 'Remove this food from today?',
+  // Chris's wording, 2026-12-09. Shown on a meal that is logged.
+  mealLogged: 'Meal Logged. Press to edit.',
   addTitle: 'What did you eat?', inPlace: 'In place of ', asExtra: 'A snack or extra, on top of your meals.',
   searchPh: 'Search foods', search: 'Search', searching: 'Searching\u2026',
   none: 'Nothing found. Try other words, or enter it yourself.',
@@ -7024,6 +7079,8 @@ var FOOD_WORDING = {
   needRecipe: 'Give the recipe a name, at least one ingredient, and how many servings it makes.',
   recipeBig: 'That is more than one serving can hold. Check the number of servings.',
   recipeSaved: 'Recipe saved', removeRecipeAsk: 'Remove this recipe? Food you already logged stays.',
+  // DRAFT wording, for Chris to approve (2.43.0). Modelled on the two above.
+  removeMyFoodAsk: 'Remove this food from your list? Food you already logged stays.',
   servingOf: 'serving of ', servingsOf: ' servings',
   photoAdd: 'Add a photo of your meal', photoReady: 'Photo ready to send. It goes to the AI (Anthropic) for this reply and is not kept after.',
   photoDrop: 'Remove the photo', photoText: 'Here is a photo of what I ate.', photoSent: 'Photo sent',
@@ -7130,11 +7187,18 @@ function keepMyFood(raw) {
 // Foods typed in by hand, gathered once from older logs. The log itself is not changed.
 function migrateMyFoods() {
   if (!state) return;
+  /* Once only (2.43.0). This ran every time the app opened and swept in
+     every food with numbers of its own: recipes and the coach's estimates
+     as well as what was typed by hand. So the list filled with things never
+     entered, and a food taken off it would have come straight back. */
+  if (state.myFoodsGathered) return;
+  var recipeKeys = {};
+  (state.recipes || []).forEach(function (r) { var f = r && BeastCore.cleanFood(r.food); if (f) recipeKeys[f.key] = true; });
   var seen = {}, out = [], before = (state.myFoods || []).length;
   function add(raw) {
     var food = BeastCore.cleanFood(raw);
     if (!food || food.src !== 'own' || BeastCore.isPlanFood(food)) return;
-    if (seen[food.key]) return;
+    if (seen[food.key] || recipeKeys[food.key]) return;
     seen[food.key] = true;
     out.push(food);
   }
@@ -7149,12 +7213,14 @@ function migrateMyFoods() {
     });
   });
   state.myFoods = out;
+  state.myFoodsGathered = true;
   // Written on its own. save() would also send the day's numbers, and this
   // runs while the app is opening, before the client has done anything.
   if (out.length !== before) persist();
 }
-function plusRow(name, sub, click, label) {
+function plusRow(name, sub, click, label, removeClick) {
   return '<div class="fitem"><div class="fn"><b>' + esc(name) + '</b><small>' + esc(sub) + '</small></div>' +
+    (removeClick ? '<button class="x" aria-label="' + attr(FOOD_WORDING.remove + name) + '" onclick="' + removeClick + '">\u00D7</button>' : '') +
     '<button class="plus" aria-label="' + attr(label) + '" onclick="' + click + '">' + icon('plus') + '</button></div>';
 }
 function historyTab() {
@@ -7178,7 +7244,7 @@ function mealsTab() {
     if (!foods.length) return '';
     var t = savedMealTotal(foods);
     var sub = foods.length + (foods.length === 1 ? W.foodWord : W.foodsWord) + ' \u00B7 ' + t.calories + ' cal, ' + t.protein + ' g protein';
-    return plusRow(m.name, sub, 'logSavedMeal(' + i + ')', 'Add ' + m.name);
+    return plusRow(m.name, sub, 'logSavedMeal(' + i + ')', 'Add ' + m.name, 'removeSavedMeal(' + i + ')');
   }).join('');
   return '<div class="sheettiles"><button class="sheettile" onclick="openMealSave(' + mealCall(id) + ')">' + icon('plus') + esc(W.createMeal) + '</button>' +
     '<button class="sheettile" onclick="copyPreviousMeal()">' + icon('history') + esc(W.copyPrev) + '</button></div>' +
@@ -7194,7 +7260,7 @@ function recipesTab() {
     var food = r && BeastCore.cleanFood(r.food);
     if (!food || !food.own) return '';
     var sub = (Number(r.servings) || 0) + ' servings \u00B7 ' + Math.round(food.own.calories) + ' cal' + W.perServingShort + ', ' + Math.round(food.own.protein) + ' g protein';
-    return plusRow(food.name, sub, 'logRecipeNow(' + i + ')', 'Add ' + food.name);
+    return plusRow(food.name, sub, 'logRecipeNow(' + i + ')', 'Add ' + food.name, 'removeRecipe(' + i + ')');
   }).join('');
   return '<div class="sheettiles"><button class="sheettile" onclick="openRecipe(true)">' + icon('plus') + esc(W.createRecipe) + '</button></div>' +
     '<div class="sheetlist"><div class="lhead"><span>' + esc(W.yourRecipesHead) + '</span></div>' + rows + '</div>';
@@ -7209,10 +7275,17 @@ function foodsTab() {
   var rows = (state.myFoods || []).map(function (raw, i) {
     var food = BeastCore.cleanFood(raw);
     if (!food || !food.own) return '';
-    return plusRow(food.name, '1 serving \u00B7 ' + calBits(food.own), 'logMyFood(' + i + ')', 'Add ' + food.name);
+    return plusRow(food.name, '1 serving \u00B7 ' + calBits(food.own), 'logMyFood(' + i + ')', 'Add ' + food.name, 'removeMyFood(' + i + ')');
   }).join('');
   return '<div class="sheettiles"><button class="sheettile" onclick="openFoodOwn()">' + icon('plus') + esc(W.createFood) + '</button></div>' +
     '<div class="sheetlist"><div class="lhead"><span>' + esc(W.myFoodsHead) + '</span></div>' + rows + '</div>';
+}
+// Off the list only. Anything logged from it stays in the days it was logged.
+function removeMyFood(i) {
+  if (!confirm(FOOD_WORDING.removeMyFoodAsk)) return;
+  state.myFoods = (state.myFoods || []).filter(function (f, k) { return k !== i; });
+  save();
+  openFoodAdd(foodCtx.meal, true);
 }
 function logMyFood(i) {
   var food = BeastCore.cleanFood((state.myFoods || [])[i]);
@@ -7496,7 +7569,7 @@ function openFoodAmount(food, qty, unit, pick) {
   var preview = portionOpen(food, qty, unit, pick);
   if (!preview) return;
   var choices = BeastCore.foodPortionChoices(food);
-  foodPicked = { food: food, key: preview.choice.key, qty: preview.qty, preview: preview };
+  foodPicked = { food: food, key: preview.choice.key, qty: preview.qty, preview: preview, bad: false };
   var note = !food.per100 ? '' : (food.src === 'off' ? W.portionNoteOff : W.portionNote);
   var dest = foodDestName();
   var addLabel = foodCtx.edit || recipeMode ? W.save : (W.addTo + dest);
@@ -7514,7 +7587,8 @@ function openFoodAmount(food, qty, unit, pick) {
     '<div class="amtlabel">' + esc(W.howMany) + '</div>' +
     '<div class="stepper">' +
       '<button class="step" aria-label="' + attr(W.less) + '" onclick="stepFoodQty(-1)">\u2212</button>' +
-      '<span class="stepval" id="food-qty">' + esc(BeastCore.portionQtyText(preview.qty)) + '</span>' +
+      '<input class="stepval" id="food-qty" inputmode="decimal" autocomplete="off" maxlength="7" aria-label="' + attr(W.howMany) + '"' +
+        ' value="' + attr(BeastCore.portionQtyText(preview.qty)) + '" oninput="typeFoodQty(this.value)" onfocus="this.select()" onblur="settleFoodQty()">' +
       '<button class="step" aria-label="' + attr(W.moreAmt) + '" onclick="stepFoodQty(1)">+</button>' +
       half +
     '</div>' +
@@ -7532,7 +7606,9 @@ function paintFoodAmount() {
   if (!preview) return;
   foodPicked.preview = preview;
   var q = document.getElementById('food-qty');
-  if (q) q.textContent = BeastCore.portionQtyText(preview.qty);
+  // While they are typing, the box is theirs: "1." must not snap to "1".
+  if (q && !foodPicked.typing) q.value = BeastCore.portionQtyText(preview.qty);
+  if (q) q.className = 'stepval';
   var eq = document.getElementById('food-eq');
   if (eq) eq.textContent = preview.sizeLine || '';
   var mac = document.getElementById('food-macros');
@@ -7547,21 +7623,52 @@ function setFoodChoice(key) {
   if (!choice) return;
   openFoodAmount(foodPicked.food, choice.qty, choice.key === 'g' || choice.key === 'oz' ? choice.key : 'serving', { key: choice.key, qty: choice.qty });
 }
-function stepFoodQty(dir) {
-  if (!foodPicked) return;
+function foodChoiceNow() {
   var choice = null;
-  BeastCore.foodPortionChoices(foodPicked.food).forEach(function (c) { if (c.key === foodPicked.key) choice = c; });
+  if (foodPicked) BeastCore.foodPortionChoices(foodPicked.food).forEach(function (c) { if (c.key === foodPicked.key) choice = c; });
+  return choice;
+}
+function stepFoodQty(dir) {
+  var choice = foodChoiceNow();
   if (!choice) return;
-  var next = Math.round((Number(foodPicked.qty) + dir * choice.step) * 100) / 100;
-  if (next < choice.min) next = choice.min;
-  if (!BeastCore.foodPortionPreview(foodPicked.food, choice.key, next)) return;
+  var next = BeastCore.stepPortionQty(choice, foodPicked.qty, dir);
+  if (next === null || !BeastCore.foodPortionPreview(foodPicked.food, choice.key, next)) return;
   foodPicked.qty = next;
+  foodPicked.bad = false;
+  foodPicked.typing = false;
   paintFoodAmount();
+}
+/* An exact amount, typed (2.43.0). The numbers follow as it is typed. What
+   is not an amount (blank, zero, out of range) marks the box and blanks the
+   numbers, and Save will not take it. */
+function typeFoodQty(text) {
+  var choice = foodChoiceNow();
+  if (!choice) return;
+  var n = BeastCore.parsePortionQty(text, choice);
+  foodPicked.typing = true;
+  if (n === null || !BeastCore.foodPortionPreview(foodPicked.food, choice.key, n)) {
+    foodPicked.bad = true;
+    var q = document.getElementById('food-qty');
+    if (q) q.className = 'stepval bad';
+    ['food-eq', 'food-macros', 'food-more'].forEach(function (id) { var el = document.getElementById(id); if (el) el.textContent = ''; });
+    return;
+  }
+  foodPicked.bad = false;
+  foodPicked.qty = n;
+  paintFoodAmount();
+}
+// Leaving the box: a good amount is written the tidy way ("1." becomes "1").
+function settleFoodQty() {
+  if (!foodPicked) return;
+  foodPicked.typing = false;
+  if (!foodPicked.bad) paintFoodAmount();
 }
 function setFoodHalf() {
   if (!foodPicked) return;
   if (!BeastCore.foodPortionPreview(foodPicked.food, foodPicked.key, 0.5)) return;
   foodPicked.qty = 0.5;
+  foodPicked.bad = false;
+  foodPicked.typing = false;
   paintFoodAmount();
 }
 // "Fiber 4 g · Sugar 1 g · Sodium 120 mg" for the extras a food lists, or ''.
@@ -7634,16 +7741,6 @@ function savedMealTotal(foods) {
   ['calories', 'protein', 'carbs', 'fat'].forEach(function (k) { t[k] = Math.round(t[k]); });
   return t;
 }
-function savedMealList() {
-  var W = FOOD_WORDING, rows = (state.savedMeals || []).map(function (m, i) {
-    var foods = savedMealFoods(m);
-    if (!foods.length) return '';
-    return '<div class="mealpick"><button class="go" onclick="logSavedMeal(' + i + ')"><b>' + esc(m.name) + '</b><small>' +
-      esc((foods.length === 1 ? W.oneFood : foods.length + W.manyFoods) + ' \u00B7 ' + BeastCore.macroLine(savedMealTotal(foods))) + '</small></button>' +
-      '<button class="x" aria-label="' + attr(W.removeMeal + m.name) + '" onclick="removeSavedMeal(' + i + ')">\u00D7</button></div>';
-  }).join('');
-  return rows ? '<div class="mealpicks"><h3>' + esc(W.yourMeals) + '</h3>' + rows + '</div>' : '';
-}
 function logSavedMeal(i) {
   var foods = savedMealFoods((state.savedMeals || [])[i]), n = 0;
   foods.forEach(function (f) { if (putFood(f.food, f.qty, f.unit)) n++; });
@@ -7656,7 +7753,7 @@ function removeSavedMeal(i) {
   if (!confirm(FOOD_WORDING.removeMealAsk)) return;
   state.savedMeals = (state.savedMeals || []).filter(function (m, k) { return k !== i; });
   save();
-  openFoodAdd(foodCtx.meal);
+  openFoodAdd(foodCtx.meal, true);
 }
 /* The foods logged today under one planned meal, or as extras when mealId is
    empty, as a saved meal's foods. The log keeps a food's numbers and not the
@@ -7696,7 +7793,9 @@ function saveMealDraft() {
 }
 function saveFood() {
   var p = foodPicked, W = FOOD_WORDING;
-  var preview = p && BeastCore.foodPortionPreview(p.food, p.key, p.qty);
+  // What is in the box is what is saved: a typed amount that is not an
+  // amount is refused, never swapped for the last good one.
+  var preview = p && !p.bad && BeastCore.foodPortionPreview(p.food, p.key, p.qty);
   if (!preview) { toast(W.needAmount); return; }
   var pick = { key: preview.choice.key, qty: preview.qty };
   if (recipeMode && recipeDraft) {
@@ -7733,10 +7832,10 @@ function openFoodEdit(id) {
   BeastCore.dayFoods(state.foodLog, foodDay()).forEach(function (e) { if (e.id === id) entry = e; });
   var f = entry && foodOfEntry(entry);
   if (!f) return;
-  var rec = null;
-  (state.foods || []).forEach(function (r) { if (!rec && r && r.food && r.food.key === entry.key) rec = r; });
   foodCtx = { meal: entry.meal || '', edit: id };
-  openFoodAmount(f.food, f.qty, f.unit, rec && rec.pick);
+  // This entry's own serving and count (2.43.0), not the amount last used
+  // for the food anywhere: breakfast's 1 banana opened at 2 and saved as 2.
+  openFoodAmount(f.food, f.qty, f.unit, BeastCore.entryPortionPick(f.food, { qty: f.qty, unit: f.unit, amount: entry.amount }));
 }
 function replaceFoodEntry(id, food, qty, unit, amount, pick) {
   var day = foodDay(), list = (state.foodLog || {})[day], done = false;
@@ -7910,25 +8009,11 @@ function saveRecipe() {
   toast(W.recipeSaved);
   openFoodAmount(food, 1, 'serving');
 }
-function recipeList() {
-  var W = FOOD_WORDING, rows = (state.recipes || []).map(function (r, i) {
-    var food = r && BeastCore.cleanFood(r.food);
-    if (!food) return '';
-    return '<div class="mealpick"><button class="go" onclick="pickRecipe(' + i + ')"><b>' + esc(food.name) + '</b><small>' +
-      esc(W.perServing + BeastCore.macroLine(food.own)) + '</small></button>' +
-      '<button class="x" aria-label="' + attr(W.remove + food.name) + '" onclick="removeRecipe(' + i + ')">\u00D7</button></div>';
-  }).join('');
-  return rows ? '<div class="mealpicks"><h3>' + esc(W.yourRecipes) + '</h3>' + rows + '</div>' : '';
-}
-function pickRecipe(i) {
-  var r = (state.recipes || [])[i], food = r && BeastCore.cleanFood(r.food);
-  if (food) openFoodAtLast(food);
-}
 function removeRecipe(i) {
   if (!confirm(FOOD_WORDING.removeRecipeAsk)) return;
   state.recipes = (state.recipes || []).filter(function (r, k) { return k !== i; });
   save();
-  openFoodAdd(foodCtx.meal);
+  openFoodAdd(foodCtx.meal, true);
 }
 function openFoodOwn() {
   var W = FOOD_WORDING;

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.43.0: type an amount, remove saved foods, exact cards
+
+- **An exact amount can be typed.** Tap the number on the amount sheet. 5 g, 137 g and half an ounce can be logged. The − and + buttons stay and keep their own steps. What is not an amount is marked and not saved (`parsePortionQty`, `stepPortionQty`).
+- **Changing a logged food opens on its own amount** (`entryPortionPick`). It opened on the amount last used for that food anywhere.
+- **Saved meals, recipes and your own foods can be removed**, with a × on each row. Food already logged stays. The three unreachable list functions are gone.
+- **My Foods is gathered once.** It was rebuilt from the food log every time the app opened, which filled it with recipes and coach estimates, and would have brought a removed food back. Recipes are no longer gathered into it.
+- **Undo on a water card takes back only what the card added.** It restored the whole water record from before the card.
+- **A card belongs to the day it was offered.** On a later day it cannot be applied.
+- **Changing the dish on a swap card drops the old numbers.** The card is no longer applied with them. A button asks the coach for the numbers.
+- **A logged meal on the Food tab takes the colour Today gives it.** The done colour when it was ticked on time, the late colour when it was ticked late: the name, the tick and the edge. It was grey with a red tick. A rule test holds the two tabs together. The row says "Meal Logged. Press to edit." (the owner's wording), and a press on a logged meal now opens it. It used to untick it; the tick itself still unticks.
+- DRAFT wording, for the owner: the three card lines and the My Foods remove question.
+
 ## 2.42.0: one rule for a meal
 
 Rule change, approved by the owner on 2026-12-09: logging food under a meal ticks the meal.
