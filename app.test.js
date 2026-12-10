@@ -3376,7 +3376,7 @@ test('rule: with planned meals off, a meal with food logged shows done or late o
   // Food logged in the meal's place, then the meal ticked on time.
   A.state.foodLog = A.state.foodLog || {};
   A.state.foodLog[TODAY] = [C.foodEntry(food(A, FOODS.oats), 1, 'serving', { meal: meal, id: 'f1' })];
-  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, 'index.html'), 'utf8'), /\.mate \{[^}]*font-size: 15px/, 'the eaten line is 15px');
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, 'index.html'), 'utf8'), /\.mate \{[^}]*font-size: 17px/, 'the eaten line is 17px');
   A.T.clock.t = at(7, 30);
   A.tickMeal(meal);
   assert.strictEqual(done(A, meal, TODAY), true);
@@ -3530,6 +3530,34 @@ test('rule: the rank you hold is drawn as a full row on Ranks and points', async
   A.T.run('openRanks()');
   assert.match(A.T.sheet(), /class="rung cur"/);
   assert.match(text(A.T.sheet()), /you are here/);
+});
+
+test('rule: the way out of a page is one yellow button pinned to the bottom', async () => {
+  // Chris, 2026-12-10: a close or back button must stand out. It was grey on
+  // Ranks and points and at the end of a long scroll.
+  assert.match(HTML, /\.sheetexit \{\s*position: sticky; bottom: 0;/);
+  const A = await open('day1Token');
+  A.T.run('openRanks()');
+  assert.match(A.T.sheet(), /<div class="sheetexit"><button class="btn" onclick="closeSheet\(\)">Close<\/button><\/div>/);
+  // No page closes on a grey Close, Done or Back.
+  assert.doesNotMatch(HTML, /class="btn sec"[^>]*onclick="closeSheet\(\)">(Close|Done|Back)</);
+  assert.doesNotMatch(HTML, /class="btn sec lookback"/);
+  // A past chat goes back from the bottom, and Past chats closes from the bottom.
+  assert.match(HTML, /<div class="sheetfoot"><button class="btn" onclick="openPastChats\(\)">Back<\/button><\/div>/);
+  assert.match(HTML, /<button class="btn" onclick="closeSheet\(\)">Close<\/button><\/div><\/div>',/);
+  // The goal-card chat has its way back where the tab bar would be.
+  assert.match(HTML, /<div class="lookbar"><div class="in"><button class="btn" onclick="backToGoals\(\)">/);
+});
+
+test('rule: nothing a client reads is smaller than 13px, and nothing they tap is under 44', () => {
+  // Chris, 2026-12-10: many clients are older and cannot read small type.
+  const css = HTML.slice(0, HTML.indexOf('</style>'));
+  const sizes = (css.match(/font-size:\s*[0-9.]+px/g) || []).map(m => parseFloat(m.replace(/[^0-9.]/g, '')))
+    .concat((css.match(/font:\s*[0-9]{3}\s+[0-9.]+px/g) || []).map(m => parseFloat(m.replace(/^font:\s*[0-9]{3}\s+/, ''))));
+  assert.ok(sizes.length > 200, 'the sizes were found: ' + sizes.length);
+  assert.ok(Math.min.apply(null, sizes) >= 13, 'smallest type is ' + Math.min.apply(null, sizes) + 'px');
+  assert.match(css, /\.pastsheet \.phead \.x \{ width: 44px; height: 44px;/);
+  assert.match(css, /\.hbtn \{\s*flex: 0 0 auto; align-self: flex-start; width: 44px; height: 44px;/);
 });
 
 test('rule: a question half typed is kept until it is sent', async () => {

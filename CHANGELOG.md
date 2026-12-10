@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.46.0: easier to read and easier to get around
+
+Many clients are older. Small type was hard to read and the way out of a page was easy to miss.
+
+- **The way out of a page is one yellow button, pinned to the bottom of the screen.** It was grey on Ranks and points and on other pages, and sat below a long scroll. The word says what it does: Close for a page that was only read, Done after a change, Back when it returns to the page before. A Cancel or "Not yet" beside a main action stays grey, so the action keeps the colour.
+- **Past chats closes from the bottom.** Close is the yellow button; "Start a new chat" sits above it in grey. A past chat has Back at the bottom, not small text at the top.
+- **The chat opened from a goal card** has "Back to your goals" where the tab bar would be, in yellow.
+- **Bigger type.** Every size of 17px and under is 2px larger, and 18px and 19px are 1px larger. Nothing a client reads is under 13px; the smallest was 10px.
+- **Bigger buttons.** Every small control is at least 44 points across or tall, Apple's minimum for a finger.
+- **A small arrow marks a line that opens a page:** the rank bar on Today and "How scoring works" under the checklist.
+- The food page's tab row sizes each tab to its word, and the header's date line stays on one row.
+- No change to scoring, to what is sent to the server, or to anything the dashboard reads.
+
 ## 2.45.3: full-screen pages clear the status bar, and the rank row is a row again
 
 - **A full-screen page keeps clear of the status bar.** Past chats, a past chat and the food pages sat under the clock, which hid the title and the close button. The page's own top padding now leaves the room.
