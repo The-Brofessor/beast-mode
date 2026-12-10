@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.45.3: full-screen pages clear the status bar, and the rank row is a row again
+
+- **A full-screen page keeps clear of the status bar.** Past chats, a past chat and the food pages sat under the clock, which hid the title and the close button. The page's own top padding now leaves the room.
+- **Past chats has no drag handle.** The page cannot be dragged down. A long chat title holds to two lines and ends in "…".
+- **Ranks and points draws the rank you hold as a full row.** The typing cursor in a live reply shared a style name with that row, and its rule made the row 2 pixels wide and blinking. The cursor has its own name.
+- No change to scoring, to what is sent to the server, or to anything the dashboard reads. The version moves so installed apps fetch the new page.
+
 ## 2.45.2: the Brofessor tab holds its place
 
 - **The tab opens at the last reply,** just under the header, and at the top when there is no reply yet. It opened at the first message. The chat opened from a goal card does the same.

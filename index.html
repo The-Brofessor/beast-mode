@@ -403,7 +403,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .sheetlist .lhead { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin: 0 2px 2px; display: flex; justify-content: space-between; gap: 8px; }
 .sheetlist .lhead em { font-style: normal; letter-spacing: .02em; font-weight: 600; text-transform: none; }
 .modal.foodsheet { overflow: hidden; padding: 0; background: var(--bg); }
-.modal.foodsheet > div { background: var(--bg); border-radius: 0; margin: 0; max-width: none; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+.modal.foodsheet > div { background: var(--bg); border-radius: 0; margin: 0; max-width: none; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom)); }
 .modal.foodsheet .sheetscroll { flex: 1 1 auto; overflow-y: auto; }
 .modal.foodsheet .sheetfoot { flex: 0 0 auto; margin-top: 0; padding-top: 12px; border-top: 1px solid var(--line); }
 /* Recent foods and saved meals. Hidden by the page when there are none.
@@ -1203,7 +1203,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
   background: var(--surface2); color: var(--text); display: grid; place-items: center;
 }
 .hbtn .i { width: 18px; height: 18px; }
-.cur { display: inline-block; width: 2px; height: 1em; margin-left: 2px; background: var(--acc); vertical-align: text-bottom; animation: curblink 1s steps(1) infinite; }
+.typecur { display: inline-block; width: 2px; height: 1em; margin-left: 2px; background: var(--acc); vertical-align: text-bottom; animation: curblink 1s steps(1) infinite; }
 @keyframes curblink { 50% { opacity: 0; } }
 .act {
   background: var(--surface); border: 1.5px solid color-mix(in srgb, var(--acc) 55%, var(--line));
@@ -1226,7 +1226,6 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
 .act.small .sl span { font-size: 14.5px; font-weight: 600; }
 .act.off { border-color: var(--line); }
 .pastsheet { display: flex; flex-direction: column; min-height: 100%; }
-.pastsheet .grab { width: 40px; height: 5px; border-radius: 5px; background: var(--line); margin: 2px auto 12px; }
 .pastsheet .phead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pastsheet .phead b { font: 700 28px/1 var(--display); letter-spacing: .03em; text-transform: uppercase; }
 .pastsheet .phead .x { width: 34px; height: 34px; border-radius: 50%; background: var(--surface2); color: var(--text2); display: grid; place-items: center; }
@@ -1241,7 +1240,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
 .pastsheet .pitem .pi { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; background: var(--surface2); color: var(--acc-ink); display: grid; place-items: center; }
 .pastsheet .pitem .pi .i { width: 16px; height: 16px; }
 .pastsheet .pitem .pn { flex: 1; min-width: 0; }
-.pastsheet .pitem .pn b { display: block; font-size: 15.5px; font-weight: 600; }
+.pastsheet .pitem .pn b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15.5px; font-weight: 600; line-height: 1.3; }
 .pastsheet .pitem .pn small { display: block; font-size: 12.5px; color: var(--text2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pastsheet .pitem .chev { width: 18px; height: 18px; color: var(--text3); flex: 0 0 auto; }
 .pastsheet .sheetfoot .btn { margin: 0; }
@@ -1268,7 +1267,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.45.2';
+var BUILT_AGAINST = '2.45.3';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -4923,7 +4922,7 @@ function coachOne(m) {
   var cls = mine ? 'me' + (!view && m.unsent ? ' unsent' : '') : (BeastCore.replyBlocks ? 'coach rich' : 'coach');
   var inner = mine
     ? esc(m.content) + (m.photo && !m.unsent ? '<span class="ph">' + esc(FOOD_WORDING.photoSent) + '</span>' : '')
-    : coachText(m.content) + (m.live ? '<span class="cur"></span>' : '');
+    : coachText(m.content) + (m.live ? '<span class="typecur"></span>' : '');
   var bubble = '<div class="bubble ' + cls + '">' + inner + '</div>';
   if (mine && m.unsent && !view && !coachRefused[m.id]) bubble += '<button class="unsent" onclick="retryCoach(' + attr(jsq(m.id)) + ')">Didn\'t send \u00B7 Retry</button>';
   if (mine) return bubble;
@@ -5079,7 +5078,6 @@ function showPastSheet(mode, inner) {
   }
   showSheet(
     '<div class="pastsheet"><div class="sheetscroll">' +
-      '<div class="grab"></div>' +
       '<div class="phead"><b>Past chats</b><button class="x" aria-label="Close" onclick="closeSheet()">' + icon('x') + '</button></div>' +
       '<div class="psearch">' + icon('search') +
         '<input id="past-q" placeholder="Search past chats" value="' + attr(pastFilter) + '" oninput="filterPastChats()"></div>' +

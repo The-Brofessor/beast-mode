@@ -3508,6 +3508,30 @@ test('rule: the chat header keeps clear of the status bar and does not move when
   assert.match(HTML, /<div class="whotop"><b>The Brofessor<\/b>' \+\s*coachMeterHtml\(\) \+ pastBtn \+ '<\/div>/);
 });
 
+test('rule: a full-screen page keeps clear of the status bar', () => {
+  // Past chats, a past chat and the food sheets cover the whole screen, so
+  // the room for the clock is their own top padding. Without it the title
+  // and the close button sat under the clock (Chris's iPhone, 2026-12-10).
+  assert.match(HTML, /\.modal\.foodsheet > div \{[^}]*padding: calc\(12px \+ env\(safe-area-inset-top\)\) 16px calc\(12px \+ env\(safe-area-inset-bottom\)\); \}/);
+  // A full-screen page cannot be dragged down, so it shows no drag handle.
+  assert.doesNotMatch(HTML, /class="grab"/);
+  // A long chat title ends in "…" after two lines; it is never cut mid-row.
+  assert.match(HTML, /\.pastsheet \.pitem \.pn b \{[^}]*-webkit-line-clamp: 2;/);
+});
+
+test('rule: the rank you hold is drawn as a full row on Ranks and points', async () => {
+  // The typing cursor in a live reply was also named "cur", and its rule made
+  // the current rank's row 2 pixels wide and blinking (Chris's iPhone,
+  // 2026-12-10). The cursor has its own name, and no bare ".cur" rule exists.
+  assert.doesNotMatch(HTML, /^\.cur\s*[{,]/m);
+  assert.match(HTML, /^\.typecur \{/m);
+  assert.match(HTML, /<span class="typecur"><\/span>/);
+  const A = await open('day1Token');
+  A.T.run('openRanks()');
+  assert.match(A.T.sheet(), /class="rung cur"/);
+  assert.match(text(A.T.sheet()), /you are here/);
+});
+
 test('rule: a question half typed is kept until it is sent', async () => {
   const A = await open('day1Token');
   await tap(A, "go('coach')");
