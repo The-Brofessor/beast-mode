@@ -3465,3 +3465,125 @@ test('2.45.0: the app keeps ended items beside the plan and scores past days wit
   assert.ok(!/state\.items\s*=\s*scored\(\)/.test(page));
   assert.ok(!/state\.items\s*=\s*state\.items\.concat\(state\.past/.test(page));
 });
+
+test('rule: the Brofessor tab opens at the last reply, under the header, and at the top when there is none', async () => {
+  const A = await open('mid');
+  A.T.run(`
+    var __ys = [], __rows = [];
+    window.scrollTo = function (x, y) { __ys.push(y); };
+    window.scrollY = 0;
+    var __qsa = document.querySelectorAll;
+    document.querySelectorAll = function (sel) {
+      return sel === '#coach-log .crow.wide' ? __rows : __qsa.apply(document, arguments);
+    };
+    document.querySelector = function (sel) {
+      return sel === '.coachhead' ? { getBoundingClientRect: function () { return { height: 72 }; } } : null;
+    };
+  `);
+  // Two replies on the screen: the second one decides.
+  A.T.run(`__rows = [
+    { getBoundingClientRect: function () { return { top: 300 }; } },
+    { getBoundingClientRect: function () { return { top: 1500 }; } }
+  ];`);
+  A.go('coach'); await A.T.settle();
+  assert.strictEqual(A.T.run('__ys[__ys.length - 1]'), 1500 - 72 - 8);
+  // No reply yet: the top, where the opening line is.
+  A.go('today'); await A.T.settle();
+  A.T.run('__rows = []; __ys = [];');
+  A.go('coach'); await A.T.settle();
+  assert.strictEqual(A.T.run('__ys[__ys.length - 1]'), 0);
+  // Any other tab still opens at its top.
+  A.T.run('__rows = [{ getBoundingClientRect: function () { return { top: 900 }; } }]; __ys = [];');
+  A.go('food'); await A.T.settle();
+  assert.strictEqual(A.T.run('__ys.join()'), '0');
+});
+
+test('rule: the chat header keeps clear of the status bar and does not move when the chat scrolls', () => {
+  // The header is sticky at the top, so the room for the status bar is its
+  // own padding. Room on the wrapper let it slide up under the clock.
+  assert.match(HTML, /#root > \.wrap\.coachwrap:first-child \{ padding-top: 0; \}/);
+  assert.match(HTML, /\.coachhead \{ position: sticky; top: 0;/);
+  assert.match(HTML, /\.coachwrap \.coachhead \{ padding-top: calc\(12px \+ env\(safe-area-inset-top\)\); \}/);
+  // The meter and Past chats sit on the name's row, not beside the wording.
+  assert.match(HTML, /<div class="whotop"><b>The Brofessor<\/b>' \+\s*coachMeterHtml\(\) \+ pastBtn \+ '<\/div>/);
+});
+
+test('rule: a question half typed is kept until it is sent', async () => {
+  const A = await open('day1Token');
+  await tap(A, "go('coach')");
+  A.T.type('coach-input', 'How much water should I');
+  // Another tab and back: the words are still in the box.
+  await tap(A, "go('food')");
+  await tap(A, "go('coach')");
+  assert.strictEqual(A.T.el('coach-input').value, 'How much water should I');
+  // Written to the phone a moment after the last key, so it outlives the app closing.
+  A.T.runTimers();
+  assert.strictEqual(A.T.saved().coachDraft, 'How much water should I');
+  // Sent: the box and the kept copy are both empty.
+  await tap(A, 'askCoach()');
+  assert.strictEqual(A.T.state().coachDraft, '');
+  assert.strictEqual(A.T.el('coach-input').value, '');
+  assert.match(text(A.T.html()), /How much water should I/);
+  // A button's own question leaves what is being typed alone.
+  A.T.type('coach-input', 'Still typing this');
+  await A.askCoach('A question from a button');
+  await A.T.settle();
+  assert.strictEqual(A.T.state().coachDraft, 'Still typing this');
+  // Deleting the chats takes the kept words too.
+  assert.match(HTML, /state\.coachLog = \[\];\s*state\.coachDraft = '';/);
+});
+
+test('rule: a long chat draws its newest 40 messages, and a button brings back 40 more', async () => {
+  const A = await open('day1Token');
+  A.T.run(`
+    state.coachLog = [];
+    for (var i = 1; i <= 100; i++) state.coachLog.push({ id: 'm' + i, role: i % 2 ? 'user' : 'assistant', content: 'Message number ' + i + '.' });
+    save();
+  `);
+  await tap(A, "go('coach')");
+  const has = n => new RegExp('Message number ' + n + '\.').test(text(A.T.html()));
+  assert.ok(has(100) && has(61), 'the newest 40 are drawn');
+  assert.ok(!has(60), 'the 41st from the end is not');
+  assert.match(text(A.T.html()), /Show earlier messages/);
+  await tap(A, 'showEarlierChat()');
+  assert.ok(has(21) && !has(20), '40 more');
+  await tap(A, 'showEarlierChat()');
+  assert.ok(has(1), 'all of them');
+  assert.doesNotMatch(text(A.T.html()), /Show earlier messages/);
+  // Nothing is dropped from the phone by drawing fewer.
+  assert.strictEqual(A.T.state().coachLog.length, 100);
+  // Coming back to the tab starts at the newest 40 again.
+  await tap(A, "go('today')");
+  await tap(A, "go('coach')");
+  assert.ok(!has(60));
+});
+
+test('rule: when a reply lands the screen goes to its first line, unless the client scrolled or it did not send', async () => {
+  const A = await open('day1Token');
+  await tap(A, "go('coach')");
+  A.T.run(`
+    var __ys = [];
+    window.scrollTo = function (x, y) { __ys.push(y); };
+    document.body.scrollHeight = 5000;
+    var __qsa2 = document.querySelectorAll;
+    document.querySelectorAll = function (sel) {
+      return sel === '#coach-log .crow.wide' ? [{ getBoundingClientRect: function () { return { top: 1200 }; } }] : __qsa2.apply(document, arguments);
+    };
+    document.querySelector = function (sel) {
+      return sel === '.coachhead' ? { getBoundingClientRect: function () { return { height: 100 }; } } : null;
+    };
+  `);
+  A.T.type('coach-input', 'One');
+  await tap(A, 'askCoach()');
+  A.T.runTimers();
+  assert.strictEqual(A.T.run('__ys[0]'), 5000, 'the question is on screen when it is sent');
+  assert.strictEqual(A.T.run('__ys[__ys.length - 1]'), 1200 - 100 - 8, 'then the first line of the reply');
+  // The client scrolled while he was answering: the screen is left alone.
+  A.T.run('__ys = []; endCoachTurn(); coachTouched = true; endCoachTurn();');
+  A.T.runTimers();
+  assert.strictEqual(A.T.run('__ys.length'), 1);
+  // A question that did not send: the end, where Retry is.
+  A.T.run("__ys = []; coachTouched = false; state.coachLog.push({ id: 'u9', role: 'user', content: 'Lost', unsent: true }); endCoachTurn();");
+  A.T.runTimers();
+  assert.strictEqual(A.T.run('__ys[__ys.length - 1]'), 5000);
+});
