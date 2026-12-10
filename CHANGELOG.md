@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.45.0: a day that is over is judged by the plan it had
+
+- **Moving a training day no longer rewrites the past.** A plan update that moved an exercise to another day made every earlier day owe it on the new day. Finished days turned to missed and the streak ended (Chris, 2026-12-09). An item kept across an update now carries the schedule it had (`was`: days, frequency, streak flag, optional flag, each until a date), written on the phone by `keepSchedule` and read by `scheduleOn`. Days before the update keep what they owed. The day of the update and later follow the new plan.
+- The same holds for an item that becomes a streak item or stops being optional.
+- **A removed item keeps earning for the days it was on the plan.** A plan update that dropped an item took its past points with it, and dropping the oldest item moved the start of the plan. The phone now keeps a dropped item as ended (`state.past`, `endedAt`, written by `retire`). It is gone from today and every day after, and is never in the perfect week. Anything in the app that scores or shows a day by its date reads the plan plus the ended items (`scored()`); everything else reads the plan as it is now.
+- A plan link never carries either record. Days already re-judged before this version are not restored. A first-time setup link still starts the phone clean.
+
 ## 2.44.0: a draft's plan block says why it cannot be read
 
 - `validateDraft` used to answer "That is not valid JSON" for every unreadable draft. It now says which: no plan block, a block that is cut off, or a mistake with the words around it. The result carries `fault` and `cut`. `draftFault` is exported. No change to the client app's screens.
