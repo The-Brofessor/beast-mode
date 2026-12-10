@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.45.1: the Food tab and Today show a meal the same way
+
+- **Planned meals off, Food tab:** a meal that is ticked and has food logged shows as done or late, with the filled tick and "Meal Logged. Press to edit.", as Today shows it. It showed as open. A tick with only the plan behind it stays hidden, as the plan is.
+- **Planned meals off, Today:** the meal card shows the meal's name, the totals of the food logged or "Nothing logged yet", and the food logged. The planned dish, its numbers, its notes and its swaps are hidden.
+- **Today lists each logged food on its own row** with its amount and numbers, as the Food tab does, in both switch positions. It was one line of names.
+- **The collapsed line on a Food tab meal is 15px** (was 12px). A long line wraps to a second row, between two numbers.
+- No change to scoring or to anything the dashboard reads. The version moves so installed apps fetch the new page.
+
 ## 2.45.0: a day that is over is judged by the plan it had
 
 - **Moving a training day no longer rewrites the past.** A plan update that moved an exercise to another day made every earlier day owe it on the new day. Finished days turned to missed and the streak ended (Chris, 2026-12-09). An item kept across an update now carries the schedule it had (`was`: days, frequency, streak flag, optional flag, each until a date), written on the phone by `keepSchedule` and read by `scheduleOn`. Days before the update keep what they owed. The day of the update and later follow the new plan.

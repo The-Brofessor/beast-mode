@@ -3363,6 +3363,87 @@ test('rule: a logged meal on the Food tab takes the colour Today gives it: done 
   assert.match(A.T.html(), /group-label[^"]*complete late[^"]*"[^>]*><b>Breakfast/, 'and Today says the same');
 });
 
+test('rule: with planned meals off, a meal with food logged shows done or late on the Food tab, as Today shows it', async () => {
+  const A = await open('day1Token');
+  const C = A.BeastCore, meal = idOf(A, 'Breakfast');   // due by 8am
+  const at = (h, m) => { const d = C.localToDate(TODAY); d.setHours(h, m, 0, 0); return d.getTime(); };
+  A.togglePlannedMeals();
+  assert.strictEqual(A.plannedMealsOn(), false);
+  A.go('food');
+  assert.ok(!A.T.html().includes('mrow ticked'), 'nothing logged: not done');
+  assert.ok(!A.T.html().includes('class="mtick"'));
+
+  // Food logged in the meal's place, then the meal ticked on time.
+  A.state.foodLog = A.state.foodLog || {};
+  A.state.foodLog[TODAY] = [C.foodEntry(food(A, FOODS.oats), 1, 'serving', { meal: meal, id: 'f1' })];
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, 'index.html'), 'utf8'), /\.mate \{[^}]*font-size: 15px/, 'the eaten line is 15px');
+  A.T.clock.t = at(7, 30);
+  A.tickMeal(meal);
+  assert.strictEqual(done(A, meal, TODAY), true);
+  A.go('food');
+  assert.match(A.T.html(), /class="mrow ticked"/, 'done, in the done colour');
+  assert.ok(A.T.html().includes('class="mtick"'), 'the filled tick shows');
+  assert.match(text(A.T.html()), /Meal Logged\. Press to edit\./);
+  A.go('today');
+  assert.match(A.T.html(), /group-label[^"]*complete(?! late)[^"]*"[^>]*><b>Breakfast/, 'and Today says the same');
+
+  // Today hides the plan too: no planned dish, no planned numbers, no swaps.
+  const dish = A.findItem(meal).name;
+  A.findItem(meal).detail.calories = 987;
+  A.go('today');
+  const openAll = () => (A.T.html().match(/toggleSection\([^)]*\)/g) || []).forEach(c => { if (!text(A.T.html()).includes('You logged')) A.T.click(c.replace(/&#39;/g, "'")); });
+  openAll();
+  assert.match(text(A.T.html()), /You logged/, 'what was logged shows on Today');
+  const row = C.mealFoods(A.state.foodLog, TODAY, meal)[0];
+  const todayRow = row.name + row.amount + ' · ' + C.macroLine(row);
+  assert.ok(text(A.T.html()).replace(/\s+/g, '').includes(todayRow.replace(/\s+/g, '')), 'the food, its amount and its numbers, as on the Food tab');
+  A.go('food'); A.toggleMealCard(meal);
+  assert.ok(text(A.T.html()).replace(/\s+/g, '').includes(todayRow.replace(/\s+/g, '')), 'the Food tab lists the same row');
+  A.toggleMealCard(meal); A.go('today');
+  assert.ok(!text(A.T.html()).includes(dish) || dish === 'Breakfast', 'the planned dish is hidden');
+  assert.doesNotMatch(text(A.T.html()), /987 calories/, 'the planned numbers are hidden');
+  assert.doesNotMatch(text(A.T.html()), /See swaps/);
+  A.togglePlannedMeals();
+  A.go('today');
+  assert.match(text(A.T.html()), /987 calories/, 'switched on, the plan is back');
+  A.togglePlannedMeals();
+
+  A.tickMeal(meal);          // untick
+  assert.strictEqual(done(A, meal, TODAY), false);
+  A.go('food');
+  assert.ok(!A.T.html().includes('mrow ticked'), 'unticked: not done, the food stays listed');
+  A.T.clock.t = at(12, 0);
+  A.tickMeal(meal);
+  A.go('food');
+  assert.match(A.T.html(), /class="mrow ticked late"/, 'ticked at noon: late');
+  A.go('today');
+  assert.match(A.T.html(), /group-label[^"]*complete late[^"]*"[^>]*><b>Breakfast/, 'and Today says the same');
+});
+
+test('rule: food logged from a meal on Today shows on the Food tab, planned meals on or off', async () => {
+  for (const off of [false, true]) {
+    const A = await open('day1Token');
+    const C = A.BeastCore, meal = idOf(A, 'Breakfast');
+    if (off) A.togglePlannedMeals();
+    A.go('today');
+    await tap(A, "openFoodFor('" + meal + "','" + TODAY + "')");
+    A.T.el('food-q').value = 'oats';
+    await tap(A, 'runFoodSearch()');
+    await tap(A, "pickFood('r',0)");
+    await tap(A, 'saveFood()');
+    const row = C.mealFoods(A.T.saved().foodLog, TODAY, meal)[0];
+    assert.ok(row, 'the food is in the log under the meal');
+    const squash = (t) => t.replace(/\s+/g, '');
+    const line = squash(row.name + row.amount + ' · ' + C.macroLine(row));
+    assert.strictEqual(done(A, meal, TODAY), true, 'and the meal is ticked on Today');
+    A.go('food');
+    assert.match(A.T.html(), /class="mrow ticked/, 'the Food tab shows the meal as logged' + (off ? ' with planned meals off' : ''));
+    assert.match(text(A.T.html()), new RegExp(Math.round(row.calories) + ' cal'), 'with what was eaten');
+    A.toggleMealCard(meal);
+    assert.ok(squash(text(A.T.html())).includes(line), 'and lists the same food row');
+  }
+});
+
 // ── 2.45.0: a plan update records the schedule an item had ──────────────────
 test('2.45.0: applyPlanUpdate keeps the old schedule, and the week review reads the day it had', () => {
   const page = require('node:fs').readFileSync(require('node:path').join(__dirname, 'index.html'), 'utf8');
