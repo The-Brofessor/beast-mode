@@ -228,6 +228,8 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .inotes { font-size: 13px; color: var(--text3); margin-top: 4px; white-space: pre-line; }
 /* A meal's food and portions, and its swaps once opened (2.26.0). */
 .ifood { font-size: 14px; color: var(--text2); margin-top: 5px; line-height: 1.4; }
+.iate { font-size: 14px; line-height: 1.35; color: var(--text); margin-top: 6px; }
+.iate small { display: block; color: var(--text2); font-size: 12.5px; margin-top: 1px; }
 .swaps { margin: -4px 0 12px 54px; padding: 0 12px 0 0; }
 .swaps div { font-size: 14px; color: var(--text2); line-height: 1.4; margin-bottom: 8px; }
 .swaps .pick { display: inline-flex; align-items: center; min-height: 36px; margin-top: 4px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc); color: var(--text); font-size: 13px; font-weight: 600; }
@@ -294,11 +296,9 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .mrow.ticked.late::before { background: var(--warn); }
 .mrow.ticked { background: #131519; }
 :root[data-theme="light"] .mrow.ticked { background: var(--surface); }
-/* Two lines (2.40.0). The arrow sits on the name line. The eaten line is
-   12px and runs the full width under it, stopping 8px short of the arrow's
-   right edge so the two do not collide. The dots are tightened so a full
-   line ("11:30am · 700 cal · 56 g protein · 100 g carbs · 19 g fat") fits
-   at 375px and 390px. Ellipsis is only for a phone narrower than 360px. */
+/* The arrow sits on the name line. The eaten line runs the full width
+   under it at 15px (Chris, 2026-12-09: bigger). A long line wraps to a
+   second row, and only between two numbers, never inside one. */
 .mline { display: flex; align-items: flex-start; gap: 6px; min-height: 62px; padding: 10px 6px 10px 8px; }
 .mtick { flex: 0 0 30px; width: 30px; height: 30px; margin-top: 1px; border-radius: 50%; border: 2.5px solid var(--acc); color: #fff; display: grid; place-items: center; padding: 0; }
 .mtick svg { width: 17px; height: 17px; stroke-width: 3; opacity: 0; }
@@ -310,7 +310,8 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .mchev { grid-column: 2; grid-row: 1; width: 28px; height: 28px; display: grid; place-items: center; color: var(--text3); }
 .mchev svg.i { width: 18px; height: 18px; }
 .mrow.mopen .mchev { color: var(--acc); }
-.mate { grid-column: 1 / -1; grid-row: 2; min-width: 0; padding-right: 8px; font-size: 12px; line-height: 1.25; letter-spacing: -0.04em; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.mate { grid-column: 1 / -1; grid-row: 2; min-width: 0; padding-right: 8px; font-size: 15px; line-height: 1.3; letter-spacing: -0.02em; color: var(--text2); }
+.mate .mp { white-space: nowrap; }
 .mate .sep { margin: 0 -0.1em; letter-spacing: 0; }
 .mate .textlink { font-weight: 700; color: var(--acc-ink); letter-spacing: 0; }
 .planswitch { display: flex; align-items: center; gap: 10px; margin: 2px 0 12px; }
@@ -322,9 +323,6 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .switch i { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--text3); }
 .switch.on { background: var(--acc); border-color: var(--acc); }
 .switch.on i { left: 22px; background: var(--on-acc); }
-@media (max-width: 359px) {
-  .mate { text-overflow: ellipsis; }
-}
 .mrow.ticked .mname { color: var(--nav-on); }
 .mrow.ticked.late .mname { color: var(--warn); }
 .mrow.ticked .mate { color: var(--text3); }
@@ -1264,7 +1262,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.45.0';
+var BUILT_AGAINST = '2.45.1';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -6841,7 +6839,7 @@ function plannedMealsSwitch() {
     '<button class="switch' + (on ? ' on' : '') + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + attr(W.planSwitch) + '" onclick="togglePlannedMeals()"><i></i></button></div>';
 }
 function mealEatenHtml(when, eaten) {
-  return esc(BeastCore.mealEatenLine(when, eaten)).replace(/ · /g, '<span class="sep"> · </span>');
+  return BeastCore.mealEatenLine(when, eaten).split(' · ').map(function (p) { return '<span class="mp">' + esc(p); }).join('<span class="sep"> ·</span></span> ') + '</span>';
 }
 function mealSums(list) {
   var s = { calories: 0, protein: 0, carbs: 0, fat: 0 };
@@ -6987,8 +6985,12 @@ function foodTab() {
       // Late is judged the way Today judges it, so the two tabs agree.
       var tickEntry = ticked ? BeastCore.entryFor(state.log, it.id, today) : null;
       var lateTick = !!(tickEntry && tickEntry.done) && !BeastCore.isOnTime(it, tickEntry, today);
-      return '<div class="mrow' + (plans && ticked ? ' ticked' + (lateTick ? ' late' : '') : '') + (open ? ' mopen' : '') + '"><div class="mline">' +
-        (plans
+      // With planned meals off, a meal that is ticked and has food logged
+      // still shows as done or late, the way Today shows it (Chris,
+      // 2026-12-09). A plan-only tick stays hidden, as the plan is.
+      var shown = ticked && (plans || real.length > 0);
+      return '<div class="mrow' + (shown ? ' ticked' + (lateTick ? ' late' : '') : '') + (open ? ' mopen' : '') + '"><div class="mline">' +
+        (plans || shown
           ? (canTick(today)
             ? '<button class="mtick" aria-label="' + attr(label) + '" onclick="tickMeal(\'' + attr(it.id) + '\')">' + icon('check') + '</button>'
             : '<span class="mtick" aria-hidden="true">' + icon('check') + '</span>')
@@ -6996,7 +6998,7 @@ function foodTab() {
         '<div class="mhit" onclick="' + rowAct + '">' +
           '<span class="mname">' + esc(it.group || it.name) + '</span>' +
           '<span class="mate">' + mateInner + '</span>' +
-          (plans && ticked ? '<span class="mlogged">' + esc(W.mealLogged) + '</span>' : '') +
+          (shown ? '<span class="mlogged">' + esc(W.mealLogged) + '</span>' : '') +
           '<button class="mchev" aria-label="' + attr((open ? 'Hide ' : 'Show ') + (it.group || it.name)) + '" onclick="event.stopPropagation();toggleMealCard(\'' + attr(it.id) + '\')">' + icon(open ? 'chevdown' : 'next') + '</button>' +
         '</div></div>' +
         (open ? '<div class="mdetail"><div class="sep"></div><div class="dtext">' +
@@ -8277,14 +8279,35 @@ function itemCard(it, date, section) {
   else if (pick) meta = MEAL_WORDING.swap + pick + (meta ? ' \u00B7 ' + meta : '');
   // Foods logged in the meal's place (2.30.0) are what the card shows.
   var ate = meal && BeastCore.mealFoods ? BeastCore.mealFoods(state.foodLog, date, it.id) : [];
-  if (ate.length) food = FOOD_WORDING.instead + ': ' + ate.map(function (f) { return f.name + ', ' + f.amount; }).join('; ');
+  // Each food on its own row, with its amount and numbers, the way the
+  // Food tab lists it (Chris, 2026-12-09: the two tabs show the same food).
+  var foodList = function (list) {
+    return '<div class="ifood">' + esc(FOOD_WORDING.instead) + '</div>' + list.map(function (f) {
+      return '<div class="iate">' + esc(f.name + (f.brand ? ', ' + f.brand : '')) +
+        '<small>' + esc(f.amount + ' · ' + BeastCore.macroLine(f)) + '</small></div>';
+    }).join('');
+  };
+  var foodHtml = ate.length ? foodList(ate) : '';
   // Food is logged from the meal's own card (Chris, 2026-12-07), for today
   // or any day the food log reaches back to.
   if (meal && BeastCore.foodEntry && canLogFoodOn(date)) {
     values += '<button class="logbtn" onclick="openFoodFor(\'' + attr(it.id) + '\',\'' + attr(date) + '\')">' +
       esc(ate.length ? FOOD_WORDING.more : FOOD_WORDING.cardAdd) + '</button>';
   }
-  var swapList = meal ? BeastCore.mealSwaps(it) : [];
+  // Planned meals off (Chris, 2026-12-09): Today shows the meal the way the
+  // Food tab does. The plan's dish, numbers, notes and swaps are hidden, and
+  // the card shows only the food that was logged.
+  var title = it.name;
+  var plansOff = meal && !plannedMealsOn();
+  if (plansOff) {
+    var realAte = ate.filter(function (f) { return f && f.key !== planKey(it.id); });
+    title = it.group || it.name;
+    meta = realAte.length ? BeastCore.mealLine({ detail: mealSums(realAte) }) : FOOD_WORDING.nothingYet;
+    food = '';
+    foodHtml = realAte.length ? foodList(realAte) : '';
+    notes = '';
+  }
+  var swapList = meal && !plansOff ? BeastCore.mealSwaps(it) : [];
   if (swapList.length) {
     values += '<button class="logbtn" aria-expanded="' + (openSwaps[it.id] ? 'true' : 'false') + '" onclick="toggleSwaps(\'' + attr(it.id) + '\')">' +
       esc(openSwaps[it.id] ? MEAL_WORDING.hide : MEAL_WORDING.show) + '</button>';
@@ -8306,12 +8329,12 @@ function itemCard(it, date, section) {
 
   var tap = 'toggleItem(\'' + attr(it.id) + '\',\'' + attr(date) + '\')';
   return '<div class="item' + (done ? ' done' : '') + '">' +
-    '<button class="irow"' + (locked ? ' disabled' : ' onclick="' + tap + '"') + ' aria-label="' + (locked ? '' : done ? 'Undo ' : 'Complete ') + attr(it.name) + '">' +
+    '<button class="irow"' + (locked ? ' disabled' : ' onclick="' + tap + '"') + ' aria-label="' + (locked ? '' : done ? 'Undo ' : 'Complete ') + attr(title) + '">' +
       '<span class="tick">' + icon('check') + '</span>' +
-      '<span class="ibody"><span class="iname">' + esc(it.name) +
+      '<span class="ibody"><span class="iname">' + esc(title) +
         (it.core ? '<span class="key" title="Keeps your streak alive"></span>' : '') + '</span>' +
         (meta ? '<div class="imeta2">' + esc(meta) + '</div>' : '') +
-        (food ? '<div class="ifood">' + esc(food) + '</div>' : '') +
+        (foodHtml || (food ? '<div class="ifood">' + esc(food) + '</div>' : '')) +
         (notes ? '<div class="inotes">' + esc(notes) + '</div>' : '') +
         (song ? '<div class="inotes">' + esc(song.replace(/\s+-\s+/, ' \u2013 ')) + '</div>' : '') +
       '</span>' + right + '</button>' +
