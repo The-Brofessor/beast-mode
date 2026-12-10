@@ -1264,7 +1264,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.44.0';
+var BUILT_AGAINST = '2.45.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -1405,6 +1405,7 @@ function load() {
   } catch (e) { state = null; }
   if (state) {
     state.items = BeastCore.normalizeItems(state.items);
+    state.past = BeastCore.normalizePast(state.past);
     state.goals = BeastCore.normalizeGoals(state.goals);
     state.log = state.log || {};
     state.profile = state.profile || {};
@@ -2768,10 +2769,17 @@ function applyPlanUpdate(data) {
 
   state.items = (data.items || []).map(function (incoming) {
     var prev = byId[incoming.id];
-    return BeastCore.normalizeItem(
+    var next = BeastCore.normalizeItem(
       Object.assign({}, incoming, { addedAt: prev ? prev.addedAt : BeastCore.todayLocal() })
     );
+    // A day that is over keeps what it owed (2.45.0): an item whose days,
+    // frequency or streak flag change today carries the schedule it had, so
+    // moving a training day never turns a finished day into a missed one.
+    return prev ? BeastCore.keepSchedule(prev, next, BeastCore.todayLocal()) : next;
   });
+  // An item the new plan dropped is kept as ended (2.45.0): it leaves today
+  // and every day after, and still counts on the days it was on the plan.
+  state.past = BeastCore.retire(before, state.items, state.past, BeastCore.todayLocal());
   // Habit changes are dated here, on the phone, from the client's pace:
   // never before today, and never moving one already started (goals brief
   // 4k.1, 4l.1, 4l.9). Before the goals are agreed, agreeing dates them.
@@ -2874,7 +2882,18 @@ function agreeToGoals() {
 
 function findItem(id) {
   for (var i = 0; i < state.items.length; i++) if (state.items[i].id === id) return state.items[i];
+  // An ended item, for a past day that still shows it.
+  var past = state.past || [];
+  for (var j = 0; j < past.length; j++) if (past[j].id === id) return past[j];
   return null;
+}
+
+/* The plan plus the items that have left it (2.45.0), for anything that
+   scores or shows a day by its date. An ended item exists only on the days
+   it was on the plan, so today's lists never see one. Everything else reads
+   state.items: the plan as it is now. */
+function scored() {
+  return state.past && state.past.length ? state.items.concat(state.past) : state.items;
 }
 
 // Only today can be ticked (Chris, 2026-12-07: "change the past days so you
@@ -3475,7 +3494,7 @@ function currentStarts() {
 }
 
 function progress() {
-  var p = BeastCore.progress(state.items, state.log, {
+  var p = BeastCore.progress(scored(), state.log, {
     today: BeastCore.todayLocal(),
     perfectWeek: state.perfectWeek,
     earnedLevel: state.earnedLevel,
@@ -3535,14 +3554,14 @@ function closeRankUp() {
 var COMPLETE_WORDING = { title: 'COMPLETE DAY!!', shout: 'NICE WORK BROSEPH!!', done: 'Done', button: 'Complete day. Sent.' };
 
 function dayIsComplete(date) {
-  return !!(BeastCore.dayComplete && BeastCore.dayComplete(state.items, state.log, date) && (state.sentComplete || {})[date]);
+  return !!(BeastCore.dayComplete && BeastCore.dayComplete(scored(), state.log, date) && (state.sentComplete || {})[date]);
 }
 // Called when a day has gone: it was complete as sent, or it was not.
 function markSent(date) {
   state.sentDays = state.sentDays || {};
   state.sentDays[date] = new Date().toISOString();
   state.sentComplete = {};
-  if (BeastCore.dayComplete && BeastCore.dayComplete(state.items, state.log, date)) state.sentComplete[date] = true;
+  if (BeastCore.dayComplete && BeastCore.dayComplete(scored(), state.log, date)) state.sentComplete[date] = true;
 }
 function maybeCompleteDay() {
   if (!state || !state.items) return;
@@ -3902,7 +3921,7 @@ function coachState() {
   BeastCore.getWeekDates(today).forEach(function (d) {
     if (d >= today) return;
     state.items.forEach(function (it) {
-      if (!it.core || !BeastCore.isScheduled(it, d)) return;
+      if (!BeastCore.scheduleOn(it, d).core || !BeastCore.isScheduled(it, d)) return;
       if (!BeastCore.isDone(state.log, it.id, d) && missed.indexOf(it.name) === -1) missed.push(it.name);
     });
   });
@@ -6364,7 +6383,7 @@ function weekDots(today) {
   var start = state.profile.startDate || today;
   var words = [];
   var dots = BeastCore.getWeekDates(today).map(function (d, i) {
-    var cls = d === today ? 'now' : (d > today || d < start) ? '' : BeastCore.dayResult(state.items, state.log, d).gate;
+    var cls = d === today ? 'now' : (d > today || d < start) ? '' : BeastCore.dayResult(scored(), state.log, d).gate;
     // Until 3am the day before can still be finished, so it is not missed yet.
     if (cls === 'broken' && canTick(d)) cls = '';
     if (cls === 'closed' || cls === 'broken') words.push(BeastCore.DAYS[i] + (cls === 'closed' ? ' done' : ' missed'));
@@ -6511,7 +6530,7 @@ function todayTab() {
 }
 
 function dayPct(date) {
-  var due = state.items.filter(function (it) { return BeastCore.isScheduled(it, date); });
+  var due = scored().filter(function (it) { return BeastCore.isScheduled(it, date); });
   if (!due.length) return 100;
   var done = due.filter(function (it) { return BeastCore.isDone(state.log, it.id, date); }).length;
   return Math.round((done / due.length) * 100);
@@ -6545,14 +6564,14 @@ function toggleSection(key, date, complete) {
 }
 
 function itemList(date) {
-  var due = state.items.filter(function (it) { return BeastCore.isAvailable(it, date); });
+  var due = scored().filter(function (it) { return BeastCore.isAvailable(it, date); });
   if (!due.length) {
     return '<div class="empty"><div class="big">' + icon('moon') + '</div><p>Nothing on the list for this day.</p></div>';
   }
   // The day in the order it is ticked off (core 2.24.0, dayLayout): the
   // workout is one section, supplements and Rx have their own, and what is
   // ticked at the end of the day sits last, above Send my day.
-  var groups = BeastCore.dayLayout(state.items, date, { supplements: (state.intakeAnswers || {}).supplementsWhen });
+  var groups = BeastCore.dayLayout(scored(), date, { supplements: (state.intakeAnswers || {}).supplementsWhen });
 
   var anyKey = due.some(function (it) { return it.core; });
   var shut = shutSections();
@@ -8107,9 +8126,9 @@ function openGrocery(weekStart, keepScroll) {
 // How the week on screen went, or is going: the same card as Today's.
 function weekHow(week, today) {
   if (!BeastCore.weekProgress || week[0] > today) return '';
-  var w = BeastCore.weekProgress(state.items, logOnTheDay(), week, today);
+  var w = BeastCore.weekProgress(scored(), logOnTheDay(), week, today);
   if (!w.scheduled) return '';
-  w.points = BeastCore.weekProgress(state.items, state.log, week, today).points;
+  w.points = BeastCore.weekProgress(scored(), state.log, week, today).points;
   var C = 226.2, over = week[6] < today;
   // The card turns the complete colour with the top of Today (Chris,
   // 2026-12-04): on this week, once today is complete and sent. A past week
@@ -8301,11 +8320,11 @@ function itemCard(it, date, section) {
 
 function dayPickClass(d, today, log) {
   if (d > today) return 'future';
-  var full = BeastCore.dayComplete && BeastCore.dayComplete(state.items, log || logOnTheDay(), d);
+  var full = BeastCore.dayComplete && BeastCore.dayComplete(scored(), log || logOnTheDay(), d);
   // A day that can still be ticked is not judged yet: today, and the day
   // before until 3am.
   if (canTick(d)) return (full ? 'complete' : '') + (d < today ? ' open' : '');
-  var owed = state.items.some(function (it) { return BeastCore.isScheduled(it, d); });
+  var owed = scored().some(function (it) { return BeastCore.isScheduled(it, d); });
   return full ? 'complete' : owed ? 'short' : '';
 }
 
@@ -8335,7 +8354,10 @@ function weekTab() {
       BeastCore.DAYS[i] + '<span class="dn">' + Number(d.slice(8)) + '</span></button>';
   }).join('') + '</div>';
 
-  var rows = state.items.map(function (it) {
+  // An ended item keeps its row only in a week it was on the plan.
+  var rows = scored().filter(function (it) {
+    return !it.endedAt || week.some(function (d) { return BeastCore.isAvailable(it, d); });
+  }).map(function (it) {
     var cells = week.map(function (d) {
       if (!BeastCore.isAvailable(it, d)) return '<td><div class="cell off"></div></td>';
       if (d > today) return '<td><div class="cell future"></div></td>';

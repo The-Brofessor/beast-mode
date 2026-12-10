@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.44.0';
+  var VERSION = '2.45.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -1183,7 +1183,7 @@ var BeastCore = (function () {
       detail = {};
     }
 
-    return {
+    var out = {
       id: isValidId(it.id) ? it.id : newId(),
       name: it.name == null ? '' : String(it.name),
       kind: kind,
@@ -1217,6 +1217,13 @@ var BeastCore = (function () {
       video: videoIdOf(it.video),
       byWeek: normalizeByWeek(it.byWeek)
     };
+    // The schedules the item had before (2.45.0), only when it has any, so an
+    // item never changed keeps the shape it always had.
+    var was = normalizeWas(it.was);
+    if (was.length) out.was = was;
+    // The day the item left the plan, on an ended item only.
+    if (YMD.test(String(it.endedAt || ''))) out.endedAt = it.endedAt;
+    return out;
   }
 
   // ── Exercise videos ───────────────────────────────────────────────────────
@@ -1470,7 +1477,103 @@ var BeastCore = (function () {
 
   // ── Scheduling ────────────────────────────────────────────────────────────
 
+  // ── The schedule an item had (2.45.0) ─────────────────────────────────────
+  /* A day that is over is judged by the plan it had (Chris, 2026-12-09: a new
+     plan moved his training week by a day, and Monday and Tuesday, both done,
+     turned to missed and ended a streak). An item kept across a plan update
+     keeps its id, so its ticks survive; what it owed did not. `was` holds the
+     schedules the item had before: each entry is the days, frequency, streak
+     flag and optional flag in force on every day before `until`. Written on
+     the phone when an update lands (keepSchedule), read by everything that
+     asks what a day owed (scheduleOn). A plan link never carries it. */
+  var YMD = /^\d{4}-\d\d-\d\d$/;
+
+  function scheduleOf(item) {
+    return {
+      freq: item.freq,
+      days: item.freq === 'weekly' ? (item.days || []).slice() : [],
+      core: item.core === true,
+      optional: item.optional === true
+    };
+  }
+
+  function normalizeWas(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (p) {
+      return p && YMD.test(String(p.until || '')) && FREQS.indexOf(p.freq) !== -1;
+    }).map(function (p) {
+      var days = p.freq === 'weekly' && Array.isArray(p.days) ? p.days.filter(function (d) {
+        return Number.isInteger(d) && d >= 0 && d <= 6;
+      }).sort(function (a, b) { return a - b; }) : [];
+      return { until: p.until, freq: p.freq, days: days, core: p.core === true, optional: p.optional === true };
+    }).sort(function (a, b) { return a.until < b.until ? -1 : a.until > b.until ? 1 : 0; });
+  }
+
+  // The schedule in force on a date: the earliest past one that had not ended
+  // by then, or the item as it is now.
+  function scheduleOn(item, ymd) {
+    var was = item.was;
+    if (was && was.length) {
+      for (var i = 0; i < was.length; i++) if (ymd < was[i].until) return was[i];
+    }
+    return item;
+  }
+
+  function sameSchedule(a, b) {
+    var x = scheduleOf(a), y = scheduleOf(b);
+    return x.freq === y.freq && x.core === y.core && x.optional === y.optional &&
+      JSON.stringify(x.days) === JSON.stringify(y.days);
+  }
+
+  /* `next` replaces `prev` (the same item, by id) today. Returns `next`
+     carrying the schedules `prev` had. Days before today keep what they owed;
+     today and later follow the new plan. A second update on the same day
+     leaves the first one's record alone, so the days before today still read
+     the schedule they really had. */
+  function keepSchedule(prev, next, today) {
+    today = today || todayLocal();
+    var was = normalizeWas(prev && prev.was);
+    if (prev && !sameSchedule(prev, next) && !was.some(function (p) { return p.until === today; })) {
+      var s = scheduleOf(prev);
+      s.until = today;
+      was.push(s);
+    }
+    // A record that ends before the item began says nothing.
+    was = was.filter(function (p) { return p.until > next.addedAt; });
+    var out = Object.assign({}, next);
+    if (was.length) out.was = was; else delete out.was;
+    return out;
+  }
+
+  /* An item that leaves the plan is kept as ended (2.45.0; Chris,
+     2026-12-09: a removed item must not stop earning points for the days it
+     was on the plan). `endedAt` is the first day it no longer exists. Ended
+     items live beside the plan on the phone, never in it, so nothing that
+     reads today's plan can show one. Scoring a past day reads both lists. */
+  function normalizePast(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map(function (raw) { return normalizeItem(raw); }).filter(function (it) {
+      return it.endedAt && it.endedAt > it.addedAt;
+    });
+  }
+
+  // `prev` was the plan and `next` replaces it today. Returns the ended items:
+  // the ones already kept, plus each item of `prev` that `next` dropped. An
+  // item added and dropped on the same day never had a day, so it is not kept.
+  function retire(prev, next, past, today) {
+    today = today || todayLocal();
+    var live = {};
+    (next || []).forEach(function (it) { live[it.id] = true; });
+    var out = normalizePast(past);
+    (prev || []).forEach(function (it) {
+      if (live[it.id] || it.addedAt >= today) return;
+      out.push(normalizeItem(Object.assign({}, it, { endedAt: today })));
+    });
+    return out;
+  }
+
   function existsOn(item, ymd) {
+    if (item.endedAt && ymd >= item.endedAt) return false;   // left the plan that day
     return ymd >= item.addedAt;          // 'YYYY-MM-DD' sorts lexicographically
   }
 
@@ -1478,19 +1581,21 @@ var BeastCore = (function () {
   // monthly items are tappable but never owe a specific day, so they are false.
   function onItsDay(item, ymd) {
     if (!existsOn(item, ymd)) return false;
-    if (item.freq === 'daily') return true;
-    if (item.freq === 'weekly') return item.days.indexOf(weekdayIndex(ymd)) !== -1;
+    var s = scheduleOn(item, ymd);
+    if (s.freq === 'daily') return true;
+    if (s.freq === 'weekly') return s.days.indexOf(weekdayIndex(ymd)) !== -1;
     return false;
   }
   // An optional item is on the day's list and never owed (2.27.0).
   function isScheduled(item, ymd) {
-    return !item.optional && onItsDay(item, ymd);
+    return !scheduleOn(item, ymd).optional && onItsDay(item, ymd);
   }
 
   // True when the item can be ticked on this date at all.
   function isAvailable(item, ymd) {
     if (!existsOn(item, ymd)) return false;
-    if (item.freq === 'flexible' || item.freq === 'monthly') return true;
+    var f = scheduleOn(item, ymd).freq;
+    if (f === 'flexible' || f === 'monthly') return true;
     return onItsDay(item, ymd);
   }
 
@@ -1525,7 +1630,7 @@ var BeastCore = (function () {
   }
 
   function scheduledCoreOn(items, ymd) {
-    return scheduledOn(items, ymd).filter(function (it) { return it.core; });
+    return scheduledOn(items, ymd).filter(function (it) { return scheduleOn(it, ymd).core; });
   }
 
   // ── The order of the day ──────────────────────────────────────────────────
@@ -1854,6 +1959,7 @@ var BeastCore = (function () {
     var perItem = POINTS.base + POINTS.onTime;
     return items.reduce(function (sum, it) {
       if (it.optional) return sum;         // owed nothing, so not in the perfect week
+      if (it.endedAt) return sum;          // left the plan (2.45.0)
       if (it.freq === 'daily') return sum + 7 * perItem;
       if (it.freq === 'weekly') return sum + it.days.length * perItem;
       if (it.freq === 'flexible') return sum + it.timesPerWeek * perItem;
@@ -5829,6 +5935,8 @@ var BeastCore = (function () {
 
     existsOn: existsOn, isScheduled: isScheduled, isAvailable: isAvailable,
     scheduledOn: scheduledOn, scheduledCoreOn: scheduledCoreOn,
+    scheduleOn: scheduleOn, keepSchedule: keepSchedule, sameSchedule: sameSchedule,
+    retire: retire, normalizePast: normalizePast,
 
     entryFor: entryFor, isDone: isDone, isSameDay: isSameDay, isOnTime: isOnTime,
     markDone: markDone, ON_TIME_GRACE: ON_TIME_GRACE, claimOnTime: claimOnTime,

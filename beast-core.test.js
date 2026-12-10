@@ -3653,3 +3653,154 @@ test('a draft whose plan block cannot be read says why: missing, cut off, or whe
   assert.match(C.validateDraft('{"items": [').errors[0], /cut off/);
   assert.match(C.validateDraft('').errors[0], /not valid JSON/);
 });
+
+// ── A day that is over is judged by the plan it had (2.45.0) ────────────────
+// Chris, 2026-12-09: a new plan moved his training week by a day. Monday
+// (Legs, done) and Tuesday (Push, done) turned to missed and a streak ended.
+
+function phPlan() {
+  const mk = (id, name, days, core) => C.normalizeItem({ id, name, kind: 'exercise', freq: 'weekly', days, core, addedAt: '2026-11-28' });
+  return [
+    C.normalizeItem({ id: 'weigh1', name: 'Weigh-in', kind: 'habit', freq: 'daily', core: true, addedAt: '2026-11-28' }),
+    mk('legs01', 'Leg press', [0], true),
+    mk('push01', 'Dumbbell bench press', [1], true),
+    mk('pull01', 'Dumbbell row', [2], true)
+  ];
+}
+function phTick(log, id, ymd) { log[id + '|' + ymd] = { done: true, completedAt: at(ymd, 9, 0), values: {} }; }
+function phLog() {
+  const log = {};
+  ['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08'].forEach(d => phTick(log, 'weigh1', d));
+  phTick(log, 'legs01', '2026-12-07');   // Monday, Legs
+  phTick(log, 'push01', '2026-12-08');   // Tuesday, Push
+  return log;
+}
+// What the phone does when a plan update lands on Wednesday 2026-12-09.
+function phUpdate(before, change, today) {
+  return before.map(prev => C.keepSchedule(prev, C.normalizeItem(Object.assign({}, prev, change[prev.id] || {})), today));
+}
+const PH_MOVED = { legs01: { days: [2] }, push01: { days: [0] }, pull01: { days: [1] } };
+
+test('2.45.0: moving the training week does not turn finished days into missed ones', () => {
+  const before = phPlan(), log = phLog();
+  assert.strictEqual(C.currentStreak(before, log, '2026-12-09'), 4);
+  // Without the record, the bug: Monday now owes Push, which was done on Tuesday.
+  const bare = before.map(p => C.normalizeItem(Object.assign({}, p, PH_MOVED[p.id] || {}, { was: undefined })));
+  assert.strictEqual(C.dayResult(bare, log, '2026-12-07').gate, 'broken');
+  const after = phUpdate(before, PH_MOVED, '2026-12-09');
+  assert.strictEqual(C.dayResult(after, log, '2026-12-07').gate, 'closed');
+  assert.strictEqual(C.dayResult(after, log, '2026-12-08').gate, 'closed');
+  assert.strictEqual(C.currentStreak(after, log, '2026-12-09'), 4);
+  assert.strictEqual(C.dayComplete(after, log, '2026-12-07'), true);
+  assert.strictEqual(C.totalPoints(after, log, '2026-12-08'), C.totalPoints(before, log, '2026-12-08'));
+  // Today and later follow the new plan: Wednesday is Legs now.
+  assert.deepStrictEqual(C.scheduledOn(after, '2026-12-09').map(i => i.id).sort(), ['legs01', 'weigh1']);
+  assert.deepStrictEqual(C.scheduledOn(after, '2026-12-14').map(i => i.id).sort(), ['push01', 'weigh1']);
+});
+
+test('2.45.0: an item that becomes a streak item, or stops being optional, owes nothing for days already over', () => {
+  const before = phPlan().concat([
+    C.normalizeItem({ id: 'fly001', name: 'Cable fly', kind: 'exercise', freq: 'weekly', days: [0], core: false, addedAt: '2026-11-28' }),
+    C.normalizeItem({ id: 'pre001', name: 'Pre-workout', kind: 'supplement', freq: 'daily', optional: true, addedAt: '2026-11-28' })
+  ]);
+  const log = phLog();
+  const after = phUpdate(before, { fly001: { core: true }, pre001: { optional: false, core: true } }, '2026-12-09');
+  assert.strictEqual(C.dayResult(after, log, '2026-12-07').gate, 'closed');
+  assert.strictEqual(C.scheduledCoreOn(after, '2026-12-07').some(i => i.id === 'fly001'), false);
+  assert.strictEqual(C.isScheduled(after.find(i => i.id === 'pre001'), '2026-12-08'), false);
+  assert.strictEqual(C.currentStreak(after, log, '2026-12-09'), 4);
+  // From today both are owed.
+  assert.strictEqual(C.isScheduled(after.find(i => i.id === 'pre001'), '2026-12-09'), true);
+  assert.strictEqual(C.scheduledCoreOn(after, '2026-12-14').some(i => i.id === 'fly001'), true);
+});
+
+test('2.45.0: two updates on one day keep the schedule the earlier days really had', () => {
+  const before = phPlan(), log = phLog();
+  const once = phUpdate(before, PH_MOVED, '2026-12-09');
+  const twice = phUpdate(once, { legs01: { days: [4] } }, '2026-12-09');
+  const legs = twice.find(i => i.id === 'legs01');
+  assert.deepStrictEqual(legs.was, [{ until: '2026-12-09', freq: 'weekly', days: [0], core: true, optional: false }]);
+  assert.strictEqual(C.currentStreak(twice, log, '2026-12-09'), 4);
+  // A later update adds a second record, and each day reads its own.
+  const later = phUpdate(twice, { legs01: { days: [3] } }, '2026-12-16');
+  const l2 = later.find(i => i.id === 'legs01');
+  assert.strictEqual(l2.was.length, 2);
+  assert.deepStrictEqual(C.scheduleOn(l2, '2026-12-07').days, [0]);
+  assert.deepStrictEqual(C.scheduleOn(l2, '2026-12-11').days, [4]);
+  assert.deepStrictEqual(C.scheduleOn(l2, '2026-12-17').days, [3]);
+});
+
+test('2.45.0: an unchanged item keeps its shape, and the record survives normalizing', () => {
+  const before = phPlan();
+  const same = phUpdate(before, {}, '2026-12-09');
+  assert.deepStrictEqual(same, before);
+  assert.ok(same.every(i => !('was' in i)));
+  const after = phUpdate(before, PH_MOVED, '2026-12-09');
+  assert.deepStrictEqual(C.normalizeItems(JSON.parse(JSON.stringify(after))), after);
+  // A new item, changed again the day it arrived, has no earlier days to protect.
+  const fresh = C.normalizeItem({ id: 'new001', name: 'Curls', kind: 'exercise', freq: 'weekly', days: [1], addedAt: '2026-12-09' });
+  assert.ok(!('was' in C.keepSchedule(fresh, C.normalizeItem(Object.assign({}, fresh, { days: [3] })), '2026-12-09')));
+  // Rubbish in the record is dropped, never trusted.
+  assert.ok(!('was' in C.normalizeItem({ id: 'bad001', name: 'x', was: [{ until: 'soon', freq: 'weekly' }, null, { until: '2026-12-09', freq: 'hourly' }] })));
+});
+
+test('2.45.0: a plan link never carries the record', () => {
+  const after = phUpdate(phPlan(), PH_MOVED, '2026-12-09');
+  const back = C.decodePayload(C.encodePayload('plan', { items: after, goals: [], profile: {} }));
+  assert.ok(back.ok);
+  assert.ok(back.data.items.every(i => !('was' in i)));
+});
+
+test('2.45.0: an item removed from the plan keeps earning for the days it was on it', () => {
+  const before = phPlan(), log = phLog();
+  const next = before.filter(i => i.id !== 'legs01');
+  const past = C.retire(before, next, [], '2026-12-09');
+  assert.deepStrictEqual(past.map(i => [i.id, i.endedAt]), [['legs01', '2026-12-09']]);
+  const all = next.concat(past);
+  // The bug: without the ended item, Monday's Legs points are gone.
+  assert.ok(C.totalPoints(next, log, '2026-12-08') < C.totalPoints(before, log, '2026-12-08'));
+  assert.strictEqual(C.totalPoints(all, log, '2026-12-08'), C.totalPoints(before, log, '2026-12-08'));
+  assert.strictEqual(C.dayResult(all, log, '2026-12-07').points, C.dayResult(before, log, '2026-12-07').points);
+  assert.strictEqual(C.currentStreak(all, log, '2026-12-09'), 4);
+  // Gone from today and every day after: never owed, never tickable, not in the perfect week.
+  const legs = past[0];
+  assert.strictEqual(C.isAvailable(legs, '2026-12-07'), true);
+  assert.strictEqual(C.isAvailable(legs, '2026-12-09'), false);
+  assert.strictEqual(C.isScheduled(legs, '2026-12-14'), false);
+  assert.strictEqual(C.perfectWeek(all), C.perfectWeek(next));
+  assert.deepStrictEqual(C.dayLayout(all, '2026-12-14').map(s => s.items.map(i => i.id)).flat().indexOf('legs01'), -1);
+});
+
+test('2.45.0: removing the oldest item does not move the start of the plan', () => {
+  const old = C.normalizeItem({ id: 'old001', name: 'Floss', kind: 'habit', freq: 'daily', core: true, addedAt: '2026-11-01' });
+  const before = phPlan().concat([old]);
+  const next = before.filter(i => i.id !== 'old001');
+  const all = next.concat(C.retire(before, next, [], '2026-12-09'));
+  assert.strictEqual(C.programStart(next), '2026-11-28');
+  assert.strictEqual(C.programStart(all), '2026-11-01');
+});
+
+test('2.45.0: ended items stack up across updates, survive a reload, and a same-day add is not kept', () => {
+  const before = phPlan();
+  const one = before.filter(i => i.id !== 'legs01');
+  const past1 = C.retire(before, one, [], '2026-12-09');
+  const two = one.filter(i => i.id !== 'pull01');
+  const past2 = C.retire(one, two, past1, '2026-12-16');
+  assert.deepStrictEqual(past2.map(i => [i.id, i.endedAt]), [['legs01', '2026-12-09'], ['pull01', '2026-12-16']]);
+  assert.deepStrictEqual(C.normalizePast(JSON.parse(JSON.stringify(past2))), past2);
+  const fresh = C.normalizeItem({ id: 'new002', name: 'Curls', kind: 'exercise', freq: 'weekly', days: [1], addedAt: '2026-12-16' });
+  assert.strictEqual(C.retire(two.concat([fresh]), two, past2, '2026-12-16').length, 2);
+  // A moved item that is later removed keeps the schedule it had.
+  const moved = phUpdate(before, PH_MOVED, '2026-12-09');
+  const gone = C.retire(moved, moved.filter(i => i.id !== 'push01'), [], '2026-12-16');
+  assert.deepStrictEqual(C.scheduleOn(gone[0], '2026-12-08').days, [1]);
+  // Rubbish is dropped, and a live item never reads as ended.
+  assert.deepStrictEqual(C.normalizePast([null, { id: 'x00001', name: 'x' }, { id: 'y00001', name: 'y', addedAt: '2026-12-09', endedAt: '2026-12-01' }]), []);
+  assert.ok(before.every(i => !('endedAt' in i)));
+});
+
+test('2.45.0: a plan link never carries an ended item\'s end', () => {
+  const past = C.retire(phPlan(), [], [], '2026-12-09');
+  const back = C.decodePayload(C.encodePayload('plan', { items: past, goals: [], profile: {} }));
+  assert.ok(back.data.items.every(i => !('endedAt' in i)));
+});

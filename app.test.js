@@ -3362,3 +3362,25 @@ test('rule: a logged meal on the Food tab takes the colour Today gives it: done 
   A.go('today');
   assert.match(A.T.html(), /group-label[^"]*complete late[^"]*"[^>]*><b>Breakfast/, 'and Today says the same');
 });
+
+// ── 2.45.0: a plan update records the schedule an item had ──────────────────
+test('2.45.0: applyPlanUpdate keeps the old schedule, and the week review reads the day it had', () => {
+  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, 'index.html'), 'utf8');
+  const fn = page.slice(page.indexOf('function applyPlanUpdate(data)'), page.indexOf('// Habit changes are dated here'));
+  assert.match(fn, /BeastCore\.keepSchedule\(prev, next, BeastCore\.todayLocal\(\)\)/);
+  assert.match(page, /BeastCore\.scheduleOn\(it, d\)\.core \|\| !BeastCore\.isScheduled\(it, d\)/);
+});
+
+test('2.45.0: the app keeps ended items beside the plan and scores past days with them', () => {
+  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, 'index.html'), 'utf8');
+  assert.match(page, /state\.past = BeastCore\.retire\(before, state\.items, state\.past, BeastCore\.todayLocal\(\)\)/);
+  assert.match(page, /state\.past = BeastCore\.normalizePast\(state\.past\)/);
+  // Every call that scores a day by its date reads the plan plus the ended items.
+  ['progress', 'weekProgress', 'dayComplete'].forEach(fn => {
+    assert.ok(!new RegExp('BeastCore\\.' + fn + '\\(state\\.items').test(page), fn + ' still scores without the ended items');
+  });
+  assert.match(page, /BeastCore\.dayResult\(scored\(\), state\.log, d\)\.gate/);
+  // Ended items are never written into the plan itself.
+  assert.ok(!/state\.items\s*=\s*scored\(\)/.test(page));
+  assert.ok(!/state\.items\s*=\s*state\.items\.concat\(state\.past/.test(page));
+});
