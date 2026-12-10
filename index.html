@@ -1152,8 +1152,14 @@ nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; box-shadow: 0 
 
 /* The Brofessor tab (2.38.0): his header stays put, the day's card, the
    meter, and a food row the client can change before it is logged. */
-.coachwrap { padding-top: calc(8px + env(safe-area-inset-top)); }
+/* The header owns the room for the status bar (2.45.2). When the wrapper
+   owned it, the header slid up under the clock as soon as the chat scrolled. */
+#root > .wrap.coachwrap:first-child { padding-top: 0; }
 .coachhead { position: sticky; top: 0; z-index: 24; background: var(--bg); margin: 0 -16px 6px; padding: 4px 16px 12px; }
+.coachwrap .coachhead { padding-top: calc(12px + env(safe-area-inset-top)); }
+.coachhead .whotop { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+.coachhead .whotop b { flex: 1; min-width: 0; margin-bottom: 0; }
+.coachhead .whotop .meter, .coachhead .whotop .hbtn { align-self: center; margin-top: 0; }
 .coachhead .bro { width: 44px; height: 44px; border-width: 1.5px; }
 .coachhead .who { flex: 1; min-width: 0; }
 .coachhead .who span { display: block; }
@@ -1262,7 +1268,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.45.1';
+var BUILT_AGAINST = '2.45.2';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -3271,11 +3277,25 @@ function go(t) {
   var changed = tab !== t;
   if (t === 'week' && tab !== 'week') { weekAt = null; pickedDay = null; }
   tab = t;
+  if (t === 'coach' && changed) coachShown = COACH_DRAW;
   window.scrollTo(0, 0);
   render();
+  // A chat is read from its end: open at the last reply, not the first.
+  if (t === 'coach') window.scrollTo(0, coachOpenY());
   if (changed) motionTabIn();
   // Consents live on the server; check them whenever they are about to show.
   if (t === 'coach' || t === 'profile') refreshCoachStatus();
+}
+// Where the Brofessor tab opens (Chris, 2026-12-09): the top of his last
+// reply, just under the header that stays on screen. No reply yet: the top.
+// Measured before the tab's slide-in starts, which would shift the numbers.
+function coachOpenY() {
+  var rows = document.querySelectorAll('#coach-log .crow.wide');
+  var last = rows && rows.length ? rows[rows.length - 1] : null;
+  if (!last || !last.getBoundingClientRect) return 0;
+  var head = document.querySelector('.coachhead');
+  var under = head && head.getBoundingClientRect ? head.getBoundingClientRect().height : 0;
+  return Math.max(0, Math.round(last.getBoundingClientRect().top + (window.scrollY || 0) - under - 8));
 }
 function pickDay(d) { pickedDay = d; render(); }
 
@@ -4112,12 +4132,38 @@ var pastList = [];
 var pastFilter = '';
 
 // The box grows with what is typed, up to about five lines, then scrolls.
+function coachRows(text) {
+  var rows = 0;
+  text = String(text || '');
+  if (!text) return 1;
+  // About how many letters fit on a line of the box: 42 was a wide screen's
+  // count, and on a phone the second line of a question sat cut in half.
+  var wide = Math.min(520, window.innerWidth || 375) - 170;
+  var per = Math.max(12, Math.floor(wide / 8.5));
+  text.split('\n').forEach(function (line) { rows += Math.max(1, Math.ceil(line.length / per)); });
+  return Math.max(1, Math.min(5, rows));
+}
 function growCoachInput(el) {
   if (!el) return;
-  var text = String(el.value || ''), rows = 0;
-  if (!text) rows = 1;
-  else text.split('\n').forEach(function (line) { rows += Math.max(1, Math.ceil(line.length / 42)); });
-  el.rows = Math.max(1, Math.min(5, rows));
+  el.rows = coachRows(el.value);
+}
+
+// A question half typed is kept on the phone (2.45.2), so a look at another
+// tab, or the app closing, does not lose it. It goes when the question is
+// sent. Written a moment after the last key, not on every one, and with
+// persist, not save: typing is not a reason to send the day's status.
+var coachDraftTimer = null;
+function keepCoachDraft(el) {
+  if (!state || !el) return;
+  state.coachDraft = String(el.value || '').slice(0, 4000);
+  clearTimeout(coachDraftTimer);
+  coachDraftTimer = setTimeout(function () { persist(); }, 700);
+}
+function setCoachDraft(text) {
+  if (!state) return;
+  state.coachDraft = String(text || '');
+  var box = document.getElementById('coach-input');
+  if (box) { box.value = state.coachDraft; growCoachInput(box); }
 }
 
 async function askCoach(preset) {
@@ -4135,7 +4181,8 @@ async function askCoach(preset) {
   }
   state.coachLog.push(mine);
   coachPhoto = null;
-  if (box) box.value = '';
+  // A button's own question leaves what was being typed where it is.
+  if (!preset) { state.coachDraft = ''; if (box) box.value = ''; }
   await sendCoachTurn(mine, photo);
 }
 
@@ -4155,8 +4202,7 @@ function retryCoach(id) {
     coachError = COACH_PHOTO_GONE;
     save();
     render();
-    var box = document.getElementById('coach-input');
-    if (box && words) box.value = words;
+    if (words) setCoachDraft(words);
     return;
   }
   return sendCoachTurn(mine, coachPhotoHold[id] || null);
@@ -4243,8 +4289,18 @@ function endCoachTurn() {
   coachStreamed = false;
   save();
   render();
-  setTimeout(function () { window.scrollTo(0, document.body.scrollHeight); }, 30);
+  // A reply is read from its first line (2.45.2): the screen goes to where
+  // it starts, not to its end. A question that did not send has its Retry at
+  // the end, so that goes to the end. A client who scrolled is left alone.
+  if (coachTouched) return;
+  var last = (state.coachLog || [])[(state.coachLog || []).length - 1];
+  var replied = !!(last && last.role === 'assistant');
+  setTimeout(function () { window.scrollTo(0, replied ? coachOpenY() : document.body.scrollHeight); }, 30);
 }
+var coachTouched = false;
+['touchmove', 'wheel'].forEach(function (type) {
+  window.addEventListener(type, function () { if (coachBusy) coachTouched = true; }, { passive: true });
+});
 function finishCoachFail(mine) {
   dropLiveReply(mine.replyId);
   mine.unsent = true;
@@ -4341,6 +4397,10 @@ async function sendCoachTurn(mine, photo) {
   coachError = '';
   save();
   render();
+  // The question and "Thinking" on screen. From here the screen is the
+  // client's: a touch on it during the reply and it is left where they put it.
+  window.scrollTo(0, document.body.scrollHeight);
+  coachTouched = false;
 
   // Nothing waits on the coach for ever. A reply that never starts, or
   // stops part way, gives the question back with Retry.
@@ -4460,6 +4520,7 @@ function openNewChat() {
 
 function startNewChat() {
   state.coachLog = [];
+  coachShown = COACH_DRAW;
   newConversation();
   coachError = '';
   save();
@@ -4493,6 +4554,7 @@ async function deleteMyChats() {
   var data = await coachPost('/chats/delete', {});
   if (data.ok) {
     state.coachLog = [];
+    state.coachDraft = '';
     // A fresh thread: nothing more is ever saved into a deleted one.
     newConversation();
     coachError = '';
@@ -5090,6 +5152,19 @@ async function openPastChat(id) {
     }).join('') + '</div>');
 }
 
+/* The phone keeps the newest 400 messages of a chat; drawing all of them on
+   every change made a long chat slow (2.45.2). The tab draws the newest 40
+   and a button shows 40 more, with the screen held where it was. */
+var COACH_DRAW = 40, coachShown = COACH_DRAW;
+// DRAFT wording, awaiting Chris (2026-12-09).
+var COACH_EARLIER = 'Show earlier messages';
+function showEarlierChat() {
+  var before = document.body.scrollHeight;
+  coachShown += COACH_DRAW;
+  renderKeepingDraft();
+  window.scrollBy(0, document.body.scrollHeight - before);
+}
+
 function coachTab() {
   // Every client sees the tab. Without coaching it is the pitch (Chris,
   // 2026-09-21). YES!! opens a text with the ask filled in; from B6 it goes
@@ -5104,9 +5179,10 @@ function coachTab() {
   // Approved wording, learning plan section 4: the permanent line.
   var pastBtn = (coachPastOk === true && state.coachOpen !== false && consentGiven(1) && consentGiven(2))
     ? '<button class="hbtn" aria-label="Past chats" onclick="openPastChats()">' + icon('history') + '</button>' : '';
-  var head = '<div class="coachhead"><img class="bro" src="icons/brofessor.png" alt=""><div class="who"><b>The Brofessor</b>' +
+  var head = '<div class="coachhead"><img class="bro" src="icons/brofessor.png" alt=""><div class="who"><div class="whotop"><b>The Brofessor</b>' +
+    coachMeterHtml() + pastBtn + '</div>' +
     '<span>I’m The Brofessor, your AI coach and guide to GAINZ. A human coach can read these chats ' +
-    'and will review anything I flag.</span></div>' + coachMeterHtml() + pastBtn + '</div>';
+    'and will review anything I flag.</span></div></div>';
 
   var thinking = coachReplying && !coachStreamed ? withFace('<div class="bubble coach thinking">Thinking</div>') : '';
   var error = coachError ? '<div class="bubble err">' + esc(coachError) + '</div>' : '';
@@ -5144,8 +5220,11 @@ function coachTab() {
       '<button class="btn sec"' + dis + ' onclick="giveConsent(2,\'no\')">' + esc(c2.no) + '</button>');
   }
 
+  // Only the newest messages are drawn; a button brings back more.
+  var from = Math.max(0, state.coachLog.length - coachShown);
   var body = state.coachLog.length
-    ? state.coachLog.map(coachOne).join('')
+    ? (from ? '<div style="text-align:center"><button class="linkbtn" onclick="showEarlierChat()">' + esc(COACH_EARLIER) + '</button></div>' : '') +
+      state.coachLog.slice(from).map(coachOne).join('')
     : openerOnce();
   body = briefingCard() + body;
 
@@ -5155,8 +5234,8 @@ function coachTab() {
     '<div class="coachbar"><div id="coach-photo-chip">' + coachPhotoChip() + '</div><div class="in">' +
       (BeastCore.foodEntry ? '<button class="cam" aria-label="' + attr(FOOD_WORDING.photoAdd) + '" onclick="document.getElementById(\'coach-photo\').click()">' + icon('camera') + '</button>' +
         '<input id="coach-photo" type="file" accept="image/*" hidden onchange="pickCoachPhoto(this)">' : '') +
-      '<textarea id="coach-input" rows="1" placeholder="Ask The Brofessor" ' +
-        'oninput="growCoachInput(this)" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();askCoach();}"></textarea>' +
+      '<textarea id="coach-input" rows="' + coachRows(state.coachDraft) + '" placeholder="Ask The Brofessor" ' +
+        'oninput="growCoachInput(this);keepCoachDraft(this)" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();askCoach();}">' + esc(state.coachDraft || '') + '</textarea>' +
       '<button class="send" aria-label="Send" onclick="askCoach()"' +
         (coachBusy ? ' disabled' : '') + '>' + icon('send') + '</button>' +
     '</div></div>';
@@ -6192,7 +6271,9 @@ function changesCard() {
 function lookAskDay() {
   lookChat = { text: 'my new day', fresh: true, day: true };
   tab = 'coach';
+  coachShown = COACH_DRAW;
   render();
+  window.scrollTo(0, coachOpenY());
 }
 
 // The client's pace. While the look is open, only the choice is kept and
@@ -6313,7 +6394,9 @@ function lookAsk(i) {
   if (!g) return;
   lookChat = { text: g.text, fresh: true };
   tab = 'coach';
+  coachShown = COACH_DRAW;
   render();
+  window.scrollTo(0, coachOpenY());
 }
 
 function backToGoals() { lookChat = null; tab = 'today'; render(); }

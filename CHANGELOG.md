@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.45.2: the Brofessor tab holds its place
+
+- **The tab opens at the last reply,** just under the header, and at the top when there is no reply yet. It opened at the first message. The chat opened from a goal card does the same.
+- **The header stays below the status bar.** It slid up under the clock when the chat scrolled, which hid the name and the message count. The count ("2 / 20 today") and Past chats now sit on the name's row, so the line under the name has the full width.
+- **A half-typed question is kept** on the phone until it is sent, through a change of tab and through the app closing. It goes when the chats are deleted. The box's height follows the phone's width; a second line was cut in half.
+- **When a reply lands the screen goes to its first line,** not its end. A question that did not send goes to the end, where Retry is. A client who touched the screen while the reply came in is left where they are.
+- **A long chat draws its newest 40 messages.** "Show earlier messages" brings back 40 more and holds the screen still. The phone keeps the newest 400, as before.
+- No change to scoring, to what is sent to the server, or to anything the dashboard reads. The version moves so installed apps fetch the new page.
+
 ## 2.45.1: the Food tab and Today show a meal the same way
 
 - **Planned meals off, Food tab:** a meal that is ticked and has food logged shows as done or late, with the filled tick and "Meal Logged. Press to edit.", as Today shows it. It showed as open. A tick with only the plan behind it stays hidden, as the plan is.
