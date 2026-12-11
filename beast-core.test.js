@@ -3352,8 +3352,15 @@ test('logged foods hide an unchecked plan and leave its numbers out of the day',
     own: { calories: 760, protein: 46, carbs: 90, fat: 22 }
   }), 1, 'serving', { meal: meal.id, id: 'p1' });
   foodLog[day] = [planFood, entry];
-  assert.strictEqual(C.mealTotals([meal], {}, day, foodLog).caloriesEaten, entry.calories);
-  assert.strictEqual(C.mealPlanState([planFood, entry], meal.id, true).show, false);
+  assert.strictEqual(C.mealTotals([meal], {}, day, foodLog).caloriesEaten, entry.calories, 'not ticked: a plan line left behind adds nothing');
+  // The tick decides (Chris, 2026-12-11): ticked as planned, with more food
+  // logged, the plan and the extra food both count.
+  const both = C.mealPlanState([planFood, entry], meal.id, true);
+  assert.deepStrictEqual([both.show, both.count], [true, true]);
+  assert.strictEqual(C.mealEatenTotals([planFood, entry], meal.id, true, meal.detail).calories, Math.round(760 + entry.calories));
+  const ticked = C.mealTotals([meal], C.markDone({}, meal, day, true), day, foodLog);
+  assert.strictEqual(ticked.caloriesEaten, Math.round(760 + entry.calories));
+  assert.strictEqual(ticked.eaten, 1);
 
   // Nothing logged: the plan stays visible, and the row is zeros.
   assert.strictEqual(C.mealPlanState([], meal.id, false).show, true);
@@ -3803,4 +3810,32 @@ test('2.45.0: a plan link never carries an ended item\'s end', () => {
   const past = C.retire(phPlan(), [], [], '2026-12-09');
   const back = C.decodePayload(C.encodePayload('plan', { items: past, goals: [], profile: {} }));
   assert.ok(back.data.items.every(i => !('endedAt' in i)));
+});
+
+test('the shake and the meal in its group are partners', () => {
+  const C = require('./beast-core.js');
+  const items = C.normalizeItems([
+    { id: 'b', name: 'Breakfast', kind: 'meal', group: 'Breakfast', freq: 'daily', detail: { food: 'Eggs', calories: 400, protein: 30 } },
+    { id: 's', name: 'Protein shake', kind: 'habit', group: 'Breakfast', core: true, freq: 'daily' },
+    { id: 'l', name: 'Lunch', kind: 'meal', group: 'Lunch', freq: 'daily', detail: { food: 'Chicken', calories: 600, protein: 50 } },
+    { id: 'f', name: 'Floss', kind: 'habit', group: 'Breakfast', freq: 'daily' },
+    { id: 'w', name: 'Whey protein shake', kind: 'supplement', group: 'Breakfast', freq: 'daily' }
+  ]);
+  const by = (id) => items.filter((x) => x.id === id)[0];
+  const day = C.todayLocal();
+  assert.strictEqual(C.mealPartner(items, by('s'), day).id, 'b');
+  assert.strictEqual(C.mealPartner(items, by('b'), day).id, 's');
+  assert.strictEqual(C.mealPartner(items, by('l'), day), null, 'a meal with no shake stands alone');
+  assert.strictEqual(C.mealPartner(items, by('f'), day), null, 'another habit in the group is not a partner');
+  assert.strictEqual(C.isShake(by('w')), false, 'a supplement is not the shake item');
+  assert.strictEqual(C.isShakeName('Milkshaker'), false);
+
+  // The point is the protein: shakes and powders add up, other food does not.
+  const f = (name, protein, key) => ({ id: name, key: key || name, name: name, protein: protein, calories: 100 });
+  const log = {};
+  log[day] = [f('Whey protein', 24), f('Egg, whole', 30), f('Chocolate protein shake', 20), f('Morning blend', 12, 'mine'), f('Protein shake', 99, 'plan|b')];
+  assert.strictEqual(C.shakeProtein(log, day), 44, 'whey and the shake, not the egg, not a plan line');
+  assert.strictEqual(C.shakeProtein(log, day, { mine: true }), 56, 'the client\'s own recipe counts by its key');
+  assert.strictEqual(C.shakeProtein(log, '2026-01-01'), 0);
+  assert.ok(C.SHAKE_MIN_PROTEIN > 0);
 });

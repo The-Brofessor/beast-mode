@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.47.0: the shake is breakfast, a ticked plan counts with extra food, and several foods log at once
+
+Every plan has a "Protein shake" habit and a "Breakfast" meal in the Breakfast group. They were two ticks with no link, so a shake logged under breakfast ticked the meal and left the shake open.
+
+- **Breakfast is one row on Today and on the Week tab: the shake.** Ticking it ticks the breakfast meal. Each item still scores its own points, and no plan changes.
+- **Ticking the shake logs it.** A client's own shake recipe is logged under breakfast, one serving, and only it counts. With no recipe, the planned breakfast is the shake.
+- **"Your shake".** A client picks one of their recipes as their shake, or builds one. A recipe with "shake" in its name is picked up with no setup.
+- **Enough protein ticks the shake, at any time of day.** A shake or protein powder logged under any meal ticks it once those foods add up to 40 g of protein. Two scoops of whey pass, one does not. Other food never ticks it: eggs alone are logged and counted, and the shake stays open.
+- **The tick decides what a meal counts.** A planned meal ticked by hand counts the plan, and food logged after that counts on top. Food logged with no tick stands in place of the plan. This replaces the 2.40.0 rule that any other food hid the plan. It applies to every meal, and to what the coach and the dashboard add up.
+- **Several foods at once.** On the "What did you eat?" sheet a tap on a plus picks the food and the sheet stays open. The yellow button reads "Add 3 to Breakfast" and logs every pick together, so the meal is ticked once. It used to log one food, tick the meal and close.
+
+Rule change: yes. `mealPlanState`, `mealEatenTotals` and `mealTotals` count a ticked plan plus the foods logged beside it. New in the core: `isShake`, `mealPartner`, `isShakeFood`, `shakeProtein`, `SHAKE_MIN_PROTEIN`.
+
 ## 2.46.0: easier to read and easier to get around
 
 Many clients are older. Small type was hard to read and the way out of a page was easy to miss.
