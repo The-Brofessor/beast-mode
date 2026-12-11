@@ -3814,3 +3814,56 @@ test('rule: several foods are picked, then logged together', async () => {
   assert.doesNotMatch(A.T.sheet(), /class="plus on"/);
   assert.ok(C);
 });
+
+test('rule: a link for another client asks before it replaces the plan on a phone', async () => {
+  const other = extra => Object.assign({}, PLAN, { clientId: 'c-other' }, extra || {});
+
+  // A setup link for someone else: nothing changes until the client chooses.
+  const A = await open('mid');
+  const had = A.T.saved();
+  assert.strictEqual(A.importCode(A.BeastCore.encodePayload('setup', other())), true);
+  assert.match(text(A.T.html()), /This link is for a different person/);
+  assert.match(text(A.T.html()), /Keep my plan/);
+  assert.match(text(A.T.html()), /Replace my plan/);
+  assert.deepStrictEqual(A.T.saved(), had, 'the plan, the log and the keys are untouched');
+
+  // Keep: the plan is still there and the warning is gone.
+  A.T.run('keepMyPlan()');
+  assert.deepStrictEqual(A.T.saved(), had);
+  assert.doesNotMatch(text(A.T.html()), /different person/);
+  assert.strictEqual(A.T.run('pendingImport'), null);
+
+  // Replace: the other plan starts clean.
+  A.importCode(A.BeastCore.encodePayload('setup', other()));
+  A.T.run('replaceMyPlan()');
+  assert.strictEqual(A.T.saved().clientId, 'c-other');
+  assert.deepStrictEqual(A.T.saved().log, {});
+
+  // An update link for someone else asks too, and never merges into this plan.
+  const B = await open('mid');
+  const mine = B.T.saved();
+  B.importCode(B.BeastCore.encodePayload('plan', other({ items: PLAN.items.slice(0, 2) })));
+  assert.match(text(B.T.html()), /This link is for a different person/);
+  assert.deepStrictEqual(B.T.saved(), mine);
+  B.T.run('replaceMyPlan()');
+  assert.strictEqual(B.T.saved().clientId, 'c-other');
+  assert.deepStrictEqual(B.T.saved().log, {}, 'not this client\u2019s history under another client\u2019s plan');
+
+  // The same client's own links go through with no question.
+  const C = await open('mid');
+  const before = C.T.saved();
+  C.importCode(C.BeastCore.encodePayload('plan', C.T.run('(' + JSON.stringify({ items: before.items, goals: before.goals, clientId: before.clientId }) + ')')));
+  assert.doesNotMatch(text(C.T.html()), /different person/);
+
+  // A phone still waiting for its plan takes whichever plan comes.
+  const D = loadApp(null);
+  D.importCode(D.BeastCore.encodePayload('setup', other()));
+  assert.doesNotMatch(text(D.T.html()), /different person/);
+  assert.strictEqual(D.T.saved().clientId, 'c-other');
+});
+
+test('rule: the Weekly Meals heading sits level with the grocery list button', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  assert.match(html, /\.wmrow \{ display: flex; align-items: center; gap: 8px; margin: 28px 2px 10px; \}/);
+  assert.match(html, /\.wmrow \.group-label \{ flex: 1; min-width: 0; margin: 0; \}/, 'the heading carries no gap of its own in this row');
+});
