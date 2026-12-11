@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.47.0';
+  var VERSION = '2.48.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -3861,6 +3861,11 @@ var BeastCore = (function () {
         // The Brofessor never recommends caffeine to a client with a limit
         // (Chris, 2026-09-26; methods section 3).
         { key: 'caffeineLimit', label: 'Any caffeine limit?', type: 'choice', options: ['no limit', 'keep it low', 'none at all'] },
+        // The extra protein is due at the time the client agrees to finish
+        // it by (Chris, 2026-12-11; methods section 3). DRAFT wording.
+        { key: 'proteinWhen', label: 'When will you finish your extra protein each day?', type: 'choice',
+          options: ['at breakfast', 'by lunch', 'after work', 'before bed'],
+          hint: 'A protein shake, or two scoops of protein powder. All at once or split up.' },
         // Finding the time (Chris, 2026-09-24): what never moves, and what
         // the client would give up for training. Each has a box under its
         // taps so they think of everything.

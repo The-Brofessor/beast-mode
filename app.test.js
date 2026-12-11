@@ -3712,6 +3712,39 @@ test('rule: the shake is breakfast, and enough shake or powder ticks it', async 
     assert.strictEqual(done(A, 'shake', TODAY), false, 'back under the minimum, the shake opens');
     A.removeFoodEntry(foods()[0].id);
 
+    // One scoop in the morning and one later, under different meals, add up
+    // (Chris, 2026-12-11: "They end up with the 40grams of extra protein just
+    // not in one tick"). The open shake says how far along it is.
+    A.foodCtx = { meal: meal };
+    assert.ok(A.logFood(whey, 1, 'serving'));
+    assert.strictEqual(done(A, 'shake', TODAY), false);
+    A.go('today');
+    assert.match(text(A.T.html()), /24 g of 40 g of protein from shakes and powder so far\./);
+    A.foodCtx = { meal: '' };
+    assert.ok(A.logFood(whey, 1, 'serving'));
+    assert.strictEqual(done(A, 'shake', TODAY), true, 'the second scoop ticks it');
+    A.go('today');
+    assert.doesNotMatch(text(A.T.html()), /so far\./);
+    foods().map((f) => f.id).forEach((id) => A.removeFoodEntry(id));
+    assert.deepStrictEqual(both(), [false, false]);
+
+    // A shake the client agreed to finish later sits outside breakfast: it
+    // is its own row beside the meal, ticked by the protein, and ticking it
+    // by hand leaves breakfast alone.
+    A.T.run("state.items.filter(function (i) { return i.id === 'shake'; })[0].group = 'Daily'; render();");
+    A.go('today');
+    assert.ok(A.T.html().includes("toggleItem('" + meal + "'"), 'breakfast has its own row again');
+    assert.match(A.T.html(), /openFoodFor\(''/);
+    A.toggleItem('shake', TODAY);
+    assert.deepStrictEqual(both(), [true, false]);
+    A.toggleItem('shake', TODAY);
+    A.foodCtx = { meal: '' };
+    assert.ok(A.logFood(whey, 2, 'serving'));
+    assert.deepStrictEqual(both(), [true, false]);
+    A.removeFoodEntry(foods()[0].id);
+    assert.deepStrictEqual(both(), [false, false]);
+    A.T.run("state.items.filter(function (i) { return i.id === 'shake'; })[0].group = 'Breakfast'; render();");
+
     // Their own shake: one serving is logged under breakfast, and only it counts.
     A.T.run("state.recipes = [{ name: 'Brotein Shake', servings: 1, items: [], food: BeastCore.cleanFood({ name: 'Brotein Shake', own: { calories: 520, protein: 52, carbs: 60, fat: 6 } }) }];");
     A.toggleItem('shake', TODAY);

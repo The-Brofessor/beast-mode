@@ -1974,6 +1974,9 @@ test('the intake asks when to floss and about a caffeine limit, and lists the tw
   const field = k => C.intakeFields().find(f => f.key === k);
   assert.deepStrictEqual(field('flossWhen').options, ['morning', 'after lunch', 'after dinner', 'before bed']);
   assert.deepStrictEqual(field('caffeineLimit').options, ['no limit', 'keep it low', 'none at all']);
+  // The client agrees when the extra protein is finished; that is its due time.
+  assert.deepStrictEqual(field('proteinWhen').options, ['at breakfast', 'by lunch', 'after work', 'before bed']);
+  assert.match(C.formatIntakeForCoach('Pat Test', { proteinWhen: 'after work' }), /after work/);
   assert.ok(field('tools').options.includes('slant board') && field('tools').options.includes('half Bosu ball'));
   const said = C.formatIntakeForCoach('Pat Test', { flossWhen: 'before bed', caffeineLimit: 'none at all', tools: 'slant board, half Bosu ball' });
   assert.match(said, /before bed/);
