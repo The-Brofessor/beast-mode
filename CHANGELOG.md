@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.49.0: the app asks before another client's plan replaces the one on a phone
+
+A plan link opened on a phone that already held a plan was applied with no question, whoever it was for (Chris, 2026-12-11).
+
+- **A link for a different client now asks first.** The screen says the plan on the phone would be replaced and its progress and history erased. "Keep my plan" changes nothing. "Replace my plan" starts the other plan clean. Nothing is kept until the client chooses, not even the link.
+- **An update link for a different client no longer merges into the plan on the phone.** It used to add the other client's items to this client's history and keep this client's keys. It asks the same question.
+- A client's own links go through as before. So does a link with no client id, built before 2026-09-23, because it cannot be told apart.
+- **Week tab:** the "Weekly Meals" heading sits level with "Generate weekly grocery list". It was 9px low.
+
+Rule change: no. The core changes only its version number. The warning's wording is a draft.
+
 ## 2.48.0: the shake is due when the client agrees to finish it
 
 - **A new intake question:** "When will you finish your extra protein each day?" The choices are at breakfast, by lunch, after work and before bed. The coach turns the answer into the shake's due time.

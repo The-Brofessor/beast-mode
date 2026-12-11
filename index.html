@@ -241,8 +241,10 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .toward.mealbar .g { flex: 0 0 100%; white-space: normal; line-height: 1.35; }
 /* Weekly Meals leads the day on the Week tab, its grocery button beside it
    (Chris, 2026-12-04). */
-.wmrow { display: flex; align-items: center; gap: 8px; }
-.wmrow .group-label { flex: 1; min-width: 0; }
+/* The heading's own gaps (28px above, 10px below) sit on the row, not on the heading: left on the
+   heading they are uneven, and centring pushed it 9px below the middle of the button beside it. */
+.wmrow { display: flex; align-items: center; gap: 8px; margin: 28px 2px 10px; }
+.wmrow .group-label { flex: 1; min-width: 0; margin: 0; }
 .wmrow .gbuy { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc); color: var(--text); font-size: 15px; font-weight: 700; line-height: 1.15; text-align: center; max-width: 46%; }
 .weekhow { margin: 6px 0 12px; }
 .weekhow h3 { font: 700 17px/1 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--text2); margin: 0 0 8px 2px; }
@@ -1285,7 +1287,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.48.0';
+var BUILT_AGAINST = '2.49.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -8950,9 +8952,54 @@ function handleImport() {
 
 // One import path for a tapped link and a pasted one. Takes a code or an
 // already decoded payload.
-function importCode(codeOrResult, rawCode) {
+// A link for somebody else, opened on a phone that already holds a plan
+// (Chris, 2026-12-11). It used to replace the plan with no question asked.
+// DRAFT wording.
+var OTHER_PLAN = {
+  title: 'This link is for a different person',
+  text: 'This phone already has a plan on it. If you open this link, the plan on this phone is replaced. ' +
+    'Your progress and your history on this phone are erased and cannot be brought back.',
+  hint: 'Not sure? Keep your plan and text your coach.',
+  keep: 'Keep my plan',
+  replace: 'Replace my plan'
+};
+var pendingImport = null;
+
+// Only when both sides are named and the names differ. A link built before
+// 2026-09-23 carries no client id and cannot be told apart, so it goes
+// through as it always did.
+function isOtherClients(data) {
+  return !!(state && !state.waiting && typeof state.clientId === 'string' && state.clientId &&
+    data && typeof data.clientId === 'string' && data.clientId && data.clientId !== state.clientId);
+}
+
+function keepMyPlan() { pendingImport = null; render(); }
+
+function replaceMyPlan() {
+  var p = pendingImport;
+  pendingImport = null;
+  if (!p) { render(); return; }
+  tab = 'today';
+  importCode(p.imported, p.code, true);
+}
+
+function importCode(codeOrResult, rawCode, confirmed) {
   var imported = typeof codeOrResult === 'string' ? BeastCore.decodePayload(codeOrResult) : codeOrResult;
   var code = typeof codeOrResult === 'string' ? codeOrResult : rawCode;
+  var other = !!(imported && imported.ok && imported.kind !== 'ask' && isOtherClients(imported.data));
+  // Asked before anything is kept: not the plan, and not the link either.
+  if (other && !confirmed) {
+    pendingImport = { imported: imported, code: code };
+    document.getElementById('sheet').innerHTML = '';
+    document.getElementById('root').innerHTML =
+      '<div class="wrap"><div class="empty" style="padding-top:80px"><div class="big">' + icon('link') + '</div>' +
+      '<h2>' + esc(OTHER_PLAN.title) + '</h2><p>' + esc(OTHER_PLAN.text) + '</p>' +
+      '<p class="imeta" style="margin-top:8px">' + esc(OTHER_PLAN.hint) + '</p>' +
+      '<button class="pbtn" style="margin-top:16px" onclick="keepMyPlan()">' + esc(OTHER_PLAN.keep) + '</button>' +
+      '<div style="margin-top:12px"><button class="btn sec" onclick="replaceMyPlan()">' + esc(OTHER_PLAN.replace) + '</button></div>' +
+      '</div></div>';
+    return true;
+  }
   if (code && imported && imported.ok) rememberLink(code);
 
   if (!imported.ok) {
@@ -8969,7 +9016,9 @@ function importCode(codeOrResult, rawCode) {
   // on its way for the plan before is dropped (checkWelcomeOnFile).
   if (imported.kind !== 'ask') { welcomeCheck = null; welcomeCheckSeq++; }
   if (imported.kind === 'ask') startIntake(imported.data);
-  else if (imported.kind === 'setup' || !state || wasWaiting) applySetup(imported.data);
+  // Somebody else's plan never merges into this one, whichever kind of link
+  // carried it: it starts clean.
+  else if (imported.kind === 'setup' || !state || wasWaiting || other) applySetup(imported.data);
   else if (imported.kind === 'plan') applyPlanUpdate(imported.data);
   // An intake link opened here and never touched: the client went to the
   // home screen and answered there (first-client path, 4a). Left in place it
@@ -8978,7 +9027,7 @@ function importCode(codeOrResult, rawCode) {
 
   if (wasWaiting && imported.kind !== 'ask') tab = 'today';
   render();
-  if (imported.kind === 'plan' && !wasWaiting) toast('Plan updated');
+  if (imported.kind === 'plan' && !wasWaiting && !other) toast('Plan updated');
   return true;
 }
 
