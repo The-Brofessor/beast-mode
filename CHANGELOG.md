@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.48.0: the shake is due when the client agrees to finish it
+
+- **A new intake question:** "When will you finish your extra protein each day?" The choices are at breakfast, by lunch, after work and before bed. The coach turns the answer into the shake's due time.
+- **A shake due later in the day is its own row.** Outside the Breakfast group it does not tick breakfast, and it has its own "Log what you ate", which logs under no meal. In the Breakfast group it is one row with the meal, as in 2.47.0.
+- **An open shake says how far along it is:** "24 g of 40 g of protein from shakes and powder so far." Scoops taken at separate times of the day add up, as they did in 2.47.0.
+
+Rule change: no. One intake field is added to the core, `proteinWhen`.
+
 ## 2.47.0: the shake is breakfast, a ticked plan counts with extra food, and several foods log at once
 
 Every plan has a "Protein shake" habit and a "Breakfast" meal in the Breakfast group. They were two ticks with no link, so a shake logged under breakfast ticked the meal and left the shake open.

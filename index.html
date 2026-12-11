@@ -1285,7 +1285,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.47.0';
+var BUILT_AGAINST = '2.48.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -8318,7 +8318,9 @@ var SHAKE_WORDING = {
   title: 'Your shake',
   text: 'Pick the shake you make most days. Tick your shake and it is logged under breakfast for you.',
   none: 'You have no recipes yet. Create your shake and it shows here.',
-  create: 'Create a shake recipe', picked: 'Your shake is set.', current: 'Your shake · '
+  create: 'Create a shake recipe', picked: 'Your shake is set.', current: 'Your shake · ',
+  // "24 g of 40 g of protein from shakes and powder so far." DRAFT
+  progressOf: ' g of ', progressEnd: ' g of protein from shakes and powder so far.'
 };
 var shakePicking = false, shakeCtx = null;
 function openShakePick(mealId, date) {
@@ -8663,7 +8665,18 @@ function itemCard(it, date, section) {
 
   // The shake's row stands for its meal: it shows what was logged under the
   // meal, or the client's own shake, or the plan's food, and food is added here.
+  // Scoops taken at separate times add up over the day (Chris, 2026-12-11),
+  // so an open shake says how far along it is.
+  if (BeastCore.isShake(it) && !done) {
+    var sGot = BeastCore.shakeProtein(state.foodLog, date, shakeKeys());
+    if (sGot > 0) notes = sGot + SHAKE_WORDING.progressOf + BeastCore.SHAKE_MIN_PROTEIN + SHAKE_WORDING.progressEnd + (notes ? ' ' + notes : '');
+  }
   var shakeMeal = BeastCore.isShake(it) ? BeastCore.mealPartner(state.items, it, date) : null;
+  // A shake due later in the day sits outside breakfast (the client agreed
+  // the time). Its food is logged from its own row, under no meal.
+  if (BeastCore.isShake(it) && !shakeMeal && canLogFoodOn(date)) {
+    values += '<button class="logbtn" onclick="openFoodFor(\'\',\'' + attr(date) + '\')">' + esc(FOOD_WORDING.cardAdd) + '</button>';
+  }
   if (shakeMeal) {
     var sr = shakeRecipe(), sf = sr && BeastCore.cleanFood(sr.food);
     var sAte = BeastCore.realMealFoods(state.foodLog, date, shakeMeal.id);
