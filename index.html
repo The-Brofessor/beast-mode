@@ -378,6 +378,9 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .ytot { display: flex; justify-content: space-between; padding: 10px 0 8px; border-top: 1px solid var(--acc-line); font-size: 15.5px; font-weight: 700; }
 .plus { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--acc); display: grid; place-items: center; color: var(--acc); padding: 0; }
 .plus svg { width: 18px; height: 18px; stroke-width: 2.4; }
+/* Picked to be logged with the others: filled, with a tick. */
+.plus.on { background: var(--acc); color: var(--on-acc); }
+.plus.on svg { stroke-width: 3; }
 .rhead { font-size: 14px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin: 16px 2px 0; }
 .searchrow { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
 .searchrow .foodsearch { flex: 1; min-width: 0; margin: 0; height: 48px; border-radius: 12px; background: var(--surface2); display: flex; align-items: center; gap: 10px; padding: 0 14px; color: var(--text3); }
@@ -575,6 +578,8 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 /* Tap targets are at least 44px tall, the size a thumb can hit reliably. */
 .logbtn + .logbtn { margin-left: 8px; }
 .logbtn { font-size: 15px; font-weight: 600; color: var(--acc-ink); margin: -12px 0 2px 54px; min-height: 44px; padding: 0 12px 0 0; display: inline-flex; align-items: center; }
+/* A second action that takes its own line, under the first. */
+.logbtn.below { display: flex; margin: -8px 0 2px 54px; }
 .values { padding: 0 14px 16px 54px; }
 .values .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 8px; }
 .values label { font-size: 13px; font-weight: 600; color: var(--text3); letter-spacing: .04em; text-transform: uppercase; }
@@ -1280,7 +1285,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.46.0';
+var BUILT_AGAINST = '2.47.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -2949,6 +2954,94 @@ function logOnTheDay() {
   return out;
 }
 
+/* The shake and its meal (core mealPartner; Chris, 2026-12-11).
+   - Ticking the shake ticks its meal and logs the shake.
+   - The planned meal ticked as eaten is the shake had.
+   - A shake or protein powder logged at any time of day ticks the shake once
+     it adds up to enough protein. Other food never does. */
+function setDone(it, date, on) {
+  if (!it || BeastCore.isDone(state.log, it.id, date) === !!on) return;
+  var prev = BeastCore.entryFor(state.log, it.id, date);
+  BeastCore.markDone(state.log, it, date, !!on, prev && prev.values);
+  if (on) stampNightTick(it.id, date);
+}
+function hasPlanLine(meal, date) {
+  return !!meal && BeastCore.mealFoods(state.foodLog, date, meal.id).some(function (f) { return f.key === planKey(meal.id); });
+}
+/* The plan line for a meal ticked by hand, on any day the food log reaches.
+   With it in the log, food added later counts on top of the plan. */
+function addPlanLine(it, day) {
+  if (!plannedMealsOn() || !canLogFoodOn(day)) return false;
+  if (hasPlanLine(it, day)) return true;
+  var on = BeastCore.mealOnDay(it, state.mealPicks, state.mealOverrides, day) || it.detail || {};
+  var food = BeastCore.cleanFood({ key: planKey(it.id), name: it.name,
+    own: { calories: Number(on.calories) || 0, protein: Number(on.protein) || 0, carbs: Number(on.carbs) || 0, fat: Number(on.fat) || 0 } });
+  var entry = food && BeastCore.foodEntry(food, 1, 'serving', { meal: it.id, at: new Date().toISOString() });
+  if (!entry) return false;
+  if (on.food) entry.amount = String(on.food).slice(0, 200);
+  state.foodLog = BeastCore.addFood(state.foodLog || {}, day, entry);
+  return true;
+}
+function shakeItemOn(date) {
+  return state.items.filter(function (x) { return BeastCore.isShake(x) && BeastCore.isAvailable(x, date); })[0] || null;
+}
+function shakeKeys() {
+  var r = shakeRecipe(), food = r && BeastCore.cleanFood(r.food), keys = {};
+  if (food && food.key) keys[food.key] = true;
+  return keys;
+}
+function shakeEnough(date) {
+  return BeastCore.shakeProtein(state.foodLog, date, shakeKeys()) >= BeastCore.SHAKE_MIN_PROTEIN;
+}
+// The shake's own tick was tapped.
+function shakeTapped(shake, date, on) {
+  var meal = BeastCore.mealPartner(state.items, shake, date);
+  if (!meal) return;
+  if (on) {
+    // Their own shake if they built one: only what they had counts. With
+    // none, the planned breakfast is the shake.
+    if (shakeRecipe()) shakeFood(meal, date, true);
+    else addPlanLine(meal, date);
+    setDone(meal, date, true);
+    return;
+  }
+  shakeFood(meal, date, false);
+  state.foodLog = BeastCore.dropPlanFood(state.foodLog || {}, date, meal.id);
+  if (!BeastCore.realMealFoods(state.foodLog, date, meal.id).length) setDone(meal, date, false);
+}
+// The shake's meal was ticked as planned, or opened again.
+function shakeFollows(meal, date, on) {
+  var shake = BeastCore.mealPartner(state.items, meal, date);
+  if (!shake) return;
+  if (on) { if (hasPlanLine(meal, date)) setDone(shake, date, true); }
+  else if (!shakeEnough(date)) setDone(shake, date, false);
+}
+// Food went onto the day: enough shake or powder ticks the shake.
+function shakeFromFood(date) {
+  var shake = shakeItemOn(date);
+  if (shake && canTick(date) && shakeEnough(date)) setDone(shake, date, true);
+}
+/* The client's own shake: the recipe they picked, or failing that their
+   newest recipe with "shake" in its name. Kept on the phone, like recipes. */
+function shakeRecipe() {
+  var list = (state.recipes || []).filter(function (r) { return r && BeastCore.cleanFood(r.food); });
+  var want = String(state.shakeRecipe || '').toLowerCase();
+  var hit = want ? list.filter(function (r) { return String(r.name).toLowerCase() === want; })[0] : null;
+  return hit || list.filter(function (r) { return BeastCore.isShakeName(r.name); })[0] || null;
+}
+// Ticking the shake logs one serving of it under its meal, once. Unticking
+// takes that line back out. Other foods under the meal are left alone.
+function shakeFood(meal, date, on) {
+  var r = shakeRecipe(), food = r && BeastCore.cleanFood(r.food);
+  if (!food || !canLogFoodOn(date)) return;
+  var there = BeastCore.mealFoods(state.foodLog, date, meal.id).filter(function (f) { return f.key === food.key; });
+  if (on && !there.length) {
+    var entry = BeastCore.foodEntry(food, 1, 'serving', { meal: meal.id, at: new Date().toISOString() });
+    if (entry) state.foodLog = BeastCore.addFood(state.foodLog || {}, date, entry);
+  }
+  if (!on) there.forEach(function (f) { state.foodLog = BeastCore.removeFood(state.foodLog, date, f.id); });
+}
+
 function toggleItem(id, date) {
   var it = findItem(id);
   if (!it || !canTick(date)) return;
@@ -2957,7 +3050,11 @@ function toggleItem(id, date) {
   BeastCore.markDone(state.log, it, date, !was, prev && prev.values);
   // Unticking a meal takes its planned line out of the food log with it.
   if (was && BeastCore.isMeal(it)) state.foodLog = BeastCore.dropPlanFood(state.foodLog || {}, date, id);
+  // A meal ticked by hand is the plan eaten: its line goes in the food log.
+  if (!was && BeastCore.isMeal(it)) addPlanLine(it, date);
   stampNightTick(id, date);
+  if (BeastCore.isShake(it)) shakeTapped(it, date, !was);
+  else if (BeastCore.isMeal(it)) shakeFollows(it, date, !was);
   save();
   if (remindersOn()) writeMirror();
   checkMilestones();
@@ -3844,6 +3941,7 @@ function closeSheet() {
   stopFoodSearchTimer();
   foodSearchSeq++;   // a search still in flight must not draw into the next sheet
   foodAfterMeal = null;
+  shakePicking = false;
   document.getElementById('sheet').innerHTML = '';
   render();
   maybeCompleteDay();
@@ -6680,6 +6778,11 @@ function itemList(date) {
   var anyKey = due.some(function (it) { return it.core; });
   var shut = shutSections();
   return groups.map(function (g) {
+    // A meal with a shake is one row, the shake's. Both are ticked together.
+    g = { name: g.name, kind: g.kind, items: g.items.filter(function (it) {
+      return !(BeastCore.isMeal(it) && BeastCore.mealPartner(state.items, it, date));
+    }) };
+    if (!g.items.length) return '';
     // An optional item is not counted (2.27.0): the section is complete without it.
     var owed = g.items.filter(function (it) { return !it.optional; });
     if (!owed.length) owed = g.items;
@@ -6991,6 +7094,7 @@ function tickMeal(id) {
     dropPlanFood(id, today);
     var prev = BeastCore.entryFor(state.log, id, today);
     BeastCore.markDone(state.log, it, today, false, prev && prev.values);
+    shakeFollows(it, today, false);
     save();
     if (remindersOn()) writeMirror();
     checkMilestones();
@@ -6999,8 +7103,11 @@ function tickMeal(id) {
   }
   if (realFoods(id, today).length) {
     var prev2 = BeastCore.entryFor(state.log, id, today);
+    // Ticked by hand with food already logged: the plan was eaten as well.
+    addPlanLine(it, today);
     BeastCore.markDone(state.log, it, today, true, prev2 && prev2.values);
     stampNightTick(id, today);
+    shakeFollows(it, today, true);
     save();
     if (remindersOn()) writeMirror();
     checkMilestones();
@@ -7160,6 +7267,7 @@ var FOOD_WORDING = {
   createMeal: 'Create meal', copyPrev: 'Copy previous meal', savedMealsHead: 'Your saved meals',
   createRecipe: 'Create recipe', yourRecipesHead: 'Your recipes',
   createFood: 'Create food', myFoodsHead: 'Foods you entered yourself',
+  addPicked: 'Add ', addPickedTo: ' to ',   // "Add 3 to Breakfast". DRAFT
   nothingYesterday: 'Nothing was logged for this meal yesterday.',
   needFoodsFirst: 'Log what you ate first, then you can save it as a meal.',
   perServingShort: ' per serving', foodsWord: ' foods', foodWord: ' food',
@@ -7289,16 +7397,19 @@ function recentPlusList() {
   if (!rows.length) return '';
   return '<div class="rhead">' + esc(FOOD_WORDING.recentStrip) + '</div><div class="recentplus">' + rows.join('') + '</div>';
 }
-function addRecentNow(i) {
-  var r = (state.foods || [])[i];
-  var food = r && BeastCore.cleanFood(r.food);
+// `quiet` puts the food on the day and stops there: logPicks ticks the meal
+// and closes the sheet once, after the last one.
+function addRecent(r, quiet) {
+  var food = r && BeastCore.cleanFood(r.food), log = quiet ? putFood : logFood;
   var preview = food && r.pick && BeastCore.foodPortionPreview && BeastCore.foodPortionPreview(food, r.pick.key, r.pick.qty);
   var ok = preview
-    ? logFood(food, preview.saveQty, preview.unit, preview.amount, { key: preview.choice.key, qty: preview.qty })
-    : food && logFood(food, r.qty, r.unit);
-  if (!ok) { toast(FOOD_WORDING.needAmount); return; }
-  foodDone();
+    ? log(food, preview.saveQty, preview.unit, preview.amount, { key: preview.choice.key, qty: preview.qty })
+    : food && log(food, r.qty, r.unit);
+  if (!ok) { toast(FOOD_WORDING.needAmount); return false; }
+  if (!quiet) foodDone();
+  return true;
 }
+function addRecentNow(i) { return addRecent((state.foods || [])[i]); }
 function mealCall(id) { return '\'' + attr(id || '') + '\''; }
 function reopenFood() { return 'openFoodAdd(' + mealCall(foodCtx.meal) + ')'; }
 function calBits(m) {
@@ -7350,6 +7461,56 @@ function plusRow(name, sub, click, label, removeClick) {
     (removeClick ? '<button class="x" aria-label="' + attr(FOOD_WORDING.remove + name) + '" onclick="' + removeClick + '">\u00D7</button>' : '') +
     '<button class="plus" aria-label="' + attr(label) + '" onclick="' + click + '">' + icon('plus') + '</button></div>';
 }
+/* Several at once (Chris, 2026-12-11: "you need to be able to click on more
+   than one thing then log it"). On the "What did you eat?" sheet a tap on a
+   row's plus picks it and the sheet stays open. The yellow button at the
+   bottom then logs every pick together, so the meal is ticked once, at the
+   end. `key` is the tab's letter and the row's place: h3, m0, r1, f2. */
+var foodPicks = [];
+function pickRow(name, sub, key, removeClick) {
+  var on = foodPicks.indexOf(key) !== -1;
+  return '<div class="fitem"><div class="fn"><b>' + esc(name) + '</b><small>' + esc(sub) + '</small></div>' +
+    (removeClick ? '<button class="x" aria-label="' + attr(FOOD_WORDING.remove + name) + '" onclick="' + removeClick + '">\u00D7</button>' : '') +
+    '<button class="plus' + (on ? ' on' : '') + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + attr('Add ' + name) +
+    '" onclick="togglePick(\'' + key + '\', this)">' + icon(on ? 'check' : 'plus') + '</button></div>';
+}
+// In place, so a long list keeps its scroll.
+function togglePick(key, btn) {
+  var at = foodPicks.indexOf(key), on = at === -1;
+  if (on) foodPicks.push(key); else foodPicks.splice(at, 1);
+  if (btn && btn.setAttribute) {
+    btn.className = 'plus' + (on ? ' on' : '');
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.innerHTML = icon(on ? 'check' : 'plus');
+  }
+  var foot = document.getElementById('food-foot');
+  if (foot) foot.innerHTML = foodFootHtml();
+  else openFoodAdd(foodCtx.meal, true);
+}
+function foodFootHtml() {
+  var W = FOOD_WORDING, n = foodPicks.length;
+  return '<button class="btn sec" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
+    (n ? '<button class="btn" onclick="logPicks()">' + esc(W.addPicked + n + W.addPickedTo + foodDestName()) + '</button>'
+       : '<button class="btn" onclick="foodDone()">' + esc(W.back) + '</button>');
+}
+function logPicks() {
+  var n = 0;
+  // Logging a food moves it to the top of the history, so find each
+  // history row's food before anything is logged.
+  var jobs = foodPicks.map(function (k) {
+    var i = Number(k.slice(1)), t = k.charAt(0);
+    if (t === 'h') { var r = (state.foods || [])[i]; return function () { return addRecent(r, true); }; }
+    if (t === 'm') return function () { return logSavedMeal(i, true); };
+    if (t === 'r') return function () { return logRecipeNow(i, true); };
+    return function () { return logMyFood(i, true); };
+  });
+  foodPicks = [];
+  jobs.forEach(function (job) { if (job()) n++; });
+  if (!n) return;
+  foodCtx.code = '';
+  foodLogged();
+  foodDone();
+}
 function historyTab() {
   var W = FOOD_WORDING, rows = [];
   (state.foods || []).forEach(function (r, i) {
@@ -7360,7 +7521,7 @@ function historyTab() {
     var macros = remembered || BeastCore.foodMacros(food, r.qty, r.unit);
     var shown = remembered ? remembered.amount : BeastCore.foodAmountText(food, r.qty, r.unit);
     var sub = W.lastTime + shown + (macros ? ' \u00B7 ' + BeastCore.macroLine(macros) : '');
-    rows.push(plusRow(food.name, sub, 'addRecentNow(' + i + ')', 'Add ' + food.name));
+    rows.push(pickRow(food.name, sub, 'h' + i));
   });
   return '<div class="sheetlist"><div class="lhead"><span>' + esc(W.loggedHead) + '</span><em>' + esc(W.newest) + '</em></div>' + rows.join('') + '</div>';
 }
@@ -7371,7 +7532,7 @@ function mealsTab() {
     if (!foods.length) return '';
     var t = savedMealTotal(foods);
     var sub = foods.length + (foods.length === 1 ? W.foodWord : W.foodsWord) + ' \u00B7 ' + t.calories + ' cal, ' + t.protein + ' g protein';
-    return plusRow(m.name, sub, 'logSavedMeal(' + i + ')', 'Add ' + m.name, 'removeSavedMeal(' + i + ')');
+    return pickRow(m.name, sub, 'm' + i, 'removeSavedMeal(' + i + ')');
   }).join('');
   return '<div class="sheettiles"><button class="sheettile" onclick="openMealSave(' + mealCall(id) + ')">' + icon('plus') + esc(W.createMeal) + '</button>' +
     '<button class="sheettile" onclick="copyPreviousMeal()">' + icon('history') + esc(W.copyPrev) + '</button></div>' +
@@ -7387,22 +7548,23 @@ function recipesTab() {
     var food = r && BeastCore.cleanFood(r.food);
     if (!food || !food.own) return '';
     var sub = (Number(r.servings) || 0) + ' servings \u00B7 ' + Math.round(food.own.calories) + ' cal' + W.perServingShort + ', ' + Math.round(food.own.protein) + ' g protein';
-    return plusRow(food.name, sub, 'logRecipeNow(' + i + ')', 'Add ' + food.name, 'removeRecipe(' + i + ')');
+    return pickRow(food.name, sub, 'r' + i, 'removeRecipe(' + i + ')');
   }).join('');
   return '<div class="sheettiles"><button class="sheettile" onclick="openRecipe(true)">' + icon('plus') + esc(W.createRecipe) + '</button></div>' +
     '<div class="sheetlist"><div class="lhead"><span>' + esc(W.yourRecipesHead) + '</span></div>' + rows + '</div>';
 }
-function logRecipeNow(i) {
+function logRecipeNow(i, quiet) {
   var r = (state.recipes || [])[i], food = r && BeastCore.cleanFood(r.food);
-  if (!food || !logFood(food, 1, 'serving')) { toast(FOOD_WORDING.needAmount); return; }
-  foodDone();
+  if (!food || !(quiet ? putFood : logFood)(food, 1, 'serving')) { toast(FOOD_WORDING.needAmount); return false; }
+  if (!quiet) foodDone();
+  return true;
 }
 function foodsTab() {
   var W = FOOD_WORDING;
   var rows = (state.myFoods || []).map(function (raw, i) {
     var food = BeastCore.cleanFood(raw);
     if (!food || !food.own) return '';
-    return plusRow(food.name, '1 serving \u00B7 ' + calBits(food.own), 'logMyFood(' + i + ')', 'Add ' + food.name, 'removeMyFood(' + i + ')');
+    return pickRow(food.name, '1 serving \u00B7 ' + calBits(food.own), 'f' + i, 'removeMyFood(' + i + ')');
   }).join('');
   return '<div class="sheettiles"><button class="sheettile" onclick="openFoodOwn()">' + icon('plus') + esc(W.createFood) + '</button></div>' +
     '<div class="sheetlist"><div class="lhead"><span>' + esc(W.myFoodsHead) + '</span></div>' + rows + '</div>';
@@ -7410,20 +7572,22 @@ function foodsTab() {
 // Off the list only. Anything logged from it stays in the days it was logged.
 function removeMyFood(i) {
   if (!confirm(FOOD_WORDING.removeMyFoodAsk)) return;
+  foodPicks = [];
   state.myFoods = (state.myFoods || []).filter(function (f, k) { return k !== i; });
   save();
   openFoodAdd(foodCtx.meal, true);
 }
-function logMyFood(i) {
+function logMyFood(i, quiet) {
   var food = BeastCore.cleanFood((state.myFoods || [])[i]);
-  if (!food) { toast(FOOD_WORDING.needAmount); return; }
+  if (!food) { toast(FOOD_WORDING.needAmount); return false; }
   var last = null;
   (state.foods || []).forEach(function (r) { if (!last && r && r.food && r.food.key === food.key) last = r; });
   var qty = 1, pick = null;
   if (last && last.unit === 'serving' && Number(last.qty) > 0) qty = last.qty;
   if (last && last.pick && last.pick.key === 'serving') { qty = last.pick.qty; pick = last.pick; }
-  if (!logFood(food, qty, 'serving', null, pick)) { toast(FOOD_WORDING.needAmount); return; }
-  foodDone();
+  if (!(quiet ? putFood : logFood)(food, qty, 'serving', null, pick)) { toast(FOOD_WORDING.needAmount); return false; }
+  if (!quiet) foodDone();
+  return true;
 }
 function sheetTabBody() {
   if (foodSheetTab === 'meals') return mealsTab();
@@ -7444,6 +7608,7 @@ function sheetTabRow() {
 function openFoodAdd(mealId, keepTab) {
   var W = FOOD_WORDING, it = mealId ? findItem(mealId) : null;
   foodCtx = { meal: it ? it.id : '' };
+  if (!recipeMode) shakePicking = false;   // backed out of a new shake
   // Every open starts blank. Switching tabs redraws this same sheet and keeps
   // what was typed. Old results are dropped with the query.
   if (!keepTab) {
@@ -7452,6 +7617,7 @@ function openFoodAdd(mealId, keepTab) {
     foodQuery = '';
     foodChoices.r = [];
     foodSheetTab = 'history';
+    foodPicks = [];
   }
   foodChoices.m = (state.foods || []).filter(function (r) { return r && BeastCore.cleanFood(r.food); }).slice(0, 12);
   var q = (foodQuery || '').trim();
@@ -7477,8 +7643,7 @@ function openFoodAdd(mealId, keepTab) {
     sheetTabRow() +
     '<div class="sheetscroll"><div class="foodpick" id="food-results">' + (q.length >= 2 ? foodPickList('r', W.found) : (q.length ? foodSearchHintHtml() : '')) + '</div>' +
     sheetTabBody() + '</div>' +
-    '<div class="sheetfoot"><button class="btn sec" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
-    '<button class="btn" onclick="foodDone()">' + esc(W.back) + '</button></div>', true);
+    '<div class="sheetfoot" id="food-foot">' + foodFootHtml() + '</div>', true);
 }
 function stopFoodSearchTimer() {
   if (foodSearchTimer) { clearTimeout(foodSearchTimer); foodSearchTimer = null; }
@@ -7812,7 +7977,9 @@ function moreLine(more) {
 // meal in the plan is left as it is.
 function putFood(food, qty, unit, amount, pick) {
   var today = foodDay();
-  if (foodCtx.meal && (!food || food.key !== planKey(foodCtx.meal))) dropPlanFood(foodCtx.meal, today);
+  // A plan line under a meal that is not ticked is left over: clear it. Under
+  // a ticked meal it is the plan eaten, and this food counts on top of it.
+  if (foodCtx.meal && !BeastCore.isDone(state.log, foodCtx.meal, today) && (!food || food.key !== planKey(foodCtx.meal))) dropPlanFood(foodCtx.meal, today);
   var entry = BeastCore.foodEntry(food, qty, unit, { meal: foodCtx.meal, at: new Date().toISOString(), amount: amount });
   if (!entry) return false;
   state.foodLog = BeastCore.addFood(state.foodLog || {}, today, entry);
@@ -7833,6 +8000,10 @@ function foodLogged(asPlanned) {
     BeastCore.markDone(state.log, it, today, true, prev && prev.values);
     stampNightTick(it.id, today);
   }
+  // The planned breakfast is the shake. Any other food ticks the shake only
+  // when it is a shake or powder with enough protein, whatever meal it is under.
+  if (asPlanned && it && BeastCore.isMeal(it) && canTick(today)) shakeFollows(it, today, true);
+  shakeFromFood(today);
   save();
   if (remindersOn()) writeMirror();
   checkMilestones();
@@ -7868,16 +8039,18 @@ function savedMealTotal(foods) {
   ['calories', 'protein', 'carbs', 'fat'].forEach(function (k) { t[k] = Math.round(t[k]); });
   return t;
 }
-function logSavedMeal(i) {
+function logSavedMeal(i, quiet) {
   var foods = savedMealFoods((state.savedMeals || [])[i]), n = 0;
   foods.forEach(function (f) { if (putFood(f.food, f.qty, f.unit)) n++; });
-  if (!n) return;
+  if (!n) return false;
+  if (quiet) return true;
   foodCtx.code = '';
   foodLogged();
   foodDone();
 }
 function removeSavedMeal(i) {
   if (!confirm(FOOD_WORDING.removeMealAsk)) return;
+  foodPicks = [];
   state.savedMeals = (state.savedMeals || []).filter(function (m, k) { return k !== i; });
   save();
   openFoodAdd(foodCtx.meal, true);
@@ -7997,7 +8170,7 @@ function copyFoodsFrom(mealId) {
     return;
   }
   foodCtx = { meal: mealId && findItem(mealId) ? mealId : '' };
-  if (foodCtx.meal) dropPlanFood(foodCtx.meal, day);
+  if (foodCtx.meal && !BeastCore.isDone(state.log, foodCtx.meal, day)) dropPlanFood(foodCtx.meal, day);
   state.foodLog = state.foodLog || {};
   list.forEach(function (e) {
     var copy = JSON.parse(JSON.stringify(e));
@@ -8131,13 +8304,61 @@ function saveRecipe() {
   // The same name again replaces the recipe saved under it.
   var rest = (state.recipes || []).filter(function (r) { return r && String(r.name).toLowerCase() !== name.toLowerCase(); });
   state.recipes = [{ name: name, servings: sv, items: d.items, food: food }].concat(rest).slice(0, RECIPES_KEPT);
+  if (shakePicking) { state.shakeRecipe = name; shakePicking = false; }
   recipeDraft = null;
   save();
   toast(W.recipeSaved);
   openFoodAmount(food, 1, 'serving');
 }
+/* Your shake (Chris, 2026-12-10: "The client should be able to create their
+   own shake recipe"). The client picks one of their recipes, or makes one.
+   After that, ticking the shake logs it under breakfast. DRAFT wording. */
+var SHAKE_WORDING = {
+  set: 'Set your shake', change: 'Change your shake', yours: 'Your shake: ',
+  title: 'Your shake',
+  text: 'Pick the shake you make most days. Tick your shake and it is logged under breakfast for you.',
+  none: 'You have no recipes yet. Create your shake and it shows here.',
+  create: 'Create a shake recipe', picked: 'Your shake is set.', current: 'Your shake · '
+};
+var shakePicking = false, shakeCtx = null;
+function openShakePick(mealId, date) {
+  var W = SHAKE_WORDING, cur = shakeRecipe();
+  shakeCtx = { meal: mealId, date: date };
+  shakePicking = false;
+  var rows = (state.recipes || []).map(function (r, i) {
+    var food = r && BeastCore.cleanFood(r.food);
+    if (!food || !food.own) return '';
+    var sub = (cur === r ? W.current : '') + Math.round(food.own.calories) + ' calories, ' + Math.round(food.own.protein) + ' g protein';
+    return plusRow(food.name, sub, 'pickShake(' + i + ')', 'Use ' + food.name);
+  }).join('');
+  showSheet('<h2 style="font-size:20px;margin-bottom:4px">' + esc(W.title) + '</h2>' +
+    '<p class="imeta" style="margin-bottom:12px">' + esc(rows ? W.text : W.none) + '</p>' +
+    (rows ? '<div class="sheetlist">' + rows + '</div>' : '') +
+    '<button class="btn sec" style="margin-top:12px" onclick="shakeCreate()">' + esc(W.create) + '</button>' +
+    sheetExit('Close'));
+}
+function pickShake(i) {
+  var r = (state.recipes || [])[i];
+  if (!r) return;
+  state.shakeRecipe = r.name;
+  save();
+  toast(SHAKE_WORDING.picked);
+  closeSheet();
+  render();
+}
+// Build a new recipe; saving it makes it the shake and offers to log it.
+function shakeCreate() {
+  if (!shakeCtx || !canLogFoodOn(shakeCtx.date)) return;
+  mealsDay = shakeCtx.date === BeastCore.todayLocal() ? '' : shakeCtx.date;
+  foodFromCard = true;
+  recipeMode = false;
+  foodCtx = { meal: shakeCtx.meal };
+  openRecipe(true);
+  shakePicking = true;
+}
 function removeRecipe(i) {
   if (!confirm(FOOD_WORDING.removeRecipeAsk)) return;
+  foodPicks = [];
   state.recipes = (state.recipes || []).filter(function (r, k) { return k !== i; });
   save();
   openFoodAdd(foodCtx.meal, true);
@@ -8185,6 +8406,13 @@ function removeFoodEntry(id) {
     state.foodLog = BeastCore.dropPlanFood(state.foodLog, day, meal.id);
     var was = BeastCore.entryFor(state.log, meal.id, day);
     BeastCore.markDone(state.log, meal, day, false, was && was.values);
+  }
+  // The shake opens again when what ticked it is taken away.
+  var shake = shakeItemOn(day);
+  if (shake && gone && canTick(day) && BeastCore.isDone(state.log, shake.id, day) &&
+      (BeastCore.isShakeFood(gone) || BeastCore.isPlanFood(gone) || shakeKeys()[gone.key]) &&
+      !shakeEnough(day) && !hasPlanLine(BeastCore.mealPartner(state.items, shake, day), day)) {
+    setDone(shake, day, false);
   }
   save();
   if (remindersOn()) writeMirror();
@@ -8433,6 +8661,29 @@ function itemCard(it, date, section) {
     }
   }
 
+  // The shake's row stands for its meal: it shows what was logged under the
+  // meal, or the client's own shake, or the plan's food, and food is added here.
+  var shakeMeal = BeastCore.isShake(it) ? BeastCore.mealPartner(state.items, it, date) : null;
+  if (shakeMeal) {
+    var sr = shakeRecipe(), sf = sr && BeastCore.cleanFood(sr.food);
+    var sAte = BeastCore.realMealFoods(state.foodLog, date, shakeMeal.id);
+    var sPlan = plannedMealsOn() ? BeastCore.mealOnDay(shakeMeal, state.mealPicks, state.mealOverrides, date) : null;
+    var sState = BeastCore.mealPlanState(BeastCore.mealFoods(state.foodLog, date, shakeMeal.id), shakeMeal.id, BeastCore.isDone(state.log, shakeMeal.id, date), plannedMealsOn());
+    // The planned breakfast is the shake, unless they built their own.
+    if (sPlan && sState.show && (!sf || hasPlanLine(shakeMeal, date))) {
+      meta = BeastCore.mealLine({ detail: sPlan });
+      food = sPlan.food || '';
+      if (sAte.length) foodHtml = (food ? '<div class="ifood">' + esc(food) + '</div>' : '') + foodList(sAte);
+    } else if (sAte.length) foodHtml = foodList(sAte);
+    else if (sf) meta = SHAKE_WORDING.yours + sf.name + ' · ' + Math.round(sf.own.calories) + ' calories, ' + Math.round(sf.own.protein) + ' g protein';
+    if (canLogFoodOn(date)) {
+      values += '<button class="logbtn" onclick="openFoodFor(\'' + attr(shakeMeal.id) + '\',\'' + attr(date) + '\')">' +
+        esc(sAte.length ? FOOD_WORDING.more : FOOD_WORDING.cardAdd) + '</button>' +
+        '<button class="logbtn below" onclick="openShakePick(\'' + attr(shakeMeal.id) + '\',\'' + attr(date) + '\')">' +
+        esc(sf ? SHAKE_WORDING.change : SHAKE_WORDING.set) + '</button>';
+    }
+  }
+
   var tap = 'toggleItem(\'' + attr(it.id) + '\',\'' + attr(date) + '\')';
   return '<div class="item' + (done ? ' done' : '') + '">' +
     '<button class="irow"' + (locked ? ' disabled' : ' onclick="' + tap + '"') + ' aria-label="' + (locked ? '' : done ? 'Undo ' : 'Complete ') + attr(title) + '">' +
@@ -8486,6 +8737,9 @@ function weekTab() {
   // An ended item keeps its row only in a week it was on the plan.
   var rows = scored().filter(function (it) {
     return !it.endedAt || week.some(function (d) { return BeastCore.isAvailable(it, d); });
+  }).filter(function (it) {
+    // As on Today: a meal with a shake is one row, the shake's.
+    return !(BeastCore.isMeal(it) && week.some(function (d) { return BeastCore.isAvailable(it, d) && BeastCore.mealPartner(state.items, it, d); }));
   }).map(function (it) {
     var cells = week.map(function (d) {
       if (!BeastCore.isAvailable(it, d)) return '<td><div class="cell off"></div></td>';

@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.46.0';
+  var VERSION = '2.47.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -299,6 +299,43 @@ var BeastCore = (function () {
   function detailFields(kind) { return DETAIL_FIELDS[kind] || []; }
 
   function isMeal(it) { return !!it && it.kind === 'meal'; }
+  /* The shake is part of its meal (Chris, 2026-12-10). Every plan has a
+     "Protein shake" habit in the Breakfast group beside the Breakfast meal.
+     They were two ticks that knew nothing of each other, so logging a shake
+     under breakfast ticked the meal and left the shake open. Now they are
+     linked: the shake's partner is the meal in its own group, and the
+     meal's partner is that shake. Ticking the shake ticks the meal, and the
+     planned breakfast eaten is the shake had. Nothing in the plan changes,
+     and each still scores as its own item.
+
+     The point of the shake is the extra protein, not the drink (Chris,
+     2026-12-11: "Some people don't like shakes"). So a shake or protein
+     powder logged at any time of day ticks it, once those foods add up to
+     SHAKE_MIN_PROTEIN grams. Other food never ticks it. */
+  var SHAKE_MIN_PROTEIN = 40;   // grams (Chris, 2026-12-11). Two scoops of whey pass, one does not.
+  function isShakeFood(f) {
+    return !!f && !isPlanFood(f) && /\b(shakes?|whey|casein|isolate|protein (powder|drink|blend))\b/i.test(String(f.name || ''));
+  }
+  // Grams of protein from shakes and powders on one day. `keys` names more
+  // foods that count: the client's own shake recipe, whatever it is called.
+  function shakeProtein(foodLog, ymd, keys) {
+    var sum = 0;
+    dayFoods(foodLog, ymd).forEach(function (f) {
+      if (isShakeFood(f) || (keys && f.key && keys[f.key] === true)) sum += Number(f.protein) || 0;
+    });
+    return Math.round(sum);
+  }
+  function isShakeName(name) { return /\bshakes?\b/i.test(String(name || '')); }
+  function isShake(it) { return !!it && it.kind === 'habit' && isShakeName(it.name); }
+  function mealPartner(items, it, ymd) {
+    var want = isMeal(it) ? isShake : isShake(it) ? isMeal : null;
+    var group = it ? String(it.group || '').trim().toLowerCase() : '';
+    if (!want || !group) return null;
+    var found = (items || []).filter(function (x) {
+      return x && x.id !== it.id && want(x) && String(x.group || '').trim().toLowerCase() === group && isAvailable(x, ymd);
+    });
+    return found[0] || null;
+  }
   // A whole number in range, or 0 for "not given".
   function mealNumber(v, max) {
     var n = Math.round(Number(v));
@@ -368,11 +405,12 @@ var BeastCore = (function () {
         return;
       }
       var plan = mealPlanState(own, it.id, isDone(log, it.id, ymd));
-      if (!plan.show) {
-        t.eaten++;
-        own.forEach(function (f) { if (!f || f.key !== planKey) add(f); });
-      } else if (plan.count) {
-        t.eaten++;
+      var realOwn = own.filter(function (f) { return f && f.key !== planKey; });
+      if (realOwn.length || plan.count) t.eaten++;
+      // Food logged under the meal always counts (2.47.0), on top of the
+      // plan when the plan was ticked as eaten.
+      realOwn.forEach(add);
+      if (plan.count) {
         // At most one plan line counts, whatever the log holds.
         var line = own.filter(function (f) { return f && f.key === planKey; });
         if (line.length) add(line[0]);
@@ -453,7 +491,11 @@ var BeastCore = (function () {
     var marked = !!done;
     // The switch is off: hide every plan and count none. The mark itself stays.
     if (countPlans === false) return { show: false, count: false, marked: marked };
-    return { show: beside.length === 0, count: marked && beside.length === 0, marked: marked };
+    // The tick decides (Chris, 2026-12-11). A meal ticked as planned keeps
+    // its plan line, and food logged after that counts on top of it. Food
+    // logged with no plan line stands in place of the plan.
+    var count = marked && (list.length > beside.length || beside.length === 0);
+    return { show: beside.length === 0 || count, count: count, marked: marked };
   }
   // Default is on. Only an explicit false turns planned meals off.
   function plansOn(prefs) {
@@ -479,17 +521,14 @@ var BeastCore = (function () {
     var plan = mealPlanState(foods, mealId, done, countPlans);
     var key = planFoodKey(mealId);
     var list = Array.isArray(foods) ? foods : [];
-    if (!plan.show) return sumFoodMacros(list.filter(function (f) { return f && f.key !== key; }));
-    if (!plan.count) return { calories: 0, protein: 0, carbs: 0, fat: 0 };
+    var real = list.filter(function (f) { return f && f.key !== key; });
+    if (!plan.count) return sumFoodMacros(real);
     var line = list.filter(function (f) { return f && f.key === key; });
-    if (line.length) return sumFoodMacros(line.slice(0, 1));
     var p = planNumbers || {};
-    return {
-      calories: Math.round(Number(p.calories) || 0),
-      protein: Math.round(Number(p.protein) || 0),
-      carbs: Math.round(Number(p.carbs) || 0),
-      fat: Math.round(Number(p.fat) || 0)
-    };
+    return sumFoodMacros(real.concat(line.length ? line.slice(0, 1) : [{
+      calories: Number(p.calories) || 0, protein: Number(p.protein) || 0,
+      carbs: Number(p.carbs) || 0, fat: Number(p.fat) || 0
+    }]));
   }
 
   /* ── The food log (2.30.0) ───────────────────────────────────────────────
@@ -5970,7 +6009,7 @@ var BeastCore = (function () {
     videoIdOf: videoIdOf, videoUrl: videoUrl, videoLibraryFrom: videoLibraryFrom, fillVideos: fillVideos,
     normalizeByWeek: normalizeByWeek, weekTextOn: weekTextOn, songInNotes: songInNotes, songsInNotes: songsInNotes, songForDay: songForDay, songVoteLists: songVoteLists,
     extractDraft: extractDraft, draftFault: draftFault, isCoreWork: isCoreWork, isMeal: isMeal, mealLine: mealLine, mealSwaps: mealSwaps, mealLines: mealLines, mealTotals: mealTotals, mealEatenLine: mealEatenLine, mealPlanState: mealPlanState, planFoodKey: planFoodKey, isPlanFood: isPlanFood, dropPlanFood: dropPlanFood, realMealFoods: realMealFoods, mealEatenTotals: mealEatenTotals, plansOn: plansOn, dayGoal: dayGoal, mealPick: mealPick, mealFood: mealFood, mealDayLines: mealDayLines, weekMeals: weekMeals, parseIngredient: parseIngredient, groceryList: groceryList, cleanFood: cleanFood, foodUnits: foodUnits, foodDefaultAmount: foodDefaultAmount, foodMacros: foodMacros, foodAmountText: foodAmountText, foodPortionChoices: foodPortionChoices, parsePortionQty: parsePortionQty, stepPortionQty: stepPortionQty, entryPortionPick: entryPortionPick, foodPortionPreview: foodPortionPreview, portionQtyText: portionQtyText, foodEntry: foodEntry, dayFoods: dayFoods, mealFoods: mealFoods, addFood: addFood, removeFood: removeFood, rememberFood: rememberFood, macroLine: macroLine, FOOD_UNITS: FOOD_UNITS, MORE_NUTRIENTS: MORE_NUTRIENTS, dayMore: dayMore,
-    weekProgress: weekProgress, replyBlocks: replyBlocks, replyInline: replyInline, isWeighIn: isWeighIn, validWeight: validWeight, weightSummary: weightSummary,
+    weekProgress: weekProgress, replyBlocks: replyBlocks, replyInline: replyInline, isWeighIn: isWeighIn, isShake: isShake, isShakeName: isShakeName, mealPartner: mealPartner, SHAKE_MIN_PROTEIN: SHAKE_MIN_PROTEIN, isShakeFood: isShakeFood, shakeProtein: shakeProtein, validWeight: validWeight, weightSummary: weightSummary,
     nextMealLabel: nextMealLabel, weighInWhen: weighInWhen, coachBriefing: coachBriefing,
     parseCoachAmount: parseCoachAmount, formatCoachQty: formatCoachQty, scaleCoachFood: scaleCoachFood,
     coachMeter: coachMeter, coachHistory: coachHistory, mealOnDay: mealOnDay, addWaterOz: addWaterOz,

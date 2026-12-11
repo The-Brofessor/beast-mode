@@ -1149,8 +1149,9 @@ test('tier 3: Search asks which meal, and a recent food or saved meal logs again
   await tap(A, new RegExp("toggleMealCard\\('" + meal + "'\\)"));
   await tap(A, "openFoodAdd('" + meal + "')");
   assert.match(text(A.T.sheet()), /Foods you have logged/);
-  assert.match(A.T.sheet(), /addRecentNow\(0\)/);
-  await tap(A, 'addRecentNow(0)');
+  assert.match(A.T.sheet(), /togglePick\('h0', this\)/);
+  await tap(A, "togglePick('h0', this)");
+  await tap(A, 'logPicks()');
   const logged = A.T.saved().foodLog[TODAY];
   assert.strictEqual(logged.length, 2);
   assert.strictEqual(logged[1].meal, meal);
@@ -1164,10 +1165,11 @@ test('tier 3: Search asks which meal, and a recent food or saved meal logs again
   A.render();
   await tap(A, "openFoodAdd('" + meal + "')");
   await tap(A, "setFoodSheetTab('meals')");
-  assert.match(A.T.sheet(), /logSavedMeal\(0\)/);
+  assert.match(A.T.sheet(), /togglePick\('m0', this\)/);
   assert.match(text(A.T.sheet()), /Usual breakfast/);
   const before = A.T.saved().foodLog[TODAY].length;
-  await tap(A, 'logSavedMeal(0)');
+  await tap(A, "togglePick('m0', this)");
+  await tap(A, 'logPicks()');
   const again = A.T.saved().foodLog[TODAY];
   assert.ok(again.length > before, 'the saved meal is logged under Breakfast');
   assert.ok(again.slice(before).every(f => f.meal === meal));
@@ -1218,11 +1220,12 @@ test('tier 3: a tick logs the planned meal, untick removes it, and other foods a
   A.tickMeal(meal);
   today = A.T.saved().foodLog[TODAY];
   assert.strictEqual(done(A, meal, TODAY), true, 'the tick still marks the meal done');
-  assert.strictEqual(today.filter(f => f.key === 'plan|' + meal).length, 0, 'other foods already logged, so the plan is not added');
-  assert.strictEqual(today.length, 1);
+  // The tick decides (Chris, 2026-12-11): a tick by hand means the plan was
+  // eaten as well, so its line goes in once and both count.
+  assert.strictEqual(today.filter(f => f.key === 'plan|' + meal).length, 1, 'ticked by hand: the plan line is added, once');
+  assert.strictEqual(today.length, 2);
   assert.strictEqual(today[0].name, 'Egg, whole');
-  assert.strictEqual(A.BeastCore.mealTotals(A.state.items, A.state.log, TODAY, A.state.foodLog).caloriesEaten, eggLine.calories, 'a tick on top of logged food does not add the plan');
-  assert.strictEqual(today.length, 1);
+  assert.strictEqual(A.BeastCore.mealTotals(A.state.items, A.state.log, TODAY, A.state.foodLog).caloriesEaten, Math.round(eggLine.calories + 450), 'the plan and the extra food both count');
 
   const oats = food(A, FOODS.oats);
   const yEntry = A.BeastCore.foodEntry(oats, 1, 'serving', { meal: meal, id: 'y1' });
@@ -1303,7 +1306,8 @@ test('tier 3: the add sheet tabs, saved foods, and plus buttons stay on the meal
   A.setFoodSheetTab('foods');
   assert.match(text(A.T.sheet()), /JYM Protein Powder/);
   const before = (A.state.foodLog[TODAY] || []).length;
-  await tap(A, 'logMyFood(0)');
+  await tap(A, "togglePick('f0', this)");
+  await tap(A, 'logPicks()');
   const logged = A.T.saved().foodLog[TODAY];
   assert.strictEqual(logged.length, before + 1);
   assert.strictEqual(logged[logged.length - 1].name, 'JYM Protein Powder');
@@ -1343,7 +1347,8 @@ test('tier 3: the add sheet tabs, saved foods, and plus buttons stay on the meal
   A.openFoodAdd(meal, true);
   A.setFoodSheetTab('recipes');
   const beforeRecipe = A.T.saved().foodLog[TODAY].length;
-  await tap(A, 'logRecipeNow(0)');
+  await tap(A, "togglePick('r0', this)");
+  await tap(A, 'logPicks()');
   const withRecipe = A.T.saved().foodLog[TODAY];
   assert.strictEqual(withRecipe.length, beforeRecipe + 1);
   assert.strictEqual(withRecipe[withRecipe.length - 1].name, 'Turkey chili');
@@ -3638,4 +3643,141 @@ test('rule: when a reply lands the screen goes to its first line, unless the cli
   A.T.run("__ys = []; coachTouched = false; state.coachLog.push({ id: 'u9', role: 'user', content: 'Lost', unsent: true }); endCoachTurn();");
   A.T.runTimers();
   assert.strictEqual(A.T.run('__ys[__ys.length - 1]'), 5000);
+});
+
+test('rule: the shake is breakfast, and enough shake or powder ticks it', async () => {
+  // Chris, 2026-12-10: "Breakfast is ticked off by clicking the shake. On the
+  // today tab it's two separate ticks and I built my custom shake which
+  // doesn't tick the pre entered shake button." 2026-12-11: "We should only
+  // ever count what they actually ate", "the point is to get the extra
+  // protein not to force them to drink shakes".
+  const A = await open('day1Token');
+  const C = A.BeastCore, meal = idOf(A, 'Breakfast');
+  A.T.run("state.items.push(BeastCore.normalizeItems([{ id: 'shake', name: 'Protein shake', kind: 'habit', group: 'Breakfast', core: true, freq: 'daily' }])[0]); render();");
+  const foods = () => (A.T.saved().foodLog || {})[TODAY] || [];
+  const eaten = () => C.mealTotals(A.state.items, A.state.log, TODAY, A.state.foodLog).caloriesEaten;
+  const both = () => [done(A, 'shake', TODAY), done(A, meal, TODAY)];
+  const whey = C.cleanFood({ name: 'Whey protein', own: { calories: 120, protein: 24, carbs: 3, fat: 1 } });
+  const real = A.confirm;
+  A.confirm = () => true;
+  try {
+    // Today shows one row for breakfast: the shake's.
+    assert.match(A.T.html(), /toggleItem\('shake'/);
+    assert.strictEqual(A.T.html().includes("toggleItem('" + meal + "'"), false);
+
+    // The Week tab matches: one row in the grid, and the same card under it.
+    A.go('week');
+    assert.match(A.T.html(), /<td class="nm">Protein shake/);
+    assert.doesNotMatch(A.T.html(), /<td class="nm">Breakfast/);
+    assert.strictEqual(A.T.html().includes("toggleItem('" + meal + "'"), false);
+    assert.match(A.T.html(), /openFoodFor\('/);
+    A.go('today');
+
+    // No shake of their own: ticking the shake is the planned breakfast eaten.
+    A.toggleItem('shake', TODAY);
+    assert.deepStrictEqual(both(), [true, true]);
+    assert.deepStrictEqual(foods().map((f) => f.key), [C.planFoodKey(meal)]);
+    assert.strictEqual(eaten(), 450);
+    // More food on top of the plan is logged and counted.
+    A.foodCtx = { meal: meal };
+    assert.ok(A.logFood(food(A, FOODS.egg), 2, 'serving'));
+    const egg = foods().filter((f) => f.name === 'Egg, whole')[0];
+    assert.strictEqual(foods().length, 2, 'the plan line stays');
+    assert.strictEqual(eaten(), Math.round(450 + egg.calories));
+    A.removeFoodEntry(egg.id);
+    A.toggleItem('shake', TODAY);
+    assert.deepStrictEqual(both(), [false, false]);
+    assert.strictEqual(foods().length, 0);
+
+    // Eggs alone are logged and counted, and the shake stays open.
+    A.foodCtx = { meal: meal };
+    assert.ok(A.logFood(food(A, FOODS.egg), 2, 'serving'));
+    assert.deepStrictEqual(both(), [false, true]);
+    A.removeFoodEntry(foods()[0].id);
+    assert.deepStrictEqual(both(), [false, false]);
+
+    // The planned breakfast ticked on the Food tab is the shake had.
+    A.tickMeal(meal);
+    assert.deepStrictEqual(both(), [true, true]);
+    A.tickMeal(meal);
+    assert.deepStrictEqual(both(), [false, false]);
+
+    // Powder at any time of day: one scoop is not enough, two are.
+    A.foodCtx = { meal: '' };
+    assert.ok(A.logFood(whey, 1, 'serving'));
+    assert.deepStrictEqual(both(), [false, false], '24 g is under the minimum');
+    assert.ok(A.logFood(whey, 1, 'serving'));
+    assert.deepStrictEqual(both(), [true, false], '48 g ticks the shake, and breakfast is its own meal');
+    A.removeFoodEntry(foods()[0].id);
+    assert.strictEqual(done(A, 'shake', TODAY), false, 'back under the minimum, the shake opens');
+    A.removeFoodEntry(foods()[0].id);
+
+    // Their own shake: one serving is logged under breakfast, and only it counts.
+    A.T.run("state.recipes = [{ name: 'Brotein Shake', servings: 1, items: [], food: BeastCore.cleanFood({ name: 'Brotein Shake', own: { calories: 520, protein: 52, carbs: 60, fat: 6 } }) }];");
+    A.toggleItem('shake', TODAY);
+    assert.deepStrictEqual(foods().map((f) => [f.name, f.meal, f.calories]), [['Brotein Shake', meal, 520]]);
+    assert.strictEqual(eaten(), 520, 'their recipe, not the plan');
+    assert.deepStrictEqual(both(), [true, true]);
+    A.toggleItem('shake', TODAY);
+    assert.strictEqual(foods().length, 0);
+    assert.deepStrictEqual(both(), [false, false]);
+    // Logged from the Food tab, it ticks the shake as well.
+    A.foodCtx = { meal: meal };
+    assert.ok(A.logFood(C.cleanFood(A.state.recipes[0].food), 1, 'serving'));
+    assert.deepStrictEqual(both(), [true, true]);
+    A.removeFoodEntry(foods()[0].id);
+    assert.deepStrictEqual(both(), [false, false]);
+
+    // A picked recipe wins over the name.
+    A.T.run("state.recipes.unshift({ name: 'Morning blend', servings: 1, items: [], food: BeastCore.cleanFood({ name: 'Morning blend', own: { calories: 400, protein: 40, carbs: 40, fat: 8 } }) });");
+    A.T.run("openShakePick('" + meal + "','" + TODAY + "')");
+    assert.match(text(A.T.sheet()), /Your shake/);
+    A.pickShake(0);
+    A.toggleItem('shake', TODAY);
+    assert.deepStrictEqual(foods().map((f) => f.name), ['Morning blend']);
+  } finally { A.confirm = real; }
+});
+
+test('rule: several foods are picked, then logged together', async () => {
+  // Chris, 2026-12-11: "When you log your own food you need to be able to
+  // click on more than one thing then log it. The screen closes and it ticks
+  // the meal off after clicking on one item."
+  const A = await open('day1Token');
+  const C = A.BeastCore, meal = idOf(A, 'Breakfast');
+  const put = (f) => { A.foodCtx = { meal: '' }; assert.ok(A.logFood(food(A, f), 100, 'g')); };
+  put(FOODS.egg); put(FOODS.oats); put(FOODS.chicken);
+  A.T.run("state.foodLog = {}; save();");
+  const names = () => ((A.T.saved().foodLog || {})[TODAY] || []).map((f) => f.name).sort();
+
+  A.T.run("openFoodAdd('" + meal + "')");
+  assert.match(A.T.sheet(), /onclick="foodDone\(\)">Back</, 'nothing picked: the yellow button is Back');
+  await tap(A, "togglePick('h0', this)");
+  assert.deepStrictEqual(names(), [], 'a pick logs nothing');
+  assert.strictEqual(done(A, meal, TODAY), false, 'and ticks nothing');
+  // The tap repaints its own button in place; the test page redraws the sheet.
+  A.T.run("openFoodAdd(foodCtx.meal, true)");
+  assert.match(A.T.sheet(), /class="plus on" aria-pressed="true"/);
+  assert.match(text(A.T.sheet()), /Add 1 to Breakfast/);
+  await tap(A, "togglePick('h2', this)");
+  assert.match(text(A.T.sheet()), /Add 2 to Breakfast/);
+  // A second tap takes a pick back.
+  await tap(A, "togglePick('h2', this)");
+  await tap(A, "togglePick('h1', this)");
+  assert.match(text(A.T.sheet()), /Add 2 to Breakfast/);
+  // The picks last across the tabs.
+  A.T.run("setFoodSheetTab('foods')");
+  assert.match(text(A.T.sheet()), /Add 2 to Breakfast/);
+  A.T.run("setFoodSheetTab('history')");
+
+  await tap(A, 'logPicks()');
+  // History is newest first: chicken, oats, egg. Rows 0 and 1 were picked.
+  assert.deepStrictEqual(names(), ['Chicken breast, cooked', 'Rolled oats']);
+  assert.ok(A.T.saved().foodLog[TODAY].every((f) => f.meal === meal));
+  assert.strictEqual(done(A, meal, TODAY), true, 'the meal is ticked once, at the end');
+  assert.strictEqual(A.T.sheet(), '', 'and the sheet closes');
+
+  // A new open starts with nothing picked.
+  A.T.run("openFoodAdd('" + meal + "')");
+  assert.doesNotMatch(A.T.sheet(), /class="plus on"/);
+  assert.ok(C);
 });
