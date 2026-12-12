@@ -3889,3 +3889,67 @@ test('mergeDraftAnswers keeps every answer from both copies; where both hold one
   assert.deepStrictEqual(C.mergeDraftAnswers(null, { a: '1' }), { a: '1' });
   assert.deepStrictEqual(C.mergeDraftAnswers({}, undefined), {});
 });
+
+// ── Say it instead (Chris, 2026-12-12) ─────────────────────────────────────
+
+const SEC = title => C.INTAKE_SECTIONS.find(s => s.title === title);
+
+test('Say it instead: the tap-only questions and the prescription page are never filled from words', () => {
+  const health = C.sayQuestions(SEC('Health')).map(q => q.key);
+  for (const k of ['parq', 'pregnant', 'ancillariesYes']) assert.ok(!health.includes(k), k + ' is tap-only');
+  assert.ok(health.includes('injuries'));
+  assert.deepStrictEqual(C.sayQuestions(SEC('Your prescription')), []);
+  // A step's own "Anything else?" box is never filled: the words are kept whole.
+  assert.ok(!C.sayQuestions(SEC('Your work day')).some(q => q.key === 'workMore'));
+  // Every step that has questions to fill has a prompt and a key for the words.
+  for (const s of C.INTAKE_SECTIONS) {
+    if (!C.sayQuestions(s).length) continue;
+    assert.ok(C.SAY_PROMPTS[s.title], 'a prompt for ' + s.title);
+    assert.ok(C.SAID_KEYS[s.title], 'a words key for ' + s.title);
+  }
+});
+
+test('Say it instead: only answers the form could hold come back', () => {
+  const work = SEC('Your work day');
+  const got = C.sayClean(work, [
+    { key: 'workWake', picks: ['5:30'], guessed: false },
+    { key: 'workBed', picks: ['22:30'], guessed: false },
+    { key: 'workDays', picks: ['Mon', 'tue', 'Wed', 'Thu', 'Fri', 'no set days'], guessed: true },
+    { key: 'job', picks: ['construction'], guessed: false },          // not a choice: dropped
+    { key: 'workStart', picks: ['25:00'], guessed: false },           // not a time: dropped
+    { key: 'parq', picks: ['no'], guessed: false },                   // not on this step: dropped
+    { key: 'workMealCount', picks: ['3'], guessed: false }
+  ]);
+  assert.deepStrictEqual(got.values, { workWake: '5:30am', workBed: '10:30pm', workDays: 'Mon\nTue\nWed\nThu\nFri', workMealCount: '3' });
+  assert.deepStrictEqual(got.guessed, ['workDays']);
+  const health = C.sayClean(SEC('Health'), [{ key: 'parq', picks: ['yes'] }, { key: 'pregnant', picks: ['no'] }, { key: 'ancillariesYes', picks: ['yes'] }]);
+  assert.deepStrictEqual(health.values, {}, 'the tap-only questions never fill');
+  const me = C.sayClean(SEC('Personal Info'), [
+    { key: 'weight', picks: ['196 lbs'] }, { key: 'goalWeight', picks: ['5'] }, { key: 'height', picks: ['70'] },
+    { key: 'birthday', picks: ['1985-06-15'] }, { key: 'bodyFat', picks: ['don\'t know'] }, { key: 'sex', picks: ['Male'] }
+  ]);
+  assert.deepStrictEqual(me.values, { weight: '196', height: '70', birthday: '1985-06-15', bodyFat: 'don’t know', sex: 'male' });
+  assert.deepStrictEqual(C.sayClean(SEC('Personal Info'), [{ key: 'birthday', picks: ['2999-01-01'] }]).values, {}, 'a birthday in the future');
+  assert.deepStrictEqual(C.sayClean(work, 'nonsense').values, {});
+});
+
+test('Say it instead: fills blanks only, never a tap, and nothing the answers would hide', () => {
+  const work = SEC('Your work day');
+  const values = { workWake: '5:30am', job: 'driving', workMealCount: '2', workMeal1: '7am', workMeal3: '6pm' };
+  const r = C.sayMerge(work, { job: 'at a desk' }, values);
+  assert.strictEqual(r.answers.job, 'at a desk', 'the client’s tap stands');
+  assert.strictEqual(r.answers.workWake, '5:30am');
+  assert.strictEqual(r.answers.workMeal3, undefined, 'meal 3 is hidden when they eat twice');
+  assert.deepStrictEqual(r.filled.sort(), ['workMeal1', 'workMealCount', 'workWake']);
+  assert.ok(r.left.includes('workBed') && r.left.includes('workMeal2') && !r.left.includes('workMeal3'));
+  assert.ok(!r.left.includes('job'));
+});
+
+test('Say it instead: the client’s words reach the coach under their step, and only while the step is shown', () => {
+  const a = { firstName: 'Sam', workWake: '5:30am', workSaid: 'I get up at 5:30.', ancillariesYes: 'no', goalsSaid: '' };
+  assert.strictEqual(C.visibleAnswers(a).workSaid, 'I get up at 5:30.');
+  const text = C.formatIntakeForCoach('Sam', a);
+  assert.match(text, /YOUR WORK DAY\nWake up: 5:30am\nIn their own words: I get up at 5:30\./);
+  // Words alone still print their step.
+  assert.match(C.formatIntakeForCoach('Sam', { musicSaid: 'Spotify, hip hop' }), /MUSIC\nIn their own words: Spotify, hip hop/);
+});

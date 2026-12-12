@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.50.0: Say it instead, the intake answered by talking
+
+Chris, 2026-12-12: "Is there a way for a client to answer the questions verbally?", then the plan approved.
+
+- Each intake step that can be talked through has "Rather talk? Say it instead" under its title. The client talks into a box using the keyboard's microphone; "Fill it in" sends the words to the coach server, which fills that step's blank answers. A note says how many were filled, which were a guess and what they didn't say.
+- Only blank answers are filled; a tap always stands. The prescription page, the pre-exercise question, pregnancy and "on anything prescribed?" are taps only.
+- The words are saved as they are typed, and kept with the answers (`BeastCore.SAID_KEYS`): the coach reads them under the step as "In their own words".
+- New in the core: `sayQuestions`, `sayClean` (checks every answer against its question), `sayMerge` (blanks only), `SAY_PROMPTS`.
+- The mockup's grey Back is "Not now": no page closes on a grey Back (Chris, 2026-12-10).
+- Approved wording from the mockups; the step prompts other than the work day's, the note's lists and the error lines are drafts.
+- `RX_DOSE_BOUNDS` is marked approved (Chris: "Ranges are fine").
+
+
 ## 2.49.9: a client never loses intake answers
 
 Chris, 2026-12-12: "It's really important the client doesn't lose any info they've entered. It takes a long time and they may have to do it in two sittings."

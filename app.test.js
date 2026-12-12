@@ -4189,3 +4189,73 @@ test('intake: putting the app away sends the answers still waiting to be saved',
   await A.T.settle();
   assert.strictEqual(A.T.fetches.filter(f => /\/intake\/draft$/.test(f.path)).length, 0);
 });
+
+// ── Say it instead (Chris, 2026-12-12) ─────────────────────────────────────
+
+async function sayApp(sayRoute) {
+  const A = loadApp(null, { routes: Object.assign(WHO('vince'), { '/intake/say': sayRoute }) });
+  await A.T.settle();
+  await A.T.run("openIntakeLink('bmi_one')");
+  A.T.run("intake.intro = false");
+  // The welcome's consents come before the form; answered as a client does.
+  A.T.routes['/consent'] = { body: { ok: true } };
+  await answerWelcome(A);
+  A.T.run("intake.intro = false; intake.step = intakeSections().findIndex(s => s.title === 'Your work day'); setAnswer('job', 'at a desk'); render()");
+  return A;
+}
+
+test('intake: Say it instead fills the blanks from the words, keeps every tap, and says what to check', async () => {
+  const A = await sayApp({ body: { ok: true, values: { workWake: '5:30am', job: 'driving', workBed: '10:30pm' }, guessed: ['workWake'] } });
+  assert.match(A.T.html(), /onclick="openSay\(\)"[^>]*>.*Rather talk\? Say it instead/);
+  A.T.click('openSay()');
+  assert.match(A.T.sheet(), /Your work day, in your own words/);
+  assert.match(A.T.sheet(), /Tap the box, then the microphone on your keyboard, and talk\. Say when you wake up/);
+  assert.match(A.T.sheet(), /The Brofessor’s AI reads what you say to fill in the form\. Your coach sees your answers too\./);
+  // Typing keeps the words on the phone at once.
+  A.T.type('say-text', 'I get up at 5:30 and go to bed at 10:30.');
+  assert.match(A.T.store.get('bm2.intake'), /"workSaid":"I get up at 5:30 and go to bed at 10:30\."/);
+  A.T.fetches.length = 0;
+  A.T.click('fillFromSaid()');
+  await A.T.settle();
+  const call = A.T.fetches.find(f => /\/intake\/say$/.test(f.path));
+  assert.deepStrictEqual(call.body, { token: 'bmi_one', title: 'Your work day', text: 'I get up at 5:30 and go to bed at 10:30.' });
+  assert.strictEqual(A.T.run('intake.answers.workWake'), '5:30am');
+  assert.strictEqual(A.T.run('intake.answers.workBed'), '10:30pm');
+  assert.strictEqual(A.T.run('intake.answers.job'), 'at a desk', 'a tap is never changed by the words');
+  assert.strictEqual(A.T.sheet(), '', 'the sheet closes on the filled step');
+  assert.match(A.T.html(), /Filled 2 answers from what you said\./);
+  assert.match(A.T.html(), /A guess, check it: wake up\./);
+  assert.match(A.T.html(), /You didn’t say: /);
+  // The next step has no note.
+  A.T.click('intakeStep(1)');
+  assert.ok(!/Filled 2 answers/.test(A.T.html()));
+});
+
+test('intake: Say it instead keeps the words when it cannot fill, and is not on the prescription page', async () => {
+  const A = await sayApp({ status: 503, body: { error: 'This can’t fill in your answers right now. Your words are saved. Tap your answers instead.' } });
+  A.T.click('openSay()');
+  A.T.click('fillFromSaid()');
+  assert.match(A.T.sheet(), /Say or type something first\./, 'nothing to send');
+  A.T.type('say-text', 'Up at 6.');
+  A.T.click('fillFromSaid()');
+  await A.T.settle();
+  assert.match(A.T.sheet(), /Your words are saved\. Tap your answers instead\./);
+  assert.strictEqual(A.T.run('intake.answers.workSaid'), 'Up at 6.');
+  assert.strictEqual(A.T.run('intake.answers.workWake'), undefined);
+  A.T.run("closeSheet(); setAnswer('ancillariesYes', 'yes'); intake.step = intakeSections().findIndex(s => s.title === 'Your prescription'); render()");
+  assert.ok(!A.T.html().includes('openSay()'), 'the prescription page is taps only');
+  // A form with no link (the texted-code fallback) has no button.
+  A.T.run("intake.token = null; intake.step = 0; render()");
+  assert.ok(!A.T.html().includes('openSay()'));
+});
+
+test('intake: Say it instead shows the crisis line with the button to text the coach', async () => {
+  const A = await sayApp({ body: { ok: true, values: {}, guessed: [], notice: 'Call or text 988.', boss: '+15035551234' } });
+  A.T.click('openSay()');
+  A.T.type('say-text', 'words');
+  A.T.click('fillFromSaid()');
+  await A.T.settle();
+  assert.match(A.T.sheet(), /Call or text 988\./);
+  assert.match(A.T.sheet(), /sms:\+15035551234/);
+  assert.match(A.T.sheet(), /Text The Brofessor’s Boss/);
+});
