@@ -944,6 +944,10 @@ nav button.navpop > :first-child { animation: navpop .42s ease-out; }
 .revhead { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
 .revhead h3 { font-size: 15px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--text2); }
 .lnk { background: none; border: 0; color: var(--acc-ink, var(--acc)); font-weight: 600; font-size: 16px; padding: 4px 0; }
+.revhead { align-items: center; }
+.revhead .lnk { min-height: 44px; min-width: 44px; padding: 0 0 0 16px; margin: -8px 0; }
+.revsend { position: sticky; bottom: 0; z-index: 5; margin: 0 -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
+.revsend .btn { margin: 0; }
 .ans { display: flex; flex-direction: column; padding: 6px 0; border-top: 1px solid var(--line); }
 .ans span { font-size: 14px; color: var(--text2); }
 .ans b { font-weight: 500; font-size: 17px; white-space: pre-wrap; }
@@ -1336,7 +1340,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.49.6';
+var BUILT_AGAINST = '2.49.7';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -2166,6 +2170,12 @@ function openReview() {
 
 // What they told me, section by section, before it is sent (and what
 // Profile shows afterwards).
+// A stored date ('1985-06-15') in words; anything else as it was.
+function answerDate(v) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  return BeastCore.localToDate(v).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 function answersHtml(answers, sections, withChange) {
   var a = answers || {};
   return sections.map(function (sec) {
@@ -2185,6 +2195,10 @@ function answersHtml(answers, sections, withChange) {
           v = picks.join(', ');
         }
         if (f.type === 'height' && BeastCore.heightWords) v = BeastCore.heightWords(v);
+        // A time or a date as people read it, not as it is stored (UI
+        // review V3): '6:30am' and 'Jun 15, 1985'.
+        if (f.type === 'time' && BeastCore.clockWords) v = BeastCore.clockWords(v);
+        if (f.type === 'date') v = answerDate(v);
         return '<div class="ans"><span>' + esc(f.label) + '</span><b>' + esc(v) + '</b></div>';
       });
     return '<div class="revsec' + (sec.featured ? ' featured' : '') + '"><div class="revhead"><h3>' + esc(sec.title) + '</h3>' +
@@ -2223,10 +2237,11 @@ function intakeReviewScreen() {
     '<div class="card" style="margin-top:22px"><h2 style="font-size:20px;margin-bottom:6px">Here\u2019s what you told us</h2>' +
     '<p class="imeta">Check it over. Change anything, then send it.</p></div>' +
     answersHtml(intake.answers, secs.filter(function (s) { return s.featured; }).concat(secs.filter(function (s) { return !s.featured; })), true) +
-    '<div class="card">' +
-      '<button class="btn" onclick="submitIntake()">' + (intake.update ? 'Send my updates' : 'Send it to your coach') + '</button>' +
-      (intake.update || state ? '<button class="btn sec" onclick="skipIntake()">Not now</button>' : '') +
-    '</div></div>';
+    // Send is pinned to the bottom of the screen: the answers can run to
+    // seven screens (UI review V1). Not now stays at the end of the page.
+    '<div class="revsend"><button class="btn" onclick="submitIntake()">' + (intake.update ? 'Send my updates' : 'Send it to your coach') + '</button></div>' +
+    (intake.update || state ? '<button class="btn sec" style="margin-top:6px" onclick="skipIntake()">Not now</button>' : '') +
+    '</div>';
 }
 
 function setAnswer(key, value) {
@@ -4013,8 +4028,8 @@ function showSheet(html, full) {
    word says what it does: Close for a page that was only read, Done after a
    change, Back when it returns to the page before. A Cancel beside a main
    action is not this button: there the action keeps the colour. */
-function sheetExit(label) {
-  return '<div class="sheetexit"><button class="btn" onclick="closeSheet()">' + esc(label) + '</button></div>';
+function sheetExit(label, quiet) {
+  return '<div class="sheetexit"><button class="btn' + (quiet ? ' sec' : '') + '" onclick="closeSheet()">' + esc(label) + '</button></div>';
 }
 function closeSheet() {
   stopFoodScan();
@@ -7051,7 +7066,8 @@ function openFoodMealPick(after) {
     '<button class="btn sec" style="margin-top:8px" onclick="chooseFoodMeal(\'\')">' + esc(W.extras) + '</button>';
   showSheet('<h2 style="font-size:20px;margin-bottom:4px">' + esc(W.whichMeal) + '</h2>' +
     '<p class="imeta" style="margin-bottom:4px">' + esc(W.whichMealText) + '</p>' + rows +
-    sheetExit(W.back));
+    // The meals are the action here, so Back is quiet (UI review F5).
+    sheetExit(W.back, true));
 }
 function chooseFoodMeal(id) {
   var after = foodAfterMeal;
@@ -7388,7 +7404,7 @@ var FOOD_WORDING = {
   needFoodsFirst: 'Log what you ate first, then you can save it as a meal.',
   perServingShort: ' per serving', foodsWord: ' foods', foodWord: ' food',
   searchHint: 'Type at least 2 letters.',
-  per100: 'Per 100 g: ', perServing: 'Per serving: ', last: 'Last time: ',
+  per100: 'Per 100 g: ', per: 'Per ', perServing: 'Per serving: ', last: 'Last time: ',
   howMuch: 'How much?', servings: 'servings', grams: 'grams', ounces: 'ounces',
   servingSize: 'Serving size', howMany: 'How many?',
   portionNote: 'Sizes come from USDA. Packaged foods show their label serving.',
@@ -7469,7 +7485,14 @@ function foodPickList(kind, title) {
   if (!list.length) return '';
   return '<h3>' + esc(title) + '</h3>' + list.map(function (c, i) {
     var f = c.food, m = f.per100 || f.own;
-    var sub = (f.brand ? f.brand + ' \u00B7 ' : '') + (f.per100 ? FOOD_WORDING.per100 : FOOD_WORDING.perServing) + BeastCore.macroLine(m);
+    // A food with a serving reads in that serving ("Per 4 oz"), which is
+    // how the client eats it; 100 g only when there is none (UI review R1).
+    var sv = f.per100 && f.serving && Number(f.serving.grams) > 0 && f.serving.label ? f.serving : null;
+    if (sv) {
+      var k = Number(sv.grams) / 100;
+      m = { calories: m.calories * k, protein: m.protein * k, carbs: m.carbs * k, fat: m.fat * k };
+    }
+    var sub = (f.brand ? f.brand + ' \u00B7 ' : '') + (sv ? FOOD_WORDING.per + sv.label + ': ' : f.per100 ? FOOD_WORDING.per100 : FOOD_WORDING.perServing) + BeastCore.macroLine(m);
     if (kind === 'm') sub = FOOD_WORDING.last + BeastCore.foodAmountText(f, c.qty, c.unit) + ' \u00B7 ' + BeastCore.macroLine(BeastCore.foodMacros(f, c.qty, c.unit) || m);
     else {
       var credit = foodSourceCredit(f.src);
