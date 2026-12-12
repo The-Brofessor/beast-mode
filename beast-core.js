@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.49.7';
+  var VERSION = '2.49.8';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -3694,7 +3694,6 @@ var BeastCore = (function () {
   ];
 
   var RX_PICKS_DAYS = ['3 times a week', 'twice a week', 'weekly'];
-  var RX_TIME_NOTE = 'The Brofessor likes the morning, before fasted cardio, with your supplements. Done early, never forgotten.';
 
   function rxFields(m) {
     var p = 'rx' + m.key, show = { key: 'rxMeds', picked: [m.name] };
@@ -3710,20 +3709,21 @@ var BeastCore = (function () {
       // An injection is asked as the total a week (Chris, 2026-09-24: 200 mg
       // a week, injected daily); a pill, gel or anything else as each dose,
       // the way its label reads. Two keys, so one is never read as the other.
-      { key: p + 'Week', label: title + ': total a week', shortLabel: 'Total a week', type: 'number', hint: '200', when: injected },
-      { key: p + 'Dose', label: title + ': each dose', shortLabel: 'Each dose', type: 'number', hint: '100', unless: injected },
+      { key: p + 'Week', label: title + ': total a week', shortLabel: 'Total a week', type: 'number', when: injected },
+      { key: p + 'Dose', label: title + ': each dose', shortLabel: 'Each dose', type: 'number', unless: injected },
       { key: p + 'Unit', label: title + ': dose unit', hideLabel: true, asIs: true, type: 'choice', options: ['mg', 'mcg', 'units', 'mL'] },
       { key: p + 'Often', label: title + ': how often', shortLabel: 'How often', type: 'choice',
         // "twice a day": metformin morning and evening (Chris, 2026-09-24).
         options: ['twice a day', 'daily', 'every other day', '3 times a week', 'twice a week', 'weekly', 'every 2 weeks', 'monthly'] },
       // The client picks the days and the time of day (Chris, 2026-12-01), so
       // the plan can say "2.5 mg, Mon and Thu". Days are asked only where
-      // there are days to pick. The note under the time is The Brofessor's
-      // own preference. DRAFT wording, awaiting Chris.
+      // there are days to pick. No note under the time and no example in a
+      // dose box (Chris, 2026-12-12): the page says "We will never recommend
+      // changes to meds", and a preference or a grey number reads as one.
       { key: p + 'Days', label: title + ': which days', shortLabel: 'Which days work for you?', type: 'multi', asIs: true,
         options: DAYS.slice(), when: { key: p + 'Often', picked: RX_PICKS_DAYS } },
       { key: p + 'Time', label: title + ': time of day', shortLabel: 'What time of day?', type: 'choice',
-        options: ['morning', 'midday', 'evening', 'before bed'], hint: RX_TIME_NOTE },
+        options: ['morning', 'midday', 'evening', 'before bed'] },
       { key: p + 'Since', label: title + ': on it for', shortLabel: 'On it for', type: 'choice', options: ['under 3 months', '3 to 12 months', '1 to 5 years', '5+ years'] },
       { key: p + 'Side', label: title + ': any side effects?', shortLabel: 'Any side effects?', type: 'yesno' },
       { key: p + 'SideWhat', label: title + ': what are they?', shortLabel: 'What are they?', type: 'textarea', when: { key: p + 'Side', is: 'yes' } }
@@ -3731,6 +3731,55 @@ var BeastCore = (function () {
     // The medication's name heads its questions on screen.
     f[0].group = title;
     return f.map(function (x) { if (!x.when) x.when = show; else x.also = show; return x; });
+  }
+
+  /* A dose that seems way off (Chris, 2026-12-12: "We need to flag if
+     someone enters a dose that seems way off"). For the coach's eyes only:
+     the dashboard shows it so he can check with the client. The client is
+     never told a dose is wrong, and nothing here sets or suggests one; the
+     dose belongs to the prescriber.
+
+     Each rule is the widest amount that is plausible for that medicine,
+     form and unit, so what it catches is a typo or a wrong unit (2000 for
+     200, mg for mcg). `week` rules read the total a week (injections);
+     `dose` rules read each dose. A unit with no rule under a medicine that
+     has rules is itself odd (testosterone in mcg). Medicines with no rules
+     (blood pressure, cholesterol, antidepressant, other) are a class of
+     many drugs, so only zero is flagged.
+     DRAFT numbers, awaiting Chris. */
+  var RX_DOSE_BOUNDS = {
+    Test: { week: { mg: [20, 400], mL: [0.1, 2], units: [10, 200] },
+            dose: { mg: [1, 500] }, skipForms: ['pellet'] },
+    Glp:  { week: { mg: [0.2, 25], mcg: [20, 2500], mL: [0.05, 3], units: [1, 250] },
+            dose: { mg: [1, 50] } },
+    Thy:  { dose: { mcg: [5, 400], mg: [5, 300] } },
+    Met:  { dose: { mg: [250, 2000] } }
+  };
+
+  // [{ med, text }] for every medicine in the answers whose amount is
+  // outside its rule; [] when nothing looks off.
+  function rxDoseFlags(answers) {
+    var a = answers || {}, out = [];
+    var picked = String(a.rxMeds == null ? '' : a.rxMeds).split('\n').map(function (s) { return s.trim(); });
+    RX_MEDS.forEach(function (m) {
+      if (picked.indexOf(m.name) === -1) return;
+      var p = 'rx' + m.key, injected = a[p + 'Form'] === 'injection';
+      var raw = injected ? a[p + 'Week'] : a[p + 'Dose'];
+      if (raw === undefined || raw === null || String(raw).trim() === '') return;
+      var n = Number(raw), unit = String(a[p + 'Unit'] || '').trim();
+      var title = m.name === 'GLP-1' ? 'GLP-1' : m.name === 'other' && a[p + 'Name'] ? String(a[p + 'Name']).trim() : m.name.charAt(0).toUpperCase() + m.name.slice(1);
+      var said = title + ': ' + String(raw).trim() + (unit ? ' ' + unit : '') + (injected ? ' a week' : ' each dose');
+      var flag = function () { out.push({ med: m.name, text: said }); };
+      if (!isFinite(n) || n <= 0) { flag(); return; }
+      var rules = RX_DOSE_BOUNDS[m.key];
+      if (!rules || !unit) return;
+      if (rules.skipForms && rules.skipForms.indexOf(a[p + 'Form']) !== -1) return;
+      var set = injected ? rules.week : rules.dose;
+      if (!set) return;
+      var b = set[unit];
+      if (!b || n < b[0] || n > b[1]) flag();
+    });
+    return out;
   }
 
   // The Tools page's chips, grouped (Chris, 2026-09-24). Wording is draft.
@@ -5959,7 +6008,7 @@ var BeastCore = (function () {
     KINDS: KINDS, FREQS: FREQS, METRICS: METRICS, TIMINGS: TIMINGS, DAYS: DAYS,
     TIMING_LABELS: TIMING_LABELS, timingLabel: timingLabel,
     WEIGHT_UNIT: WEIGHT_UNIT, itemSummary: itemSummary,
-    MIN_AGE: MIN_AGE, ageOn: ageOn, isUnderAge: isUnderAge, ageUnknown: ageUnknown, missingRequired: missingRequired, picksOf: picksOf, clockWords: clockWords, hhmm: hhmm, songOf: songOf, songSearchUrl: songSearchUrl, appleSongLookupUrl: appleSongLookupUrl, appleSongLink: appleSongLink, answersThatFit: answersThatFit, nameParts: nameParts, inchesOf: inchesOf, feetInchesOf: feetInchesOf, heightWords: heightWords,
+    MIN_AGE: MIN_AGE, ageOn: ageOn, isUnderAge: isUnderAge, ageUnknown: ageUnknown, missingRequired: missingRequired, picksOf: picksOf, clockWords: clockWords, hhmm: hhmm, songOf: songOf, songSearchUrl: songSearchUrl, appleSongLookupUrl: appleSongLookupUrl, appleSongLink: appleSongLink, answersThatFit: answersThatFit, nameParts: nameParts, inchesOf: inchesOf, feetInchesOf: feetInchesOf, heightWords: heightWords, rxDoseFlags: rxDoseFlags, RX_DOSE_BOUNDS: RX_DOSE_BOUNDS,
     detailLine: detailLine, detailFields: detailFields, usesMetric: usesMetric,
     TARGET_FIELDS: TARGET_FIELDS, metricLabel: metricLabel,
     targetFields: targetFields, formatTarget: formatTarget,
