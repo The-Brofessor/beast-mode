@@ -3465,7 +3465,8 @@ test('2.45.0: the app keeps ended items beside the plan and scores past days wit
   ['progress', 'weekProgress', 'dayComplete'].forEach(fn => {
     assert.ok(!new RegExp('BeastCore\\.' + fn + '\\(state\\.items').test(page), fn + ' still scores without the ended items');
   });
-  assert.match(page, /BeastCore\.dayResult\(scored\(\), state\.log, d\)\.gate/);
+  // The band's dots judge a day as the Week tab does since 2.49.1, still with the ended items.
+  assert.match(page, /BeastCore\.dayComplete\(scored\(\), log \|\| logOnTheDay\(\), d\)/);
   // Ended items are never written into the plan itself.
   assert.ok(!/state\.items\s*=\s*scored\(\)/.test(page));
   assert.ok(!/state\.items\s*=\s*state\.items\.concat\(state\.past/.test(page));
@@ -3866,4 +3867,44 @@ test('rule: the Weekly Meals heading sits level with the grocery list button', (
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
   assert.match(html, /\.wmrow \{ display: flex; align-items: center; gap: 8px; margin: 28px 2px 10px; \}/);
   assert.match(html, /\.wmrow \.group-label \{ flex: 1; min-width: 0; margin: 0; \}/, 'the heading carries no gap of its own in this row');
+});
+
+// Chris, 2026-12-11: "The header flame should be the same on each tab. Green
+// until the day is complete then red."
+test('rule: the header flame is the main colour until today is complete, then the complete colour, at any streak', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  assert.match(html, /\.hflame svg \{[^}]*fill: var\(--acc\)/);
+  assert.match(html, /header\.dayup[^{]*\{ --acc: var\(--complete\)/);
+  const fills = html.match(/\.hflame[^{}]*\{[^}]*fill:[^}]*\}/g) || [];
+  assert.strictEqual(fills.length, 1, 'one rule colours the flame: a streak of 0 does not grey it');
+});
+
+// Chris, 2026-12-12: "Once a dot turns red because the day is complete it
+// stays red. The next day the current dot is yellow and turns red when the
+// day is complete... If a day is finished and it's not complete it turns blue
+// and stays blue."
+test('rule: each dot under the name keeps its own day\'s colour, and today\'s follows the flame', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  assert.match(html, /\.hdots i\.closed \{ background: var\(--complete\); \}/, 'a complete day does not change with today');
+  assert.match(html, /\.hdots i\.broken \{ background: var\(--missed\); \}/);
+  assert.match(html, /\.hdots i\.now \{ background: var\(--acc\); \}/, 'today is the main colour, which a complete day turns to the complete colour');
+});
+
+// Chris, 2026-12-12, asked whether a past dot should be red only when every
+// item was done, like the Week tab: "Yes, every item".
+test('rule: a dot under the name and that day on the Week tab always agree', async () => {
+  const A = await open('mid');
+  const today = A.T.run('BeastCore.todayLocal()');
+  const start = A.T.run('state.profile.startDate');
+  const dots = [...A.weekDots(today).matchAll(/<i class="([^"]*)"><\/i>/g)].map(m => m[1]);
+  const week = A.T.run('BeastCore.getWeekDates(BeastCore.todayLocal())');
+  assert.strictEqual(dots.length, 7);
+  week.forEach((d, i) => {
+    if (d === today) return assert.strictEqual(dots[i], 'now');
+    if (d > today || d < start) return assert.strictEqual(dots[i], '');
+    const pick = A.dayPickClass(d, today);
+    assert.strictEqual(dots[i], /\bcomplete\b/.test(pick) ? 'closed' : pick === 'short' ? 'broken' : '', d);
+  });
+  // The dots do not ask the streak's rule any more.
+  assert.ok(!/dayResult/.test(String(A.weekDots)));
 });
