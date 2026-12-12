@@ -3908,3 +3908,46 @@ test('rule: a dot under the name and that day on the Week tab always agree', asy
   // The dots do not ask the streak's rule any more.
   assert.ok(!/dayResult/.test(String(A.weekDots)));
 });
+
+// Chris, 2026-12-12: "One click to say the workout was done on time. Currently
+// you have to click each exercise individually."
+test('rule: one tap says a whole section was done on time, and touches only the late ticks', async () => {
+  const A = await open('mid');
+  // Three more exercises beside the seed's one. Three are ticked at 11:59pm,
+  // so each reads Late; the fourth at 5am, on time.
+  const got = A.T.run(`(function () {
+    var t = BeastCore.todayLocal(), p = t.split('-');
+    var at = function (h, m) { return new Date(+p[0], +p[1] - 1, +p[2], h, m).toISOString(); };
+    var ex = state.items.filter(function (it) { return it.kind === 'exercise' && BeastCore.isScheduled(it, t) && BeastCore.dueByOn(it, t); })[0];
+    if (!ex) return null;
+    ['zz-a', 'zz-b', 'zz-c'].forEach(function (id) { state.items.push(Object.assign({}, ex, { id: id, name: 'Extra ' + id })); });
+    var g = BeastCore.dayLayout(scored(), t, {}).filter(function (x) { return x.items.some(function (it) { return it.id === ex.id; }); })[0];
+    if (!g || !g.name || g.items.length < 4) return null;
+    var lateIds = [ex.id, 'zz-a', 'zz-b'];
+    g.items.forEach(function (it) {
+      BeastCore.markDone(state.log, it, t, true);
+      state.log[BeastCore.logKey(it.id, t)].completedAt = lateIds.indexOf(it.id) === -1 ? at(5, 0) : at(23, 59);
+    });
+    render();
+    return { t: t, key: String(g.name).toLowerCase(), ids: lateIds, other: 'zz-c' };
+  })()`);
+  assert.ok(got, 'a section with two timed items');
+  const n = () => A.T.run('lateTicks(BeastCore.dayLayout(scored(), ' + JSON.stringify(got.t) + ", {}).filter(function (g) { return String(g.name || '').toLowerCase() === " + JSON.stringify(got.key) + '; })[0].items, ' + JSON.stringify(got.t) + ').length');
+  assert.strictEqual(n(), got.ids.length, 'each reads Late');
+  const call = "claimSectionOnTime('" + got.key + "','" + got.t + "')";
+  assert.ok(A.T.html().includes(call), 'the button is on the section');
+  assert.ok(A.T.html().includes('Completed on time'));
+  A.T.run(call);
+  assert.strictEqual(n(), 0, 'none reads Late now');
+  got.ids.forEach(id => assert.strictEqual(A.T.run('state.log[BeastCore.logKey(' + JSON.stringify(id) + ', ' + JSON.stringify(got.t) + ')].onTime'), true));
+  if (got.other) {
+    assert.notStrictEqual(A.T.run('state.log[BeastCore.logKey(' + JSON.stringify(got.other) + ', ' + JSON.stringify(got.t) + ')].onTime'), true, 'a tick that was on time is left alone');
+  }
+  assert.ok(!A.T.html().includes(call), 'with nothing late the button is gone');
+  // One late tick keeps the row's own button and gets no section button.
+  A.T.run('(function () { var k = BeastCore.logKey(' + JSON.stringify(got.ids[0]) + ', ' + JSON.stringify(got.t) + '); delete state.log[k].onTime; render(); })()');
+  assert.strictEqual(n(), 1);
+  assert.ok(!A.T.html().includes(call));
+  // A locked past day offers nothing.
+  assert.strictEqual(A.T.run("lateTicks(scored(), '2020-01-01').length"), 0);
+});

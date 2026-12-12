@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.49.2: one tap says a whole section was done on time
+
+Chris, 2026-12-12, with a screenshot of five late exercises: "One click to say the workout was done on time. Currently you have to click each exercise individually."
+
+- A section with two or more ticks that read "Late" gets one button under its heading, shown with the section open or shut. One tap marks every late tick in it on time. A tick that was already on time keeps its clock time.
+- The same limits as the row's own button, through one shared rule: only ticks made on the day itself, never on a locked past day.
+- Both buttons read "Completed on time" (Chris's wording). The row's button read "I did it on time".
+
 ## 2.49.1: the flame and the dots show the day, the same way on every tab
 
 Chris, 2026-12-11 and 12: "Green until the day is complete then red." "Once a dot turns red because the day is complete it stays red... If a day is finished and it's not complete it turns blue and stays blue."
