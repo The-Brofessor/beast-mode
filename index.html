@@ -82,6 +82,11 @@
 :root[data-accent="ember"]  { --acc: #FF5A1F; --on-acc: #0B0D10; --acc-ink: #FF6A33; --acc-soft: #FF5A1F24; }
 :root[data-accent="arctic"] { --acc: #3DD6F5; --on-acc: #0B0D10; --acc-ink: #3DD6F5; --acc-soft: #3DD6F524; }
 :root { --acc-line: var(--acc); }
+/* The track behind a bar or ring. Light makes it near-black so the bright fill
+   keeps its punch on a white card (Chris, 2026-12-12: "Use the electric shades
+   of each color in dark in the light version"). */
+:root { --track: var(--surface2); }
+:root[data-theme="light"] { --track: #0B0D10; }
 /* The send button on a complete day (Chris, 2026-12-03: "The send button
    should turn red"). The app's red; a deeper one where red is the accent. */
 :root { --complete: #FF5A1F; }
@@ -101,7 +106,9 @@
 :root { --complete-ink: var(--complete); --complete-soft: #FF5A1F24; --missed: #3DD6F5; --missed-ink: var(--missed); }
 :root[data-accent="ember"]  { --complete: #C8F03C; --complete-soft: #C8F03C1F; }
 :root[data-accent="arctic"] { --missed: #C8F03C; }
-:root[data-theme="light"] { --complete-ink: #C2410C; --missed-ink: #0E7490; }
+/* Light keeps the electric orange of dark: at 3.1 to 1 on white it is used for
+   fills, graphics and bold display text, never small body text. */
+:root[data-theme="light"] { --complete-ink: #FF5A1F; --missed-ink: #0E7490; }
 :root[data-theme="light"][data-accent="ember"]  { --complete-ink: #4F6B00; }
 :root[data-theme="light"][data-accent="arctic"] { --missed-ink: #4F6B00; }
 header.dayup, .summary.dayup, .toward.dayup { --acc: var(--complete); --acc-ink: var(--complete-ink); --acc-line: var(--complete-ink); --acc-soft: var(--complete-soft); }
@@ -114,7 +121,7 @@ header.dayup, .summary.dayup, .toward.dayup { --acc: var(--complete); --acc-ink:
    under the yellow accent, yellow under the red or the blue. */
 :root, :root[data-accent="volt"] { --nav-on: #FF5A1F; }
 :root[data-accent="ember"], :root[data-accent="arctic"] { --nav-on: #C8F03C; }
-:root[data-theme="light"], :root[data-theme="light"][data-accent="volt"] { --nav-on: #C2410C; }
+:root[data-theme="light"], :root[data-theme="light"][data-accent="volt"] { --nav-on: #FF5A1F; }
 :root[data-theme="light"][data-accent="ember"], :root[data-theme="light"][data-accent="arctic"] { --nav-on: #4F6B00; }
 
 /* ── base ────────────────────────────────────────────────────────────────── */
@@ -209,8 +216,8 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .rankrow { display: flex; justify-content: space-between; gap: 10px; font-size: 15px; margin-bottom: 8px; }
 .rankrow b { font-weight: 600; }
 .rankrow span { color: var(--text2); }
-.bar { height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
-.bar i { display: block; height: 100%; background: var(--acc-line); border-radius: 3px; }
+.bar { height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--acc); border-radius: 3px; }
 
 .toward {
   display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 12px 14px; width: 100%; text-align: left;
@@ -234,7 +241,7 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .iate small { display: block; color: var(--text2); font-size: 14.5px; margin-top: 1px; }
 .swaps { margin: -4px 0 12px 54px; padding: 0 12px 0 0; }
 .swaps div { font-size: 16px; color: var(--text2); line-height: 1.4; margin-bottom: 8px; }
-.swaps .pick { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc); color: var(--text); font-size: 15px; font-weight: 600; }
+.swaps .pick { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc-line); color: var(--text); font-size: 15px; font-weight: 600; }
 .swaps .on b { color: var(--acc-ink); }
 .toward.mealbar { flex-wrap: wrap; row-gap: 6px; }
 .toward.mealbar .lbl { flex: 1; }
@@ -248,7 +255,7 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
    heading they are uneven, and centring pushed it 9px below the middle of the button beside it. */
 .wmrow { display: flex; align-items: center; gap: 8px; margin: 28px 2px 10px; }
 .wmrow .group-label { flex: 1; min-width: 0; margin: 0; }
-.wmrow .gbuy { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc); color: var(--text); font-size: 15px; font-weight: 700; line-height: 1.15; text-align: center; max-width: 46%; }
+.wmrow .gbuy { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc-line); color: var(--text); font-size: 15px; font-weight: 700; line-height: 1.15; text-align: center; max-width: 46%; }
 .weekhow { margin: 6px 0 12px; }
 .weekhow h3 { font: 700 17px/1 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--text2); margin: 0 0 8px 2px; }
 .weekhow .summary { margin-top: 0; }
@@ -293,7 +300,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .foodtab .daynav b { flex: 1; min-width: 0; text-align: center; font: 700 20px/1.1 var(--display); text-transform: uppercase; color: var(--text); }
 .foodquick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 10px; }
 .foodquick button { min-height: 46px; border-radius: 14px; background: var(--surface2); color: var(--text); font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 7px; }
-.foodquick svg.i { width: 17px; height: 17px; color: var(--acc); }
+.foodquick svg.i { width: 17px; height: 17px; color: var(--acc-line); }
 /* Slim meal rows (2.37.0). Closed by default so a full day fits above the tab bar. */
 .mrow { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; margin: 0 0 6px; }
 .mrow::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--acc); }
@@ -308,7 +315,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
    under it at 15px (Chris, 2026-12-09: bigger). A long line wraps to a
    second row, and only between two numbers, never inside one. */
 .mline { display: flex; align-items: flex-start; gap: 6px; min-height: 62px; padding: 10px 6px 10px 8px; }
-.mtick { flex: 0 0 30px; width: 30px; height: 30px; margin-top: 1px; border-radius: 50%; border: 2.5px solid var(--acc); color: #fff; display: grid; place-items: center; padding: 0; }
+.mtick { flex: 0 0 30px; width: 30px; height: 30px; margin-top: 1px; border-radius: 50%; border: 2.5px solid var(--acc-line); color: #fff; display: grid; place-items: center; padding: 0; }
 .mtick svg { width: 17px; height: 17px; stroke-width: 3; opacity: 0; }
 .mrow.ticked .mtick { background: var(--nav-on); border-color: var(--nav-on); }
 .mrow.ticked.late .mtick { background: var(--warn); border-color: var(--warn); }
@@ -317,7 +324,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .mname { grid-column: 1; grid-row: 1; min-width: 0; font: 700 20px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mchev { grid-column: 2; grid-row: 1; width: 28px; height: 28px; display: grid; place-items: center; color: var(--text3); }
 .mchev svg.i { width: 18px; height: 18px; }
-.mrow.mopen .mchev { color: var(--acc); }
+.mrow.mopen .mchev { color: var(--acc-line); }
 .mate { grid-column: 1 / -1; grid-row: 2; min-width: 0; padding-right: 8px; font-size: 17px; line-height: 1.3; letter-spacing: -0.02em; color: var(--text2); }
 .mate .mp { white-space: nowrap; }
 .mate .mfood { display: block; color: var(--text); letter-spacing: 0; margin-bottom: 2px; }
@@ -357,21 +364,22 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .stepper .stepval { width: 96px; min-width: 72px; height: 44px; padding: 0 4px; text-align: center; font: 700 28px/1 var(--display); color: var(--text); background: var(--surface2); border: 1.5px solid var(--line); border-radius: 12px; }
 .stepper .stepval:focus { outline: none; border-color: var(--acc); }
 .stepper .stepval.bad { border-color: var(--bad); }
-.stepper .half { min-height: 44px; margin-left: 4px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc); color: var(--text); font-size: 18px; font-weight: 700; }
+.stepper .half { min-height: 44px; margin-left: 4px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc-line); color: var(--text); font-size: 18px; font-weight: 700; }
 .amteq { font-size: 16px; color: var(--text2); margin: 14px 0 2px; }
 .amtmacros { font-size: 17px; font-weight: 600; color: var(--text); margin: 0 0 4px; line-height: 1.35; }
 .amtfoot .btn { height: 52px; margin-top: 14px; text-transform: uppercase; letter-spacing: .04em; font: 700 20px/1.1 var(--display); }
 .amtfoot .btn.sec { margin-top: 8px; }
 .mpills { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-.mpill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 10px; border-radius: 999px; border: 1.5px solid var(--acc); color: var(--text); font-size: 15px; font-weight: 600; }
-.mpill svg.i { width: 15px; height: 15px; color: var(--acc); }
+.mpill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 10px; border-radius: 999px; border: 1.5px solid var(--acc-line); color: var(--text); font-size: 15px; font-weight: 600; }
+.mpill svg.i { width: 15px; height: 15px; color: var(--acc-line); }
 .shead { display: flex; align-items: center; height: 44px; position: relative; margin-bottom: 4px; }
-.shead .back { width: 44px; height: 44px; display: grid; place-items: center; color: var(--acc); margin-left: -8px; padding: 0; }
+.shead .back { width: 44px; height: 44px; display: grid; place-items: center; color: var(--acc-line); margin-left: -8px; padding: 0; }
 .shead .back svg { width: 26px; height: 26px; }
+.shead.phead { margin: 10px 0 6px; }
 .shead .stitle { position: absolute; left: 36px; right: 36px; text-align: center; font: 700 24px/1 var(--display); text-transform: uppercase; letter-spacing: .03em; pointer-events: none; }
-.ycard { border: 1.5px solid var(--acc); background: var(--surface); border-radius: 16px; padding: 14px 14px 6px; margin: 4px 0 12px; }
+.ycard { border: 1.5px solid var(--acc-line); background: var(--surface); border-radius: 16px; padding: 14px 14px 6px; margin: 4px 0 12px; }
 .yhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.yhead .yt { display: flex; align-items: center; gap: 8px; font: 700 19px/1 var(--display); text-transform: uppercase; letter-spacing: .03em; color: var(--acc); }
+.yhead .yt { display: flex; align-items: center; gap: 8px; font: 700 19px/1 var(--display); text-transform: uppercase; letter-spacing: .03em; color: var(--acc-ink); }
 .yhead .yt svg { width: 20px; height: 20px; }
 .ysub { font-size: 14.5px; color: var(--text2); margin: 6px 0 4px; }
 .addall { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 12px; border-radius: 999px; background: var(--acc); color: var(--on-acc); font-size: 15.5px; font-weight: 700; }
@@ -383,7 +391,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .kcal { white-space: nowrap; font-size: 15px; color: var(--text2); }
 .kcal b { font: 700 20px/1 var(--display); color: var(--text); }
 .ytot { display: flex; justify-content: space-between; padding: 10px 0 8px; border-top: 1px solid var(--acc-line); font-size: 15.5px; font-weight: 700; }
-.plus { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--acc); display: grid; place-items: center; color: var(--acc); padding: 0; }
+.plus { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--acc-line); display: grid; place-items: center; color: var(--acc-line); padding: 0; }
 .plus svg { width: 18px; height: 18px; stroke-width: 2.4; }
 /* Picked to be logged with the others: filled, with a tick. */
 .plus.on { background: var(--acc); color: var(--on-acc); }
@@ -396,14 +404,14 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .searchrow .foodsearch input:focus { border-color: transparent; }
 .searchrow .go { flex: 0 0 auto; height: 48px; padding: 0 18px; border-radius: 12px; background: var(--acc); color: var(--on-acc); font: 700 20px/1 var(--display); letter-spacing: .05em; text-transform: uppercase; }
 .scanbar { margin-top: 8px; width: 100%; height: 48px; border-radius: 12px; background: var(--surface2); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; font-weight: 600; color: var(--text); }
-.scanbar svg.i { width: 19px; height: 19px; color: var(--acc); }
+.scanbar svg.i { width: 19px; height: 19px; color: var(--acc-line); }
 .sheettabs { display: flex; margin-top: 4px; border-bottom: 1px solid var(--line); }
 .sheetab { flex: 1 1 auto; min-width: 0; text-align: center; padding: 14px 2px 13px; font: 700 19px/1 var(--display); text-transform: uppercase; letter-spacing: .01em; color: var(--text3); position: relative; white-space: nowrap; }
 .sheetab.on { color: var(--text); }
 .sheetab.on::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--acc); }
 .sheettiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
-.sheettile { height: 64px; border-radius: 14px; background: var(--acc-soft); border: 1.5px solid var(--acc); display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 8px; text-align: center; font: 700 18px/1 var(--display); text-transform: uppercase; letter-spacing: .03em; color: var(--text); white-space: nowrap; }
-.sheettile svg.i { width: 20px; height: 20px; color: var(--acc); flex: 0 0 auto; }
+.sheettile { height: 64px; border-radius: 14px; background: var(--acc-soft); border: 1.5px solid var(--acc-line); display: flex; align-items: center; justify-content: center; gap: 7px; padding: 0 8px; text-align: center; font: 700 18px/1 var(--display); text-transform: uppercase; letter-spacing: .03em; color: var(--text); white-space: nowrap; }
+.sheettile svg.i { width: 20px; height: 20px; color: var(--acc-line); flex: 0 0 auto; }
 .sheetscroll { min-height: 0; }
 .sheetlist { margin-top: 18px; }
 .sheettiles + .sheetlist { margin-top: 10px; }
@@ -425,7 +433,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .recentstrip button { flex: 0 0 auto; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 44px; padding: 0 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--text); font-size: 16px; font-weight: 600; }
 .fmeal { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px 16px 14px; margin: 12px 0; }
 .fmeal .fh { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
-.fmeal .fh b { font: 700 26px/1 var(--display); text-transform: uppercase; letter-spacing: .01em; color: var(--text); padding-left: 10px; border-left: 4px solid var(--acc); }
+.fmeal .fh b { font: 700 26px/1 var(--display); text-transform: uppercase; letter-spacing: .01em; color: var(--text); padding-left: 10px; border-left: 4px solid var(--acc-line); }
 .fmeal .fh small { font: 700 17px/1 var(--display); color: var(--text2); white-space: nowrap; }
 .fmeal .st { font-size: 14px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin: 0 0 2px; }
 .fmeal.done { border-color: var(--nav-on); }
@@ -476,7 +484,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .photochip .x { flex: 0 0 44px; height: 44px; color: var(--text3); font-size: 22px; line-height: 1; }
 .bubble .ph { display: block; font-size: 14px; opacity: .8; margin-top: 4px; }
 .foodrow .x { flex: 0 0 44px; height: 44px; color: var(--text3); font-size: 22px; line-height: 1; }
-.addfood { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc); color: var(--text); font-size: 15px; font-weight: 600; }
+.addfood { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc-line); color: var(--text); font-size: 15px; font-weight: 600; }
 .foodsearch { display: flex; gap: 8px; margin: 10px 0 4px; }
 .foodsearch input { flex: 1; min-width: 0; }
 .foodsearch button { flex: 0 0 auto; padding: 0 16px; border-radius: 12px; background: var(--acc); color: var(--on-acc); font-weight: 600; }
@@ -533,7 +541,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .weekbar .wk small { display: block; font: 600 14px/1.4 Inter, sans-serif; letter-spacing: 0; text-transform: none; color: var(--acc-ink); }
 .weekbar .arrow { width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; color: var(--text); }
 .weekbar .arrow[disabled] { opacity: .25; }
-.iacts .songbtn { margin-left: 0; padding: 7px 16px; font-size: 16px; background: transparent; color: var(--text); border: 1.5px solid var(--acc); }
+.iacts .songbtn { margin-left: 0; padding: 7px 16px; font-size: 16px; background: transparent; color: var(--text); border: 1.5px solid var(--acc-line); }
 
 .prompt {
   margin-top: 10px; padding: 14px; border-radius: 14px; border: 1px solid var(--line);
@@ -589,7 +597,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .logbtn + .logbtn { margin-left: 8px; }
 /* Row actions are outlined pills, as on the Food tab. They were bare green
    text and read as links (UI review A4, 2026-12-11). */
-.logbtn { font-size: 15px; font-weight: 600; color: var(--text); margin: -6px 0 10px 54px; min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center; border: 1.5px solid var(--acc); border-radius: 999px; }
+.logbtn { font-size: 15px; font-weight: 600; color: var(--text); margin: -6px 0 10px 54px; min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center; border: 1.5px solid var(--acc-line); border-radius: 999px; }
 .logrow { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 10px 54px; }
 .logrow .logbtn { margin: 0; }
 /* A second action that takes its own line, under the first. */
@@ -652,7 +660,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .daypick button.short .dn { color: #062A33; }
 .daypick button.short.sel, .daypick button.complete.sel { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
 /* The day before, while it can still be ticked (until 3am). */
-.daypick button.open { border-style: dashed; border-color: var(--acc); }
+.daypick button.open { border-style: dashed; border-color: var(--acc-line); }
 .daypick button.future { opacity: .45; }
 
 .weekgrid { width: 100%; border-collapse: collapse; font-size: 16px; margin: 4px 0 18px; background: var(--surface); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
@@ -977,7 +985,7 @@ nav button.navpop > :first-child { animation: navpop .42s ease-out; }
 /* A section heading that is a sentence: the display font, one line, sized
    to fit a phone. The text colour, so it is black on the light card. */
 .card h2.condensed { font: 700 19px/1.1 "Barlow Condensed", Inter, sans-serif; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); margin-bottom: 6px; }
-.revsec.featured { border: 2px solid var(--acc); }
+.revsec.featured { border: 2px solid var(--acc-line); }
 .revsec.featured h3 { color: var(--acc-ink); }
 
 /* ── the design pass: loud (Chris, 2026-09-24) ─────────────────────────────
@@ -1033,7 +1041,7 @@ header .hname { font: 700 30px/1 var(--display); text-transform: uppercase; lett
 .rankrow b { font: 700 20px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
 .rankrow span { font-size: 15px; align-self: flex-end; }
 .bar { height: 10px; border-radius: 5px; }
-.bar i { background: var(--acc-line); border-radius: 5px; }
+.bar i { background: var(--acc); border-radius: 5px; }
 
 /* Headings: the display face, full colour, a volt edge on the day's groups. */
 .card h3 { font: 700 20px/1.1 var(--display); letter-spacing: .02em; color: var(--text); }
@@ -1108,7 +1116,7 @@ button.group-label.complete.late b::before { background: var(--warn); }
 .pitchsay { position: relative; margin: 30px 0 0; max-width: 340px; padding: 16px 18px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); color: var(--text); font-size: 18px; line-height: 1.45; text-wrap: balance; }
 .pitchsay::before { content: ""; position: absolute; left: 50%; top: -8px; width: 14px; height: 14px; margin-left: -7px; background: var(--surface); border-left: 1px solid var(--line); border-top: 1px solid var(--line); transform: rotate(45deg); }
 .pitch .btn { width: 100%; max-width: 340px; margin: 22px auto 0; }
-.bro.sm { width: 48px; height: 48px; border-radius: 50%; border: 1.5px solid var(--acc); flex: 0 0 auto; background: #0B0D10; }
+.bro.sm { width: 48px; height: 48px; border-radius: 50%; border: 1.5px solid var(--acc-line); flex: 0 0 auto; background: #0B0D10; }
 .coachhead .bro { width: 88px; height: 88px; border-radius: 50%; border: 2px solid var(--acc); flex: 0 0 auto; object-fit: cover; background: #0B0D10; }
 
 /* Your goals, the last screen before the plan: a band across the top, the
@@ -1150,7 +1158,7 @@ button.group-label.complete.late b::before { background: var(--warn); }
 .dots i.on { background: var(--acc-line); }
 .invitecode { font: 700 44px/1 var(--display); letter-spacing: .18em; color: var(--text); background: var(--surface2); border-radius: 14px; padding: 16px 10px; margin: 10px 0 6px; }
 .howlead { display: flex; justify-content: space-between; align-items: center; text-align: left; }
-.howlead button { background: none; border: 0; padding: 4px 0 4px 12px; color: var(--acc); font: 600 17px/1 Inter, sans-serif; text-transform: none; letter-spacing: 0; cursor: pointer; }
+.howlead button { background: none; border: 0; padding: 4px 0 4px 12px; color: var(--acc-ink); font: 600 17px/1 Inter, sans-serif; text-transform: none; letter-spacing: 0; cursor: pointer; }
 .hownum { width: 56px; height: 56px; margin: 18px auto 12px; border-radius: 16px; background: var(--acc); color: var(--on-acc); font: 700 34px/56px var(--display); text-align: center; }
 .look h2.howt { font-size: 32px; line-height: 1.05; margin-bottom: 14px; }
 .howp { font-size: 18px; line-height: 1.45; color: var(--text2); margin: 0 0 12px; }
@@ -1227,7 +1235,7 @@ nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; box-shadow: 0 
 }
 .meter.warn { background: var(--bad); color: #fff; }
 .brief {
-  background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--acc);
+  background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--acc-line);
   border-radius: 16px; padding: 14px 14px 12px;
 }
 .brief .btop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1245,7 +1253,7 @@ nav button.active svg { color: var(--acc-ink); stroke-width: 2.6; box-shadow: 0 
 }
 .bchips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .bchips button {
-  border: 1.5px solid var(--acc); color: var(--text); background: transparent; border-radius: 999px;
+  border: 1.5px solid var(--acc-line); color: var(--text); background: transparent; border-radius: 999px;
   padding: 8px 14px; min-height: 40px; font-size: 16px; font-weight: 600;
 }
 .bubble.me.unsent { box-shadow: 0 0 0 2px var(--bad); }
@@ -1328,7 +1336,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.49.5';
+var BUILT_AGAINST = '2.49.6';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -1456,6 +1464,7 @@ if (window.matchMedia) {
 
 var state = null;
 var tab = 'today';
+var profileFrom = 'today';   // the tab the gear was tapped on; Profile's back arrow returns there
 var pickedDay = null;     // week tab, mobile day picker
 var weekAt = null;        // week tab: a day in the week shown; null is this week
 var openWeight = {};      // date -> true while a saved weight is being changed
@@ -3454,6 +3463,7 @@ function resetAll() {
 
 function go(t) {
   var changed = tab !== t;
+  if (t === 'profile' && changed) profileFrom = tab;
   if (t === 'week' && tab !== 'week') { weekAt = null; pickedDay = null; }
   tab = t;
   if (t === 'coach' && changed) coachShown = COACH_DRAW;
@@ -6777,8 +6787,8 @@ function todayTab() {
   var html = appNotices() + installCard() +
     '<div class="summary' + up + '">' +
       '<div class="ring"><svg viewBox="0 0 84 84">' +
-        '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--surface2)" stroke-width="8"/>' +
-        '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--acc-line)" stroke-width="8" stroke-linecap="round" ' +
+        '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--track)" stroke-width="8"/>' +
+        '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--acc)" stroke-width="8" stroke-linecap="round" ' +
           'stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - dp / 100)).toFixed(1) + '"' +
           (dp ? '' : ' opacity="0"') + '/></svg>' +
         '<div class="pct"><div><b class="num' + (dp >= 100 ? ' full' : '') + '">' + dp + '<i>%</i></b><span>Today</span></div></div></div>' +
@@ -7597,7 +7607,7 @@ function foodFootHtml() {
   var W = FOOD_WORDING, n = foodPicks.length;
   return '<button class="btn sec" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
     (n ? '<button class="btn" onclick="logPicks()">' + esc(W.addPicked + n + W.addPickedTo + foodDestName()) + '</button>'
-       : '<button class="btn" onclick="foodDone()">' + esc(W.back) + '</button>');
+       : '<button class="btn sec" onclick="foodDone()">' + esc(W.back) + '</button>');
 }
 function logPicks() {
   var n = 0;
@@ -7736,7 +7746,7 @@ function openFoodAdd(mealId, keepTab) {
       '<div class="foodpick" id="food-results">' + (q.length >= 2 ? foodPickList('r', W.found) : (q.length ? foodSearchHintHtml() : '')) + '</div>' +
       '<div class="foodpick">' + foodPickList('m', W.recent) + '</div>' +
       '<button class="btn sec" style="margin-top:16px" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
-      '<button class="btn" onclick="openRecipe()">' + esc(W.back) + '</button>');
+      '<button class="btn sec" onclick="openRecipe()">' + esc(W.back) + '</button>');
     return;
   }
   var title = it ? (it.group || it.name) : W.extras;
@@ -7846,7 +7856,7 @@ function openFoodScan() {
     '<div class="foodsearch" id="scan-row"><input id="scan-code" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="' + attr(W.scanPh) +
       '" onkeydown="if(event.key===\'Enter\')typedBarcode()"><button onclick="typedBarcode()">' + esc(W.lookUp) + '</button></div>' +
     '<div id="scan-out"></div>' +
-    '<button class="btn" style="margin-top:16px" onclick="' + reopenFood() + '">' + esc(W.back) + '</button>');
+    '<button class="btn sec" style="margin-top:16px" onclick="' + reopenFood() + '">' + esc(W.back) + '</button>');
   if (cam) startFoodScan();
 }
 function scanCameraOff() {
@@ -8580,8 +8590,8 @@ function weekHow(week, today) {
   var up = week.indexOf(today) !== -1 ? dayIsComplete(today) : w.completeDays === 7;
   return '<div class="weekhow">' + (over ? '' : '<h3>' + esc(WEEK_WORDING.now) + '</h3>') + '<div class="summary' + (up ? ' dayup' : '') + '">' +
     '<div class="ring"><svg viewBox="0 0 84 84">' +
-      '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--surface2)" stroke-width="8"/>' +
-      '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--acc-line)" stroke-width="8" stroke-linecap="round" ' +
+      '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--track)" stroke-width="8"/>' +
+      '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--acc)" stroke-width="8" stroke-linecap="round" ' +
         'stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - w.pct / 100)).toFixed(1) + '"' + (w.pct ? '' : ' opacity="0"') + '/></svg>' +
       '<div class="pct"><div><b class="num' + (w.pct >= 100 ? ' full' : '') + '">' + w.pct + '<i>%</i></b><span>' + esc(WEEK_WORDING.pct) + '</span></div></div></div>' +
     '<div class="figs">' +
@@ -8901,7 +8911,9 @@ function profileTab() {
 
   // The level-up's badges, kept for good (step 5).
   var stRow = startsRow(currentStarts());
-  var html = (stRow ? '<div class="card"><h3>' + esc(BeastCore.STARTS_WORDING.heading) + '</h3>' + stRow.replace('class="starts"', 'class="starts" style="justify-content:flex-start"') + '</div>' : '') +
+  var html = '<div class="shead phead"><button class="back" aria-label="Back" onclick="go(profileFrom)">' + icon('prev') + '</button>' +
+    '<div class="stitle">Profile</div></div>' +
+    (stRow ? '<div class="card"><h3>' + esc(BeastCore.STARTS_WORDING.heading) + '</h3>' + stRow.replace('class="starts"', 'class="starts" style="justify-content:flex-start"') + '</div>' : '') +
     '<div class="card"><h3>How your plan works</h3>' +
       '<p class="imeta" style="margin-bottom:10px">What to do each day, how your plan changes, and how you’ll know it’s working.</p>' +
       '<button class="btn sec" onclick="howOpen()">Show me</button></div>' +
