@@ -1183,7 +1183,8 @@ test('tier 3: a tick logs the planned meal, untick removes it, and other foods a
   assert.match(A.T.html(), /class="mrow"/);
   assert.ok(!A.T.html().includes('mopen'), 'collapsed by default');
   assert.ok(!A.T.html().includes('copyFoodsFrom'), 'same as yesterday is hidden until the row is open');
-  assert.match(text(A.T.html()), /8am · 0 cal · 0 g protein · 0 g carbs · 0 g fat/);
+  // An open planned meal shows the meal and its numbers since 2.49.3; it read 0 cal until ticked.
+  assert.match(text(A.T.html()), /3 eggs, 2 slices of toast\. 8am · 450 cal · 30 g protein · 0 g carbs · 0 g fat/);
   assert.doesNotMatch(text(A.T.html()), /0 \/ 450/);
 
   A.tickMeal(meal);
@@ -1203,7 +1204,8 @@ test('tier 3: a tick logs the planned meal, untick removes it, and other foods a
   assert.strictEqual(A.T.saved().foodLog[TODAY], undefined);
   assert.strictEqual(done(A, meal, TODAY), false);
   A.go('food');
-  assert.match(text(A.T.html()), /8am · 0 cal · 0 g protein · 0 g carbs · 0 g fat/);
+  // An open planned meal shows the meal and its numbers since 2.49.3; it read 0 cal until ticked.
+  assert.match(text(A.T.html()), /3 eggs, 2 slices of toast\. 8am · 450 cal · 30 g protein · 0 g carbs · 0 g fat/);
 
   A.foodCtx = { meal: meal };
   assert.ok(A.logFood(food(A, FOODS.egg), 2, 'serving'));
@@ -1536,8 +1538,8 @@ test('planned meals start on, a check adds the plan, and off leaves that check o
   assert.ok(!A.T.html().includes('tickMeal('), 'the check circles are hidden');
   assert.ok(!A.T.html().includes('class="mtick"'));
   assert.doesNotMatch(text(A.T.html()), /510 cal/);
-  assert.doesNotMatch(text(A.T.html()), /of 510/, 'the goal line is hidden while planned meals are off');
-  assert.doesNotMatch(text(A.T.html()), /of 35 g/);
+  // The Food tab's totals show with planned meals off since 2.49.3 (Chris, 2026-12-12).
+  assert.match(text(A.T.html()), /0 Calories of 510 0 Protein of 35 g/, 'the day\'s totals show while planned meals are off');
   assert.strictEqual(totals(false).caloriesEaten, 0);
   assert.strictEqual(A.BeastCore.isDone(A.T.saved().log, meal, TODAY), true, 'the check is still stored');
   assert.strictEqual(JSON.stringify(A.T.saved().foodLog[TODAY]), stored);
@@ -1557,7 +1559,7 @@ test('planned meals start on, a check adds the plan, and off leaves that check o
     [510, 35, 48, 15]);
 });
 
-test('planned meals off hides every goal that comes from the plan, including today, the Brofessor and what is sent', async () => {
+test('planned meals off hides the plan from the Brofessor and what is sent, and keeps the day\'s totals on Today and Food', async () => {
   const A = await open('day1Token');
   const meal = idOf(A, 'Breakfast');
   A.go('today');
@@ -1570,11 +1572,13 @@ test('planned meals off hides every goal that comes from the plan, including tod
   A.go('today');
   const todayOff = text(A.T.html());
   assert.match(todayOff, /0 eaten/);
-  assert.match(todayOff, /0 calories/);
-  assert.doesNotMatch(todayOff, /of 450/);
-  assert.doesNotMatch(todayOff, /of 30/);
+  // Today's card keeps the day's totals with the switch off since 2.49.3 (Chris, 2026-12-12).
+  assert.match(todayOff, /0 of 450 calories/);
+  assert.match(todayOff, /0 of 30 g protein/);
+  // The Food tab is the one place the totals still show (Chris, 2026-12-12).
   A.go('food');
-  assert.doesNotMatch(text(A.T.html()), /of 450/);
+  assert.match(text(A.T.html()), /0 Calories of 450 0 Protein of 30 g/);
+  assert.doesNotMatch(text(A.T.html()), /450 cal/, 'the planned meal itself stays hidden');
   A.go('coach');
   const card = text(A.T.html());
   assert.match(card, /Protein/);
@@ -1610,8 +1614,8 @@ test('planned meals off hides every goal that comes from the plan, including tod
   assert.match(text(A.T.html()), /13 g/);
   assert.doesNotMatch(text(A.T.html()), /of 30/);
   A.go('today');
-  assert.match(text(A.T.html()), /143 calories/);
-  assert.doesNotMatch(text(A.T.html()), /of 450/);
+  // Today's card keeps the day's totals with the switch off since 2.49.3.
+  assert.match(text(A.T.html()), /1 eaten 143 of 450 calories/);
   const eaten = A.coachState().mealsToday.join('\n');
   assert.match(eaten, /, logged: Egg/);
   assert.doesNotMatch(eaten, /Planned for the day/);
@@ -3406,7 +3410,8 @@ test('rule: with planned meals off, a meal with food logged shows done or late o
   assert.ok(text(A.T.html()).replace(/\s+/g, '').includes(todayRow.replace(/\s+/g, '')), 'the Food tab lists the same row');
   A.toggleMealCard(meal); A.go('today');
   assert.ok(!text(A.T.html()).includes(dish) || dish === 'Breakfast', 'the planned dish is hidden');
-  assert.doesNotMatch(text(A.T.html()), /987 calories/, 'the planned numbers are hidden');
+  // The card's day total may say "of 987" since 2.49.3; the meal's own row still may not.
+  assert.doesNotMatch(text(A.T.html()), /(?<!of )987 calories/, 'the planned numbers are hidden on the meal');
   assert.doesNotMatch(text(A.T.html()), /See swaps/);
   A.togglePlannedMeals();
   A.go('today');
@@ -3950,4 +3955,39 @@ test('rule: one tap says a whole section was done on time, and touches only the 
   assert.ok(!A.T.html().includes(call));
   // A locked past day offers nothing.
   assert.strictEqual(A.T.run("lateTicks(scored(), '2020-01-01').length"), 0);
+});
+
+// Chris, 2026-12-12, with two screenshots of the Food tab: "When the meals are
+// turned off the total calories and macros should be shown. When they are
+// turned on the actual meal should be shown."
+test('rule: the Food tab shows the day\'s totals either way, and the actual meal when planned meals are on', async () => {
+  const A = await open('day1');
+  A.go('food');
+  const on = text(A.T.html());
+  assert.match(on, /0 Calories of 450 0 Protein of 30 g/);
+  assert.match(on, /Breakfast 3 eggs, 2 slices of toast\. 8am · 450 cal · 30 g protein/, 'the meal and its numbers, not zeros');
+  assert.ok(A.T.html().includes('class="mfood"'));
+  // Ticked: the row says what was eaten, which is the plan.
+  const meal = A.T.run("state.items.filter(function (it) { return BeastCore.isMeal(it); })[0].id");
+  A.T.run("tickMeal('" + meal + "')");
+  await A.T.settle();
+  assert.match(text(A.T.html()), /450 Calories of 450/);
+  assert.match(text(A.T.html()), /8am · 450 cal · 30 g protein/);
+  A.T.run("tickMeal('" + meal + "')");
+  await A.T.settle();
+  // Off: the totals stay, the meal goes.
+  A.T.run('togglePlannedMeals()');
+  await A.T.settle();
+  const off = text(A.T.html());
+  assert.match(off, /0 Calories of 450 0 Protein of 30 g/);
+  assert.match(off, /Breakfast Nothing logged yet/);
+  assert.ok(!A.T.html().includes('class="mfood"'));
+  assert.doesNotMatch(off, /3 eggs/);
+  // Today's card follows (Chris: "Yes, Today too"): totals either way.
+  A.go('today');
+  assert.match(text(A.T.html()), /0 eaten 0 of 450 calories 0 of 30 g protein/);
+  A.T.run('togglePlannedMeals()');
+  await A.T.settle();
+  A.go('today');
+  assert.match(text(A.T.html()), /0 of 1 0 of 450 calories 0 of 30 g protein/);
 });
