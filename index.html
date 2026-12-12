@@ -581,6 +581,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .logbtn + .logbtn { margin-left: 8px; }
 .logbtn { font-size: 15px; font-weight: 600; color: var(--acc-ink); margin: -12px 0 2px 54px; min-height: 44px; padding: 0 12px 0 0; display: inline-flex; align-items: center; }
 /* A second action that takes its own line, under the first. */
+.logbtn.sectionfix { display: flex; margin: 0 0 8px 2px; }
 .logbtn.below { display: flex; margin: -8px 0 2px 54px; }
 .values { padding: 0 14px 16px 54px; }
 .values .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 8px; }
@@ -1294,7 +1295,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.49.1';
+var BUILT_AGAINST = '2.49.2';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -3231,8 +3232,35 @@ function motionTabIn() {
 
 function toggleValues(id) { openValues[id] = !openValues[id]; render(); }
 
-// DRAFT wording, awaiting Chris (2026-12-01).
-var LATE_WORDING = { claim: 'I did it on time', onTime: 'On time' };
+// "Completed on time" is Chris's wording (2026-12-12), on the row and on
+// the section. `onTime`, the stamp it leaves, is still a DRAFT.
+var LATE_WORDING = { claim: 'Completed on time', onTime: 'On time', claimAll: 'Completed on time' };
+
+// The ticks in a list that read "Late" and can still be put right: made on
+// the day itself, on a day that is not locked. One rule for the row's own
+// button and the section's.
+function lateTicks(items, date) {
+  if (date < BeastCore.todayLocal() && !canTick(date)) return [];
+  return (items || []).filter(function (it) {
+    var e = BeastCore.entryFor(state.log, it.id, date);
+    return !!(e && e.done) && !BeastCore.isOnTime(it, e, date) && BeastCore.isSameDay(e, date);
+  });
+}
+
+// One tap for a whole section (Chris, 2026-12-12: "One click to say the
+// workout was done on time. Currently you have to click each exercise
+// individually."). Only the late ticks are touched: a tick that was on time
+// keeps its own clock time.
+function claimSectionOnTime(key, date) {
+  var g = BeastCore.dayLayout(scored(), date, { supplements: (state.intakeAnswers || {}).supplementsWhen })
+    .filter(function (x) { return String(x.name || '').toLowerCase() === key; })[0];
+  var n = 0;
+  lateTicks(g && g.items, date).forEach(function (it) { if (BeastCore.claimOnTime(state.log, it, date)) n++; });
+  if (!n) return;
+  save();
+  checkMilestones();
+  render();
+}
 
 function claimOnTime(id, date) {
   var it = findItem(id);
@@ -6821,6 +6849,11 @@ function itemList(date) {
           : '<span>' + d + ' of ' + owed.length + '</span>') +
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>'
       : '<div style="height:16px"></div>') +
+      // Two or more late ticks in one section: one button says so for all of
+      // them. It shows with the section shut too, so a finished workout is
+      // one tap. A single late tick keeps the button on its own row.
+      (g.name && lateTicks(g.items, date).length > 1
+        ? '<button class="logbtn sectionfix" onclick="claimSectionOnTime(\'' + attr(key) + '\',\'' + attr(date) + '\')">' + esc(LATE_WORDING.claimAll) + '</button>' : '') +
       (isShut ? '' : '<div class="list">' + g.items.map(function (it) { return itemCard(it, date, g.kind); }).join('') + '</div>');
   }).join('') +
   (anyKey ? '<button class="legend" onclick="openRanks()"><span class="key"></span>Key item: keeps your streak alive.' +
@@ -8549,7 +8582,7 @@ function itemCard(it, date, section) {
       ? '<span class="iright stamp">' + esc(e.onTime ? LATE_WORDING.onTime : clockOf(e.completedAt)) + '</span>'
       : '<span class="iright late">Late</span>';
     // A late tick the client did on time: one tap says so (only on the day
-    // the tick was made). DRAFT wording, awaiting Chris (2026-12-01).
+    // the tick was made).
     if (!BeastCore.isOnTime(it, e, date) && BeastCore.isSameDay(e, date)) {
       lateFix = '<button class="logbtn" onclick="claimOnTime(\'' + attr(it.id) + '\',\'' + attr(date) + '\')">' + LATE_WORDING.claim + '</button>';
     }
