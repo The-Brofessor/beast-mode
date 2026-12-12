@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.49.6: the light theme keeps the electric colours, a quiet Back, and a title on Profile
+
+Chris, 2026-12-12: "I would like to have the same feel for both dark and light. Use the electric shades of each color in dark in the light version. It's important the app feels modern and energetic." Also the no-wording fixes from part 2 of the UI review.
+
+- In the light theme the done colour and the selected tab are the bright orange, as in dark.
+- Bars and rings fill in the accent on a near-black track in light, so the bright fill keeps its punch.
+- Thin outlines and small icons (the back arrow, the "+" buttons, the pill buttons, the Search, Scan and Photo icons) use the line colour, so they show on white. Dark is unchanged.
+- Back is the quiet button on a sheet that has its own action: add a food, a recipe's ingredient search, scan.
+- The gear's page has a title, "Profile", and a back arrow that returns to the tab it was opened from.
+
 ## 2.49.5: the Food tab's day arrows name their day
 
 Chris, 2026-12-12: "continue the UI review". The low items A9 and A7 of the 2026-12-11 review.

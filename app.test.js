@@ -4038,3 +4038,38 @@ test('rule: the Food tab\'s day arrows name the day they go to', async () => {
   await A.T.settle();
   assert.ok(nav().includes(wd(yesterday) + ' ›'), 'forward from two days ago says yesterday\'s weekday');
 });
+
+// UI review part 2 (2026-12-12). L1: volt as a thin line or small icon all but
+// vanished on white. F1: three ways to go back. S1: Profile had no title.
+test('rule: thin accent lines use the line colour, Back is quiet beside an action, and Profile has a title and a way back', async () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, 'index.html'), 'utf8');
+  const css = src.slice(0, src.indexOf('</style>'));
+  assert.deepStrictEqual(css.match(/border: 1\.5px solid var\(--acc\)/g) || [], [], 'no outline is drawn in the fill green');
+  assert.match(css, /\.shead \.back \{[^}]*color: var\(--acc-line\)/);
+  assert.match(css, /\.plus \{[^}]*border: 1\.5px solid var\(--acc-line\)[^}]*color: var\(--acc-line\)/);
+  assert.match(css, /\.foodquick svg\.i \{[^}]*color: var\(--acc-line\)/);
+  assert.ok(src.includes('\'<button class="btn sec" onclick="foodDone()">\' + esc(W.back)'), 'Back on the add sheet is quiet');
+  assert.doesNotMatch(src, /<button class="btn" (style="margin-top:16px" )?onclick="(' \+ reopenFood\(\) \+ '|openRecipe\(\))">' \+ esc\(W\.back\)/, 'Back is quiet beside Look up and in a recipe');
+
+  const A = await open('day1');
+  A.go('week');
+  A.go('profile');
+  assert.match(A.T.html(), /<div class="shead phead"><button class="back" aria-label="Back" onclick="go\(profileFrom\)">/);
+  assert.match(A.T.html(), /<div class="stitle">Profile<\/div>/);
+  A.T.run('go(profileFrom)');
+  await A.T.settle();
+  assert.doesNotMatch(A.T.html(), /phead/, 'the arrow leaves Profile');
+  assert.match(A.T.html(), /daypick/, 'and returns to the tab the gear was tapped on');
+});
+
+// Chris, 2026-12-12: "Use the electric shades of each color in dark in the light version."
+test('rule: the light theme keeps the electric orange, and bars and rings fill in the accent on a dark track', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'index.html'), 'utf8');
+  const css = src.slice(0, src.indexOf('</style>'));
+  assert.doesNotMatch(css, /data-theme="light"\][^{]*\{[^}]*#C2410C[^}]*--(nav-on|complete-ink)|--(nav-on|complete-ink): #C2410C/, 'no browner orange in light under the volt accent');
+  assert.ok(css.includes(':root[data-theme="light"], :root[data-theme="light"][data-accent="volt"] { --nav-on: #FF5A1F; }'));
+  assert.ok(css.includes(':root[data-theme="light"] { --track: #0B0D10; }'));
+  assert.match(css, /\.bar \{[^}]*background: var\(--track\)/);
+  assert.doesNotMatch(css, /\.bar i \{[^}]*var\(--acc-line\)/);
+  assert.strictEqual((src.match(/stroke="var\(--acc\)" stroke-width="8"/g) || []).length, 2, 'both rings');
+});
