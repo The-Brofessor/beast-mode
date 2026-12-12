@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.49.3: the day's totals show with planned meals off, and a planned meal shows what it is
+
+Chris, 2026-12-12, with two screenshots of the Food tab: "When the meals are turned off the total calories and macros should be shown. When they are turned on the actual meal should be shown." Asked about Today: "Yes, Today too".
+
+- Planned meals off: the Food tab's four boxes and Today's meals card keep the day's totals ("0 of 2,915 calories"). They showed only what was eaten. The totals are the planned meals added up. Today's meal count still reads "1 eaten".
+- Planned meals on: an open meal's row on the Food tab shows the meal and its own calories and macros. It read "0 cal, 0 g protein" until ticked. A ticked or logged meal shows what was eaten, as before.
+- This reverses part of the 2026-12-09 rule that the switch hides every goal from the plan. The Brofessor tab's card and what is sent to the coach still hide them.
+
 ## 2.49.2: one tap says a whole section was done on time
 
 Chris, 2026-12-12, with a screenshot of five late exercises: "One click to say the workout was done on time. Currently you have to click each exercise individually."

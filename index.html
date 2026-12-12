@@ -316,6 +316,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .mrow.mopen .mchev { color: var(--acc); }
 .mate { grid-column: 1 / -1; grid-row: 2; min-width: 0; padding-right: 8px; font-size: 17px; line-height: 1.3; letter-spacing: -0.02em; color: var(--text2); }
 .mate .mp { white-space: nowrap; }
+.mate .mfood { display: block; color: var(--text); letter-spacing: 0; margin-bottom: 2px; }
 .mate .sep { margin: 0 -0.1em; letter-spacing: 0; }
 .mate .textlink { font-weight: 700; color: var(--acc-ink); letter-spacing: 0; }
 .planswitch { display: flex; align-items: center; gap: 10px; margin: 2px 0 12px; }
@@ -1295,7 +1296,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.49.2';
+var BUILT_AGAINST = '2.49.3';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -6924,13 +6925,15 @@ function mealBar(date, up) {
   var t = BeastCore.mealTotals(state.items, state.log, date, state.foodLog, state.mealOverrides, plans);
   if (!t.meals) return '';
   var n = function (v) { return Number(v).toLocaleString(); };
-  var goal = BeastCore.dayGoal ? BeastCore.dayGoal(t, plans) : null;
+  // The day's totals show with planned meals on or off, as on the Food tab
+  // (Chris, 2026-12-12: "Yes, Today too"). Off, the count of meals is still
+  // only what was eaten, since no planned meal is waiting to be ticked.
+  var goal = BeastCore.dayGoal ? BeastCore.dayGoal(t, true) : null;
   // Carbs and fat join once the plan gives them or a food is logged.
-  // With planned meals off, the "of N" goal is hidden. Only what was logged shows.
   var cf = goal && (goal.carbs || goal.fat)
     ? n(t.carbsEaten) + ' of ' + n(goal.carbs) + FOOD_WORDING.carbs + ' \u00B7 ' + n(t.fatEaten) + ' of ' + n(goal.fat) + FOOD_WORDING.fat
     : (!goal || t.logged) ? n(t.carbsEaten) + FOOD_WORDING.carbs + ' \u00B7 ' + n(t.fatEaten) + FOOD_WORDING.fat : '';
-  var mealsTxt = goal ? (t.eaten + ' of ' + t.meals) : (t.eaten + ' eaten');
+  var mealsTxt = goal && plans ? (t.eaten + ' of ' + t.meals) : (t.eaten + ' eaten');
   return '<button class="toward mealbar' + up + '" onclick="openMealsOn(\'\')"><span class="lbl">' + esc(MEAL_WORDING.bar) + '</span>' +
     '<span class="more">' + mealsTxt + '</span>' +
     '<span class="g">' + n(t.caloriesEaten) + (goal ? ' of ' + n(goal.calories) : '') + esc(MEAL_WORDING.calories) + '<br>' +
@@ -7188,7 +7191,10 @@ function foodTab() {
   var canLog = !!BeastCore.foodEntry, W = FOOD_WORDING;
   var plans = plannedMealsOn();
   var t = BeastCore.mealTotals(state.items, state.log, today, state.foodLog, state.mealOverrides, plans);
-  var goal = BeastCore.dayGoal ? BeastCore.dayGoal(t, plans) : null;
+  // The day's totals show whether planned meals are on or off (Chris,
+  // 2026-12-12: "When the meals are turned off the total calories and macros
+  // should be shown"). They are the planned meals added up either way.
+  var goal = BeastCore.dayGoal ? BeastCore.dayGoal(t, true) : null;
   var n = function (v) { return Number(v).toLocaleString(); };
   var box = function (eaten, plan, unit, label) {
     var small = !goal ? (unit ? esc(unit.trim()) : '&nbsp;') : (plan ? 'of ' + n(plan) + unit : unit ? unit.trim() : '&nbsp;');
@@ -7242,7 +7248,13 @@ function foodTab() {
       var rowAct = canCheck && !ticked ? 'tickMeal(\'' + attr(it.id) + '\')' : 'toggleMealCard(\'' + attr(it.id) + '\')';
       var mateInner = (!plans && !real.length)
         ? esc(W.nothingYet) + ' <span class="sep">\u00B7</span> <button class="textlink" onclick="event.stopPropagation();openFoodAdd(\'' + attr(it.id) + '\')">' + esc(W.logFoodInline) + '</button>'
-        : mealEatenHtml(when, eaten);
+        // Planned meals on, and this meal still open: the row shows the meal
+        // itself and its numbers (Chris, 2026-12-12: "When they are turned on
+        // the actual meal should be shown"). It read 0 cal, 0 g protein until
+        // the meal was ticked. Once ticked or logged it shows what was eaten.
+        : (plans && plan.show && (recipe || dish !== (it.group || it.name))
+            ? '<span class="mfood">' + esc(recipe || dish) + '</span>' : '') +
+          mealEatenHtml(when, plans && plan.show && !ticked && !real.length ? (onDay || it.detail || {}) : eaten);
       // Late is judged the way Today judges it, so the two tabs agree.
       var tickEntry = ticked ? BeastCore.entryFor(state.log, it.id, today) : null;
       var lateTick = !!(tickEntry && tickEntry.done) && !BeastCore.isOnTime(it, tickEntry, today);
