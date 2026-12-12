@@ -4073,3 +4073,23 @@ test('rule: the light theme keeps the electric orange, and bars and rings fill i
   assert.doesNotMatch(css, /\.bar i \{[^}]*var\(--acc-line\)/);
   assert.strictEqual((src.match(/stroke="var\(--acc\)" stroke-width="8"/g) || []).length, 2, 'both rings');
 });
+
+test('rule: the intake send screen keeps Send in reach and reads times and dates in words; Back is quiet on Which meal; a food with a serving reads in it', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'index.html'), 'utf8');
+  const css = src.slice(0, src.indexOf('</style>'));
+  // V1: Send is pinned.
+  assert.match(css, /\.revsend \{[^}]*position: sticky;[^}]*bottom: 0/);
+  assert.ok(src.includes('<div class="revsend"><button class="btn" onclick="submitIntake()">'));
+  // V4: Change is a full-size tap target.
+  assert.match(css, /\.revhead \.lnk \{[^}]*min-height: 44px/);
+  // V3: a time and a date are put in words.
+  assert.ok(src.includes("if (f.type === 'time' && BeastCore.clockWords) v = BeastCore.clockWords(v);"));
+  assert.ok(src.includes("if (f.type === 'date') v = answerDate(v);"));
+  assert.strictEqual(require('./beast-core.js').clockWords('06:30'), '6:30am');
+  // F5: the meal picker's Back is the quiet button.
+  assert.ok(src.includes('sheetExit(W.back, true));'));
+  assert.ok(src.includes("'<div class=\"sheetexit\"><button class=\"btn' + (quiet ? ' sec' : '') + '\""));
+  // R1: the serving, when there is one.
+  assert.ok(src.includes("sv ? FOOD_WORDING.per + sv.label + ': '"));
+  assert.ok(src.includes("per: 'Per '"));
+});

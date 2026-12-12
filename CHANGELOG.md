@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.49.7: the intake's send screen, a quiet Back on "Which meal?", and servings in food search
+
+Chris, 2026-12-12: "continue the UI review", then "Yes, build them". The no-wording fixes from part 3 of the UI review.
+
+- On the intake's send screen, "Send it to your coach" stays at the bottom of the screen while the answers scroll.
+- Answers show times and dates in words: "6:30am" and "Jun 15, 1985".
+- "Change" on each section is a full-size tap target.
+- On "Which meal?", Back is the quiet button.
+- A food search result reads in the food's own serving when it has one, such as "Per 4 oz: 123 calories". Without one it reads "Per 100 g".
+
 ## 2.49.6: the light theme keeps the electric colours, a quiet Back, and a title on Profile
 
 Chris, 2026-12-12: "I would like to have the same feel for both dark and light. Use the electric shades of each color in dark in the light version. It's important the app feels modern and energetic." Also the no-wording fixes from part 2 of the UI review.
