@@ -3881,3 +3881,11 @@ test('a dose that seems way off is flagged for the coach, and a usual one is not
   assert.deepStrictEqual(f({ rxMeds: 'testosterone\nmetformin', rxTestForm: 'injection', rxTestWeek: '2000', rxTestUnit: 'mg', rxMetForm: 'pill', rxMetDose: '5000', rxMetUnit: 'mg' }).length, 2);
   assert.deepStrictEqual(f(null), []);
 });
+
+test('mergeDraftAnswers keeps every answer from both copies; where both hold one, the fuller copy wins', () => {
+  assert.deepStrictEqual(C.mergeDraftAnswers({ a: '1', b: '2' }, { b: '9', c: '3', d: '4' }), { a: '1', b: '9', c: '3', d: '4' });
+  assert.deepStrictEqual(C.mergeDraftAnswers({ a: '1', b: '2', c: '3' }, { b: '9' }), { a: '1', b: '2', c: '3' });
+  assert.deepStrictEqual(C.mergeDraftAnswers({ a: '', b: '2' }, { a: '5' }), { a: '5', b: '2' }, 'a blank never wins');
+  assert.deepStrictEqual(C.mergeDraftAnswers(null, { a: '1' }), { a: '1' });
+  assert.deepStrictEqual(C.mergeDraftAnswers({}, undefined), {});
+});
