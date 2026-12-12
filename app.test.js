@@ -4019,3 +4019,22 @@ test('rule: with coaching off, the Brofessor tab shows his portrait and the pitc
   assert.match(off, />YES!!</);
   assert.doesNotMatch(off, /icon\('coach'\)/, 'the small icon is gone');
 });
+
+// UI review A9 (2026-12-11): "Before" and "After" for the day arrows on Food.
+test('rule: the Food tab\'s day arrows name the day they go to', async () => {
+  const A = await open('day1');
+  A.go('food');
+  const nav = () => text((A.T.html().match(/<div class="daynav">.*?<\/div>/) || [''])[0]);
+  const wd = d => A.BeastCore.localToDate(d).toLocaleDateString(undefined, { weekday: 'short' });
+  const yesterday = A.BeastCore.addDays(TODAY, -1);
+  assert.ok(nav().includes('‹ ' + wd(yesterday)), 'back says the weekday it goes to: ' + nav());
+  assert.doesNotMatch(nav(), /Before|After/);
+  assert.match(A.T.html(), /stepMealsDay\(1\)" disabled style="visibility:hidden"/, 'no forward arrow on today');
+  A.T.run('stepMealsDay(-1)');
+  await A.T.settle();
+  assert.ok(nav().includes('Today ›'), 'forward from yesterday says Today: ' + nav());
+  assert.ok(nav().includes('‹ ' + wd(A.BeastCore.addDays(TODAY, -2))));
+  A.T.run('stepMealsDay(-1)');
+  await A.T.settle();
+  assert.ok(nav().includes(wd(yesterday) + ' ›'), 'forward from two days ago says yesterday\'s weekday');
+});

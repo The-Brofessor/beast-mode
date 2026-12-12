@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.49.5: the Food tab's day arrows name their day
+
+Chris, 2026-12-12: "continue the UI review". The low items A9 and A7 of the 2026-12-11 review.
+
+- The Food tab's day arrows name the day they go to, such as "‹ Fri" and "Today ›". They read "Before" and "After". The forward arrow is hidden on today.
+- The toast has a shadow, so it reads as floating over the page.
+
 ## 2.49.4: Today's meal squares, a shorter score card, real buttons, and the Brofessor's portrait
 
 Chris, 2026-12-12: "The food total on the today tab should be the squares of calories and macros like on the food tab. Every aspect of the app should look modern and sleek." Then "continue the UI review" and "Brofessor tab".

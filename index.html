@@ -448,6 +448,9 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .daynav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
 .daynav button { min-height: 44px; padding: 0 4px; font-size: 15px; font-weight: 600; color: var(--acc-ink); }
 .daynav button:disabled { opacity: .35; }
+/* Equal widths, so the day's title stays centred between them. */
+.daynav button { min-width: 68px; text-align: left; }
+.daynav button:last-child { text-align: right; }
 .water { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 0; }
 .water b { display: inline; font: 700 26px/1.1 var(--display); color: var(--text); }
 .water small { font-size: 15px; color: var(--text2); }
@@ -844,6 +847,9 @@ button.hname { display: block; text-align: left; max-width: 100%; }
   background: var(--text); color: var(--bg); font-weight: 600; font-size: 16px;
   padding: 10px 18px; border-radius: 999px; z-index: 70; opacity: 0;
   transition: opacity .2s, transform .2s; pointer-events: none;
+  /* A shadow, so it reads as floating over the page and not as part of it
+     (UI review A7). */
+  box-shadow: 0 10px 28px rgba(0,0,0,.45);
   /* Wraps rather than running off a small phone's edges. */
   width: max-content; max-width: calc(100vw - 32px); text-align: center; line-height: 1.35;
 }
@@ -1322,7 +1328,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.49.4';
+var BUILT_AGAINST = '2.49.5';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -7254,9 +7260,14 @@ function foodTab() {
   var extras = canLog ? extrasOn(today) : [];
   var water = (state.water || {})[today] || 0;
   var title = past ? BeastCore.localToDate(today).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }) : MEAL_WORDING.bar;
-  return '<div class="foodtab">' + (canLog ? '<div class="daynav"><button aria-label="' + attr(W.dayBefore) + '" onclick="stepMealsDay(-1)"' + (before < BeastCore.addDays(real, -FOOD_BACK_DAYS) ? ' disabled' : '') + '>\u2039 ' + esc(W.dayBeforeShort) + '</button>' +
+  // The arrows name the day they go to: "Fri" and "Sun", or "Today". They
+  // read "Before" and "After" (UI review A9, 2026-12-11). The forward arrow
+  // is hidden on today, where there is nowhere to go.
+  var dayName = function (d) { return d === real ? W.dayToday : BeastCore.localToDate(d).toLocaleDateString(undefined, { weekday: 'short' }); };
+  var canBack = before >= BeastCore.addDays(real, -FOOD_BACK_DAYS);
+  return '<div class="foodtab">' + (canLog ? '<div class="daynav"><button aria-label="' + attr(W.dayBefore) + '" onclick="stepMealsDay(-1)"' + (canBack ? '' : ' disabled') + '>\u2039 ' + esc(dayName(before)) + '</button>' +
       '<b>' + esc(title) + '</b>' +
-      '<button aria-label="' + attr(W.dayAfter) + '" onclick="stepMealsDay(1)"' + (past ? '' : ' disabled') + '>' + esc(W.dayAfterShort) + ' \u203A</button></div>' : '<h2 style="font-size:20px;margin-bottom:8px">' + esc(title) + '</h2>') +
+      '<button aria-label="' + attr(W.dayAfter) + '" onclick="stepMealsDay(1)"' + (past ? '' : ' disabled style="visibility:hidden"') + '>' + esc(past ? dayName(BeastCore.addDays(today, 1)) : '') + ' \u203A</button></div>' : '<h2 style="font-size:20px;margin-bottom:8px">' + esc(title) + '</h2>') +
     (canLog ? macroBoxes(t, goal) +
       '<div class="foodquick"><button onclick="foodQuick(\'search\')">' + icon('search') + esc(W.quickSearch) + '</button>' +
       (window.BeastBarcode ? '<button onclick="foodQuick(\'scan\')">' + icon('scan') + esc(W.quickScan) + '</button>' : '') +
@@ -7388,7 +7399,7 @@ var FOOD_WORDING = {
   planOnHelp: 'Show the meals from your plan', planOffHelp: 'Only show food you logged',
   nothingYet: 'Nothing logged yet', logFoodInline: '+ Log food',
   youAte: 'You ate', ateAsPlanned: 'Eaten as planned', planWas: 'The plan: ',
-  quickSearch: 'Search', quickScan: 'Scan', quickPhoto: 'Photo', dayBeforeShort: 'Before', dayAfterShort: 'After',
+  quickSearch: 'Search', quickScan: 'Scan', quickPhoto: 'Photo', dayToday: 'Today',
   change: 'Change the amount of ', changed: 'Changed',
   dayBefore: 'Day before', dayAfter: 'Day after',
   copyYesterday: 'Same as yesterday', copyBefore: 'Same as the day before', copied: 'Copied',
