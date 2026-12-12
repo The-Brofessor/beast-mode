@@ -325,7 +325,7 @@ function loadApp(seed, opts) {
     fetch(url, init) {
       let sent = null;
       try { sent = init && init.body ? JSON.parse(init.body) : null; } catch (e) { sent = init.body; }
-      T.fetches.push({ url: String(url), path: String(url).replace(/^https?:\/\/[^/]+/, ''), method: (init && init.method) || 'GET', body: sent });
+      T.fetches.push({ url: String(url), path: String(url).replace(/^https?:\/\/[^/]+/, ''), method: (init && init.method) || 'GET', body: sent, keepalive: !!(init && init.keepalive) });
       if (T.offline) return Promise.reject(new TypeError('Failed to fetch'));
       return Promise.resolve(respond(url));
     },
@@ -4092,4 +4092,100 @@ test('rule: the intake send screen keeps Send in reach and reads times and dates
   // R1: the serving, when there is one.
   assert.ok(src.includes("sv ? FOOD_WORDING.per + sv.label + ': '"));
   assert.ok(src.includes("per: 'Per '"));
+});
+
+/* Nothing a client types into the intake is lost (Chris, 2026-12-12: "It's
+   really important the client doesn't lose any info they've entered. It
+   takes a long time and they may have to do it in two sittings."). */
+const WHO = (clientId, draft) => ({ '/intake/who': { body: { ok: true, name: 'Vince Test', clientId, draft: draft || null, prior: null } },
+  '/intake/draft': { body: { ok: true } } });
+
+test('intake: Start over on the texted-code screen erases nothing without a yes', async () => {
+  const A = loadApp(null, { routes: WHO('vince') });
+  await A.T.settle();
+  A.T.run("startIntake({ name: 'Vince Test', token: 'bmi_a' }); intake.intro = false; setAnswer('weight', '196'); intake.postFailed = true; makeIntakeCode();");
+  assert.ok(A.T.html().includes('onclick="eraseIntake()"'), 'Start over asks first');
+  assert.ok(!A.T.html().includes('onclick="clearIntake()">Start over'));
+  A.T.confirmAnswer = false;
+  A.T.click('eraseIntake()');
+  assert.strictEqual(A.T.confirms, 1);
+  assert.strictEqual(A.T.run('intake.answers.weight'), '196', 'a no keeps every answer');
+  assert.match(A.T.store.get('bm2.intake'), /196/);
+  A.T.confirmAnswer = true;
+  A.T.click('eraseIntake()');
+  assert.strictEqual(A.T.run('intake'), null, 'a yes erases');
+  assert.ok(!A.T.store.has('bm2.intake'));
+});
+
+test('intake: Not now keeps a changed form, Profile picks it up, and an untouched one just closes', async () => {
+  const A = await open('mid');
+  // Opened and put down untouched: nothing to keep.
+  A.startIntakeUpdate();
+  A.T.click('skipIntake()');
+  assert.strictEqual(A.T.run('intake'), null);
+  // Changed, then Not now: kept, out of the way, and saved on the phone.
+  A.startIntakeUpdate();
+  A.T.run("setAnswer('stress', 'high')");
+  A.T.click('skipIntake()');
+  assert.strictEqual(A.T.run('intake.parked'), true);
+  assert.ok(A.T.toasts.some(t => /Finish it any time from Profile/.test(t)));
+  assert.match(A.T.store.get('bm2.intake'), /"stress":"high"/);
+  assert.ok(!/Step 1 of/.test(A.T.html()), 'the plan is back on screen');
+  A.go('profile');
+  assert.ok(A.T.html().includes('onclick="resumeIntake()"'));
+  assert.match(A.T.html(), /Finish my answers/);
+  // Update my answers never replaces the form under way.
+  A.startIntakeUpdate();
+  assert.strictEqual(A.T.run('intake.answers.stress'), 'high');
+  assert.strictEqual(A.T.run('intake.parked'), false);
+  assert.match(A.T.html(), /Step 1 of/);
+  // The routine asked again: answers typed and Not now are kept too.
+  A.T.run("intake = null; startRoutineAgain(); setAnswer('workWake', '06:00')");
+  A.T.click('skipRoutine()');
+  assert.strictEqual(A.T.run('intake.parked'), true);
+  assert.strictEqual(A.T.run('intake.answers.workWake'), '06:00');
+});
+
+test('intake: a new link for the same client carries the unsent answers, both copies of a form are kept, and somebody else gets none', async () => {
+  const A = loadApp(null, { routes: WHO('vince') });
+  await A.T.settle();
+  await A.T.run("openIntakeLink('bmi_one')");
+  A.T.run("intake.intro = false; setAnswer('weight', '196'); setAnswer('goals', 'lose fat'); intake.step = 4; saveIntake();");
+  // Chris sends a new link: the form opens where they were, with every answer.
+  await A.T.run("openIntakeLink('bmi_two')");
+  assert.strictEqual(A.T.run('intake.token'), 'bmi_two');
+  assert.strictEqual(A.T.run('intake.answers.weight'), '196');
+  assert.strictEqual(A.T.run('intake.answers.goals'), 'lose fat');
+  assert.strictEqual(A.T.run('intake.step'), 4);
+  assert.ok(A.T.toasts.some(t => /Picked up where you left off/.test(t)));
+  // The same link with a server copy holding other answers: both are kept.
+  A.T.routes = WHO('vince', { answers: { sleepHours: '7 to 8', weight: '190' }, step: 2, at: '2026-12-12T10:00:00Z' });
+  await A.T.run("openIntakeLink('bmi_two')");
+  assert.strictEqual(A.T.run('intake.answers.sleepHours'), '7 to 8', 'the server copy adds its answers');
+  assert.strictEqual(A.T.run('intake.answers.goals'), 'lose fat', 'the phone keeps its own');
+  // A link for somebody else on this phone never takes them.
+  A.T.routes = WHO('dana');
+  await A.T.run("openIntakeLink('bmi_three')");
+  assert.strictEqual(A.T.run('intake.answers.weight'), undefined);
+  assert.strictEqual(A.T.run('intake.answers.goals'), undefined);
+});
+
+test('intake: putting the app away sends the answers still waiting to be saved', async () => {
+  const A = loadApp(null, { routes: WHO('vince') });
+  await A.T.settle();
+  await A.T.run("openIntakeLink('bmi_one')");
+  A.T.run("intake.intro = false; setAnswer('weight', '196')");
+  A.T.fetches.length = 0;
+  A.document.visibilityState = 'hidden';
+  A.T.docListeners.visibilitychange.forEach(fn => fn());
+  await A.T.settle();
+  const sent = A.T.fetches.filter(f => /\/intake\/draft$/.test(f.path));
+  assert.strictEqual(sent.length, 1, 'sent at once, not after the wait');
+  assert.strictEqual(sent[0].keepalive, true, 'and it finishes after the page is gone');
+  assert.match(JSON.stringify(sent[0].body), /196/);
+  // Nothing waiting: nothing sent.
+  A.T.fetches.length = 0;
+  A.T.docListeners.visibilitychange.forEach(fn => fn());
+  await A.T.settle();
+  assert.strictEqual(A.T.fetches.filter(f => /\/intake\/draft$/.test(f.path)).length, 0);
 });

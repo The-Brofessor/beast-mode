@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.49.8';
+  var VERSION = '2.49.9';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -4396,6 +4396,22 @@ var BeastCore = (function () {
     return out;
   }
 
+  // Two copies of one half-finished form (the phone's and the server's, or
+  // an old link's and a new one's) as one, so no answer typed into either is
+  // lost (Chris, 2026-12-12: "It's really important the client doesn't lose
+  // any info they've entered"). Every answer from both is kept; where both
+  // hold one, the copy with more answers wins, as the one worked on longer.
+  function mergeDraftAnswers(a, b) {
+    var count = function (x) { return Object.keys(x || {}).filter(function (k) { return !blank(x[k]); }).length; };
+    var small = count(a) > count(b) ? b : a, big = small === a ? b : a;
+    var out = {};
+    [small, big].forEach(function (x) {
+      if (!x || typeof x !== 'object') return;
+      Object.keys(x).forEach(function (k) { if (!blank(x[k])) out[k] = x[k]; });
+    });
+    return out;
+  }
+
   // The routine is asked again when a new plan block arrives, and a block is
   // a change to the checklist: an item added or removed, or a due-by time
   // moved. A note edit or a re-sent link is not one. At most once a fortnight.
@@ -6074,7 +6090,7 @@ var BeastCore = (function () {
     buildReport: buildReport, reportSummary: reportSummary,
     INTAKE_VERSION: INTAKE_VERSION, INTAKE_LEGACY: INTAKE_LEGACY, INTAKE_SECTIONS: INTAKE_SECTIONS, intakeFields: intakeFields,
     routineSections: routineSections, visibleSections: visibleSections, visibleFields: visibleFields, intakeVersionOf: intakeVersionOf, routineBaseline: routineBaseline,
-    routineChanges: routineChanges, timeFromText: timeFromText, mergeIntakeAnswers: mergeIntakeAnswers,
+    routineChanges: routineChanges, timeFromText: timeFromText, mergeIntakeAnswers: mergeIntakeAnswers, mergeDraftAnswers: mergeDraftAnswers,
     ROUTINE_AGAIN_DAYS: ROUTINE_AGAIN_DAYS, checklistChanged: checklistChanged, visibleAnswers: visibleAnswers, YESNO: YESNO,
     formatIntakeForCoach: formatIntakeForCoach,
     goalsFromIntake: goalsFromIntake, profileFromIntake: profileFromIntake,

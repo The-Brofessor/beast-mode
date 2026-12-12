@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.49.9: a client never loses intake answers
+
+Chris, 2026-12-12: "It's really important the client doesn't lose any info they've entered. It takes a long time and they may have to do it in two sittings."
+
+- Start over on the texted-code screen asks before it erases the answers.
+- A new link for the same client opens where they stopped, with the unsent answers from this phone. Answers never go into somebody else's link.
+- The phone's copy and the server's copy of a form are joined answer by answer (`BeastCore.mergeDraftAnswers`). Before, the fuller copy replaced the other.
+- Not now keeps a form the client changed (an update, a re-sent link, the routine asked again) and says where to finish it. Profile shows "Finish my answers". Update my answers picks up a form under way. A form only looked at still closes.
+- Putting the app away sends answers still waiting to be saved, at once.
+- New words are a draft, awaiting Chris (`INTAKE_KEEP`).
+
 ## 2.49.8: the prescription step recommends nothing; a dose that looks way off is flagged for the coach
 
 Chris, 2026-12-12: "Yes drop them. We need to flag if someone enters a dose that seems way off."

@@ -1340,7 +1340,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.49.8';
+var BUILT_AGAINST = '2.49.9';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -1986,9 +1986,9 @@ var DRAFT_DEBOUNCE_MS = 1500;
 var draftTimer = null;
 function scheduleDraft() {
   clearTimeout(draftTimer);
-  draftTimer = setTimeout(sendDraft, DRAFT_DEBOUNCE_MS);
+  draftTimer = setTimeout(function () { draftTimer = null; sendDraft(); }, DRAFT_DEBOUNCE_MS);
 }
-async function sendDraft() {
+async function sendDraft(leaving) {
   if (!intake || !intake.token || intake.sent) return;
   // An empty form never overwrites the server's draft: Safari's untouched
   // copy of the link must not wipe what the home-screen app has saved.
@@ -1996,9 +1996,20 @@ async function sendDraft() {
   try {
     await fetch(COACH_URL + '/intake/draft', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ token: intake.token, answers: intake.answers, step: intake.step, version: BeastCore.INTAKE_VERSION })
+      body: JSON.stringify({ token: intake.token, answers: intake.answers, step: intake.step, version: BeastCore.INTAKE_VERSION }),
+      // Closing the app: the request finishes after the page is gone.
+      keepalive: !!leaving
     });
   } catch (e) { /* offline: the phone's copy stands, the next change tries again */ }
+}
+
+// The app is closed or put away while a save is still waiting its turn: it
+// goes now, so the last answers typed reach the server too.
+function flushDraft() {
+  if (!draftTimer) return;
+  clearTimeout(draftTimer);
+  draftTimer = null;
+  sendDraft(true);
 }
 
 function startIntake(data) {
@@ -2013,14 +2024,71 @@ function startIntake(data) {
     if (parts.first) intake.answers.firstName = parts.first;
     if (parts.last) intake.answers.lastName = parts.last;
   }
+  markIntakeStart();
   saveIntake();
+}
+
+/* Nothing a client types into the form is thrown away (Chris, 2026-12-12:
+   "It's really important the client doesn't lose any info they've entered.
+   It takes a long time and they may have to do it in two sittings.").
+   Not now puts a changed form down instead of erasing it; Profile picks it
+   up again. Erasing is only ever on the client's say-so. DRAFT wording,
+   awaiting Chris. */
+var INTAKE_KEEP = {
+  saved: 'Saved. Finish it any time from Profile.',
+  waiting: 'You have answers that aren\u2019t sent yet. They\u2019re saved on this phone.',
+  finish: 'Finish my answers',
+  erase: 'This erases every answer on this phone. Your coach hasn\u2019t got them yet. Erase them?'
+};
+
+// The answers the form opened with (the name Chris typed, earlier answers),
+// so Not now can tell a form the client worked on from one they only looked at.
+function markIntakeStart() {
+  if (intake) intake.base = JSON.parse(JSON.stringify(intake.answers || {}));
+}
+function answersKey(a) {
+  var o = {};
+  Object.keys(a || {}).sort().forEach(function (k) { var v = String(a[k] == null ? '' : a[k]).trim(); if (v) o[k] = v; });
+  return JSON.stringify(o);
+}
+function intakeChanged() {
+  if (!intake) return false;
+  if (!intake.base) return answeredAnything();
+  return answersKey(intake.answers) !== answersKey(intake.base);
+}
+// Not now: a changed form is kept and put down; an untouched one goes.
+function putIntakeDown() {
+  if (intake && !intake.sent && intakeChanged()) {
+    intake.parked = true;
+    saveIntake();
+    // The link's address goes too, so a reload lands on the plan; Profile
+    // picks the form up again.
+    if (intake.token) dropIntakeHash();
+    toast(INTAKE_KEEP.saved);
+  } else clearIntakeSilently();
+}
+function resumeIntake() {
+  if (!intake) return;
+  intake.parked = false;
+  saveIntake();
+  window.scrollTo(0, 0);
+  render();
+}
+// The texted-code screen's Start over: only when the client says so.
+function eraseIntake() {
+  if (!confirm(INTAKE_KEEP.erase)) return;
+  clearIntake();
 }
 
 // From Profile: the whole form again, starting from what they answered,
 // sent under the client token.
 function startIntakeUpdate() {
+  // A form already under way (put down with Not now) is picked up, never
+  // replaced by a fresh copy.
+  if (intake && !intake.sent) { resumeIntake(); return; }
   intake = { clientName: (state.profile && state.profile.name) || '', token: null, step: 0,
              answers: JSON.parse(JSON.stringify(state.intakeAnswers || {})), code: null, update: true };
+  markIntakeStart();
   saveIntake();
   render();
 }
@@ -2062,8 +2130,21 @@ async function openIntakeLink(token) {
   // it has one, else the draft the server kept, else a fresh form.
   var mine = intake && intake.token === token && !intake.sent ? intake : null;
   var draft = data.draft && data.draft.answers && typeof data.draft.answers === 'object' ? data.draft : null;
+  // Unsent answers on this phone from an earlier link, or a form put down
+  // beside the plan, for the same client: they come along to the new link
+  // (intake review E2). Somebody else's never do.
+  var linkFor = typeof data.clientId === 'string' ? data.clientId : '';
+  var carry = !mine && intake && !intake.sent && linkFor && answeredAnything() &&
+    ((intake.clientId && intake.clientId === linkFor) ||
+     ((intake.update || intake.routineOnly) && state && state.clientId === linkFor)) ? intake : null;
   if (mine) {
-    if (draft && Object.keys(draft.answers).length > Object.keys(mine.answers || {}).length) { mine.answers = draft.answers; mine.step = draft.step || mine.step; }
+    // Both copies kept: every answer from the phone and the server.
+    if (draft) {
+      var bigger = Object.keys(draft.answers).length > Object.keys(mine.answers || {}).length;
+      mine.answers = BeastCore.mergeDraftAnswers(mine.answers, draft.answers);
+      if (bigger) mine.step = draft.step || mine.step;
+    }
+    mine.parked = false;
     mine.boss = data.boss || mine.boss;
     mine.clientId = data.clientId || mine.clientId || '';
     saveIntake();
@@ -2073,7 +2154,13 @@ async function openIntakeLink(token) {
     // client's plan and nobody else's.
     intake.clientId = typeof data.clientId === 'string' ? data.clientId : '';
     saveIntake();
-    if (draft && Object.keys(draft.answers).length) {
+    if (carry) {
+      intake.answers = BeastCore.mergeDraftAnswers(carry.answers, draft ? draft.answers : {});
+      intake.step = Math.max(0, Math.min(Number(carry.step) || 0, intakeSections().length - 1));
+      intake.intro = false;
+      saveIntake();
+      toast('Picked up where you left off');
+    } else if (draft && Object.keys(draft.answers).length) {
       intake.answers = draft.answers;
       intake.step = Math.max(0, Math.min(Number(draft.step) || 0, intakeSections().length - 1));
       intake.intro = false;
@@ -2086,6 +2173,7 @@ async function openIntakeLink(token) {
       Object.keys(data.prior).forEach(function (k) { if (typeof data.prior[k] === 'string') prior[k] = data.prior[k]; });
       intake.answers = Object.assign(prior, intake.answers);
       intake.prefilled = true;
+      markIntakeStart();
       saveIntake();
     }
   }
@@ -2121,19 +2209,20 @@ function answeredAnything() {
 // A form opened beside a plan (an intake link sent to a returning client)
 // can be put down: the plan is still there.
 function skipIntake() {
-  clearIntakeSilently();
+  putIntakeDown();
   render();
 }
 
 function startRoutineAgain() {
   intake = { clientName: (state.profile && state.profile.name) || '', token: null, step: 0, answers: {}, code: null, routineOnly: true };
+  markIntakeStart();
   saveIntake();
 }
 
 function skipRoutine() {
   state.routineDue = false;
   save();
-  clearIntakeSilently();
+  putIntakeDown();
   render();
 }
 
@@ -2593,7 +2682,7 @@ function intakeScreen() {
         jsq('sms:?&body=' + encodeURIComponent(intakeMsg())) + '">Text it to your coach</button>' +
       '<button class="btn sec" onclick="shareIntake()">Share</button>' +
       '<div class="inotes" style="word-break:break-all;margin-top:14px">' + esc(intake.code) + '</div>' +
-      '<button class="btn sec" onclick="clearIntake()">Start over</button>' +
+      '<button class="btn sec" onclick="eraseIntake()">Start over</button>' +
       '</div></div>';
   }
   // The consents before anything is collected (first-client path, 4b).
@@ -5600,6 +5689,12 @@ async function fetchAnswers() {
 }
 
 function intakeCard() {
+  // A form put down with Not now comes first: nothing typed is lost.
+  if (intake && intake.parked && !intake.sent) {
+    return '<div class="card"><h3>Your answers</h3>' +
+      '<p class="imeta" style="margin-bottom:10px">' + INTAKE_KEEP.waiting + '</p>' +
+      '<button class="btn" onclick="resumeIntake()">' + INTAKE_KEEP.finish + '</button></div>';
+  }
   var a = state.intakeAnswers || {};
   var any = Object.keys(a).some(function (k) { return String(a[k] || '').trim() !== ''; });
   if (!any) fetchAnswers();
@@ -5639,7 +5734,11 @@ document.addEventListener('visibilitychange', function () {
   if (document.visibilityState === 'visible') { scheduleLocalReminders(); checkForPlan(); }
   // Leaving the app: send the list now, before iOS pauses the timer, so a
   // tick made a moment ago still cancels its reminder.
-  else if (localTimer) { clearTimeout(localTimer); localTimer = null; sendLocalReminders(); }
+  else {
+    if (localTimer) { clearTimeout(localTimer); localTimer = null; sendLocalReminders(); }
+    // And a half-finished intake's last answers go to the server.
+    flushDraft();
+  }
 });
 
 // The iPhone app (native app brief): Apple push for a shout from the coach,
@@ -5848,7 +5947,7 @@ function renderNow() {
   // On iPhone Safari the install comes first, as it does for a plan: the
   // form is answered once, in the app they will keep (first-client path, 4a).
   if (intakeNeedsInstall()) { root.innerHTML = installFirstScreen('intake'); return; }
-  if (intake &&(!state || intake.token || intake.sent || intake.routineOnly || intake.update)) { root.innerHTML = intakeScreen(); return; }
+  if (intake && !intake.parked && (!state || intake.token || intake.sent || intake.routineOnly || intake.update)) { root.innerHTML = intakeScreen(); return; }
   if (!state) { root.innerHTML = setupScreen(); return; }
   // iPhone, Safari, a plan just arrived and nothing answered yet: the
   // welcome waits until Beast Mode is on the home screen, so it is answered
@@ -5908,7 +6007,8 @@ function renderNow() {
   if (state.recommit && !lookGoals().length) { state.recommit = null; state.look = null; save(); }
   if (!state.goalsAgreedAt || state.recommit) { root.innerHTML = firstLookScreen(); return; }
   // A new plan block arrived: the routine, asked again (loop brief 5d).
-  if (routineDue()) { if (!intake) startRoutineAgain(); root.innerHTML = intakeScreen(); return; }
+  // A form put down earlier is picked up rather than replaced.
+  if (routineDue()) { if (!intake) startRoutineAgain(); else if (intake.parked) { intake.parked = false; saveIntake(); } root.innerHTML = intakeScreen(); return; }
   // How your plan works, opened from Profile.
   if (howView !== null) { root.innerHTML = howScreen(); return; }
 
