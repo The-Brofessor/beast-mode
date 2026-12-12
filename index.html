@@ -238,7 +238,10 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .swaps .on b { color: var(--acc-ink); }
 .toward.mealbar { flex-wrap: wrap; row-gap: 6px; }
 .toward.mealbar .lbl { flex: 1; }
-.toward.mealbar .g { flex: 0 0 100%; white-space: normal; line-height: 1.35; }
+.toward.mealbar { cursor: pointer; padding: 14px 12px 12px; }
+.toward.mealbar .lbl { padding-left: 2px; }
+.toward.mealbar .more { padding-right: 2px; }
+.toward.mealbar .macros { flex: 0 0 100%; margin: 2px 0 0; }
 /* Weekly Meals leads the day on the Week tab, its grocery button beside it
    (Chris, 2026-12-04). */
 /* The heading's own gaps (28px above, 10px below) sit on the row, not on the heading: left on the
@@ -273,6 +276,7 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .macros div { background: var(--surface2); border-radius: 12px; padding: 10px 4px 9px; text-align: center; min-width: 0; }
 .macros b { display: block; font: 700 22px/1.05 var(--display); color: var(--text); }
 .macros span { display: block; font-size: 13px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--acc-ink); margin-top: 4px; }
+.macros b i { font-style: normal; font-size: .6em; }
 .macros small { display: block; font-size: 13.5px; color: var(--text2); margin-top: 2px; }
 .foodrow { display: flex; align-items: center; gap: 6px; padding: 6px 0 2px; }
 .foodrow .ft { flex: 1; min-width: 0; font-size: 16px; line-height: 1.35; color: var(--text); }
@@ -580,10 +584,13 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .iright.late { font-size: 14px; color: var(--warn); margin-top: 4px; }
 /* Tap targets are at least 44px tall, the size a thumb can hit reliably. */
 .logbtn + .logbtn { margin-left: 8px; }
-.logbtn { font-size: 15px; font-weight: 600; color: var(--acc-ink); margin: -12px 0 2px 54px; min-height: 44px; padding: 0 12px 0 0; display: inline-flex; align-items: center; }
+/* Row actions are outlined pills, as on the Food tab. They were bare green
+   text and read as links (UI review A4, 2026-12-11). */
+.logbtn { font-size: 15px; font-weight: 600; color: var(--text); margin: -6px 0 10px 54px; min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center; border: 1.5px solid var(--acc); border-radius: 999px; }
+.logrow { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 10px 54px; }
+.logrow .logbtn { margin: 0; }
 /* A second action that takes its own line, under the first. */
-.logbtn.sectionfix { display: flex; margin: 0 0 8px 2px; }
-.logbtn.below { display: flex; margin: -8px 0 2px 54px; }
+.logbtn.sectionfix { display: inline-flex; margin: 0 0 10px 2px; }
 .values { padding: 0 14px 16px 54px; }
 .values .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 8px; }
 .values label { font-size: 13px; font-weight: 600; color: var(--text3); letter-spacing: .04em; text-transform: uppercase; }
@@ -1058,6 +1065,17 @@ button.group-label.complete.late b::before { background: var(--warn); }
 .toward .g { font-weight: 600; }
 .prompt .txt b { font: 700 20px/1.1 var(--display); letter-spacing: .01em; margin-bottom: 4px; }
 .prompt > svg { width: 22px; height: 22px; }
+/* The score card in two short rows beside a smaller ring, so the checklist
+   starts higher on Today (UI review A1, 2026-12-11). */
+.summary { padding: 14px 16px; column-gap: 16px; row-gap: 10px; }
+.ring { width: 78px; height: 78px; grid-row: 1 / span 2; }
+.ring .pct b { font-size: 27px; }
+.ring .pct b i { font-size: 15px; }
+.ring .pct b.full { font-size: 23px; padding-top: 3px; }
+.ring .pct b.full i { font-size: 13px; }
+.fig b { font-size: 32px; }
+.rankline { grid-column: 2; }
+.rankrow { margin-bottom: 6px; }
 
 /* Week: the day letters and the stats in the display face. */
 .weekgrid th { font: 700 16px/1 var(--display); letter-spacing: .04em; color: var(--text2); }
@@ -1076,6 +1094,14 @@ button.group-label.complete.late b::before { background: var(--warn); }
    his artwork, head and lab coat, ringed in the accent. */
 .crow { display: flex; gap: 8px; align-items: flex-end; align-self: flex-start; max-width: 92%; }
 .crow .bubble { max-width: none; min-width: 0; }
+/* The Brofessor tab with coaching off: the pitch. */
+.pitch { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 28px 8px 24px; }
+.pitchart { position: relative; width: 176px; height: 176px; }
+.pitchart::before { content: ""; position: absolute; inset: -18px; border-radius: 50%; background: var(--acc); opacity: .16; filter: blur(22px); }
+.pitchart img { position: relative; display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #0B0D10; box-shadow: 0 0 0 3px var(--acc); }
+.pitchsay { position: relative; margin: 30px 0 0; max-width: 340px; padding: 16px 18px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); color: var(--text); font-size: 18px; line-height: 1.45; text-wrap: balance; }
+.pitchsay::before { content: ""; position: absolute; left: 50%; top: -8px; width: 14px; height: 14px; margin-left: -7px; background: var(--surface); border-left: 1px solid var(--line); border-top: 1px solid var(--line); transform: rotate(45deg); }
+.pitch .btn { width: 100%; max-width: 340px; margin: 22px auto 0; }
 .bro.sm { width: 48px; height: 48px; border-radius: 50%; border: 1.5px solid var(--acc); flex: 0 0 auto; background: #0B0D10; }
 .coachhead .bro { width: 88px; height: 88px; border-radius: 50%; border: 2px solid var(--acc); flex: 0 0 auto; object-fit: cover; background: #0B0D10; }
 
@@ -1296,7 +1322,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.49.3';
+var BUILT_AGAINST = '2.49.4';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -5326,9 +5352,12 @@ function coachTab() {
   // 2026-09-21). YES!! opens a text with the ask filled in; from B6 it goes
   // straight to Chris's number, which the coach worker serves.
   if (!coachAvailable()) {
-    return '<div class="empty" style="padding-top:60px"><div class="big">' + icon('coach') + '</div>' +
-      '<p>The Brofessor isn’t home right now. Do you want to turn on coaching and unleash the Beast?</p>' +
-      '<button class="btn" style="max-width:320px;margin:18px auto 0" onclick="location.href=' +
+    // His portrait, large, with the line as his speech bubble (UI review A2,
+    // 2026-12-11: this was a small icon and one sentence, the plainest
+    // screen in the app). The words are unchanged.
+    return '<div class="pitch"><div class="pitchart"><img src="icons/brofessor.png" alt="The Brofessor"></div>' +
+      '<p class="pitchsay">The Brofessor isn’t home right now. Do you want to turn on coaching and unleash the Beast?</p>' +
+      '<button class="btn" onclick="location.href=' +
         attr(jsq('sms:?&body=' + encodeURIComponent('I want coaching!'))) + '">YES!!</button></div>';
   }
 
@@ -6918,26 +6947,37 @@ function pickSwap(id, date, n) {
   save();
   render();
 }
-// The day's calories and protein, eaten of planned. Opens that day's meals.
+// The day's four squares: calories, protein, carbs and fat, eaten of
+// planned. One builder, so Today and the Food tab cannot drift apart
+// (Chris, 2026-12-12: "The food total on the today tab should be the squares
+// of calories and macros like on the food tab").
+function macroBoxes(t, goal) {
+  var W = FOOD_WORDING, n = function (v) { return Number(v).toLocaleString(); };
+  var box = function (eaten, plan, unit, label) {
+    // No target for this square: the unit joins the number ("0 g"). It sat
+    // alone on the line below and read as broken (UI review A6, 2026-12-11).
+    var has = !!(goal && plan);
+    return '<div><b>' + n(eaten) + (!has && unit ? '<i>' + esc(unit) + '</i>' : '') + '</b><span>' + esc(label) + '</span><small>' +
+      (has ? 'of ' + n(plan) + unit : '&nbsp;') + '</small></div>';
+  };
+  return '<div class="macros">' + box(t.caloriesEaten, goal && goal.calories, '', W.calLabel) + box(t.proteinEaten, goal && goal.protein, ' g', W.proLabel) +
+    box(t.carbsEaten, goal && goal.carbs, ' g', W.carbLabel) + box(t.fatEaten, goal && goal.fat, ' g', W.fatLabel) + '</div>';
+}
+// Today's meals card: the count of meals and the day's four squares. Opens
+// that day's meals.
 function mealBar(date, up) {
   if (!BeastCore.mealTotals) return '';
   var plans = plannedMealsOn();
   var t = BeastCore.mealTotals(state.items, state.log, date, state.foodLog, state.mealOverrides, plans);
   if (!t.meals) return '';
-  var n = function (v) { return Number(v).toLocaleString(); };
   // The day's totals show with planned meals on or off, as on the Food tab
   // (Chris, 2026-12-12: "Yes, Today too"). Off, the count of meals is still
   // only what was eaten, since no planned meal is waiting to be ticked.
   var goal = BeastCore.dayGoal ? BeastCore.dayGoal(t, true) : null;
-  // Carbs and fat join once the plan gives them or a food is logged.
-  var cf = goal && (goal.carbs || goal.fat)
-    ? n(t.carbsEaten) + ' of ' + n(goal.carbs) + FOOD_WORDING.carbs + ' \u00B7 ' + n(t.fatEaten) + ' of ' + n(goal.fat) + FOOD_WORDING.fat
-    : (!goal || t.logged) ? n(t.carbsEaten) + FOOD_WORDING.carbs + ' \u00B7 ' + n(t.fatEaten) + FOOD_WORDING.fat : '';
   var mealsTxt = goal && plans ? (t.eaten + ' of ' + t.meals) : (t.eaten + ' eaten');
-  return '<button class="toward mealbar' + up + '" onclick="openMealsOn(\'\')"><span class="lbl">' + esc(MEAL_WORDING.bar) + '</span>' +
-    '<span class="more">' + mealsTxt + '</span>' +
-    '<span class="g">' + n(t.caloriesEaten) + (goal ? ' of ' + n(goal.calories) : '') + esc(MEAL_WORDING.calories) + '<br>' +
-      n(t.proteinEaten) + (goal ? ' of ' + n(goal.protein) : '') + esc(MEAL_WORDING.protein) + (cf ? '<br>' + esc(cf) : '') + '</span></button>';
+  return '<div class="toward mealbar' + up + '" role="button" tabindex="0" onclick="openMealsOn(\'\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openMealsOn(\'\');}">' +
+    '<span class="lbl">' + esc(MEAL_WORDING.bar) + '</span>' +
+    '<span class="more">' + mealsTxt + '</span>' + macroBoxes(t, goal) + '</div>';
 }
 // Today's meals and nothing else (Chris, 2026-12-04): each with its time,
 // its numbers, the food as picked, and whether it is eaten.
@@ -7196,10 +7236,6 @@ function foodTab() {
   // should be shown"). They are the planned meals added up either way.
   var goal = BeastCore.dayGoal ? BeastCore.dayGoal(t, true) : null;
   var n = function (v) { return Number(v).toLocaleString(); };
-  var box = function (eaten, plan, unit, label) {
-    var small = !goal ? (unit ? esc(unit.trim()) : '&nbsp;') : (plan ? 'of ' + n(plan) + unit : unit ? unit.trim() : '&nbsp;');
-    return '<div><b>' + n(eaten) + '</b><span>' + esc(label) + '</span><small>' + small + '</small></div>';
-  };
   var foodRows = function (list) {
     return list.map(function (f) {
       return '<div class="foodrow"><div class="ft">' + esc(f.name + (f.brand ? ', ' + f.brand : '')) +
@@ -7221,8 +7257,7 @@ function foodTab() {
   return '<div class="foodtab">' + (canLog ? '<div class="daynav"><button aria-label="' + attr(W.dayBefore) + '" onclick="stepMealsDay(-1)"' + (before < BeastCore.addDays(real, -FOOD_BACK_DAYS) ? ' disabled' : '') + '>\u2039 ' + esc(W.dayBeforeShort) + '</button>' +
       '<b>' + esc(title) + '</b>' +
       '<button aria-label="' + attr(W.dayAfter) + '" onclick="stepMealsDay(1)"' + (past ? '' : ' disabled') + '>' + esc(W.dayAfterShort) + ' \u203A</button></div>' : '<h2 style="font-size:20px;margin-bottom:8px">' + esc(title) + '</h2>') +
-    (canLog ? '<div class="macros">' + box(t.caloriesEaten, goal && goal.calories, '', W.calLabel) + box(t.proteinEaten, goal && goal.protein, ' g', W.proLabel) +
-      box(t.carbsEaten, goal && goal.carbs, ' g', W.carbLabel) + box(t.fatEaten, goal && goal.fat, ' g', W.fatLabel) + '</div>' +
+    (canLog ? macroBoxes(t, goal) +
       '<div class="foodquick"><button onclick="foodQuick(\'search\')">' + icon('search') + esc(W.quickSearch) + '</button>' +
       (window.BeastBarcode ? '<button onclick="foodQuick(\'scan\')">' + icon('scan') + esc(W.quickScan) + '</button>' : '') +
       (COACH_URL ? '<button onclick="foodQuick(\'photo\')">' + icon('camera') + esc(W.quickPhoto) + '</button>' : '') + '</div>' +
@@ -8750,10 +8785,10 @@ function itemCard(it, date, section) {
     } else if (sAte.length) foodHtml = foodList(sAte);
     else if (sf) meta = SHAKE_WORDING.yours + sf.name + ' · ' + Math.round(sf.own.calories) + ' calories, ' + Math.round(sf.own.protein) + ' g protein';
     if (canLogFoodOn(date)) {
-      values += '<button class="logbtn" onclick="openFoodFor(\'' + attr(shakeMeal.id) + '\',\'' + attr(date) + '\')">' +
+      values += '<div class="logrow"><button class="logbtn" onclick="openFoodFor(\'' + attr(shakeMeal.id) + '\',\'' + attr(date) + '\')">' +
         esc(sAte.length ? FOOD_WORDING.more : FOOD_WORDING.cardAdd) + '</button>' +
-        '<button class="logbtn below" onclick="openShakePick(\'' + attr(shakeMeal.id) + '\',\'' + attr(date) + '\')">' +
-        esc(sf ? SHAKE_WORDING.change : SHAKE_WORDING.set) + '</button>';
+        '<button class="logbtn" onclick="openShakePick(\'' + attr(shakeMeal.id) + '\',\'' + attr(date) + '\')">' +
+        esc(sf ? SHAKE_WORDING.change : SHAKE_WORDING.set) + '</button></div>';
     }
   }
 

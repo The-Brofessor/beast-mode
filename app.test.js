@@ -1076,7 +1076,7 @@ test('tier 3: a food found by search is logged under a meal, the day\'s totals m
   const meal = idOf(A, 'Breakfast');
   const totals = () => { const s = A.T.saved(); return A.BeastCore.mealTotals(s.items, s.log, TODAY, s.foodLog); };
   const before = totals();
-  assert.match(text(A.T.html()), /0 of 450 calories/);
+  assert.match(text(A.T.html()), /0 Calories of 450/);
 
   await tap(A, "openFoodFor('" + meal + "','" + TODAY + "')");
   A.T.el('food-q').value = 'oats';
@@ -1098,7 +1098,7 @@ test('tier 3: a food found by search is logged under a meal, the day\'s totals m
   assert.strictEqual(done(A, meal, TODAY), true, 'logging food under a meal ticks the meal');
   assert.notDeepStrictEqual(totals(), before);
   assert.strictEqual(A.T.sheet(), '', 'back on the card it was opened from');
-  assert.match(text(A.T.html()), /303 of 450 calories/);
+  assert.match(text(A.T.html()), /303 Calories of 450/);
 
   // Change the amount, from the Food tab. The row starts closed.
   await tap(A, "go('food')");
@@ -1563,7 +1563,7 @@ test('planned meals off hides the plan from the Brofessor and what is sent, and 
   const A = await open('day1Token');
   const meal = idOf(A, 'Breakfast');
   A.go('today');
-  assert.match(text(A.T.html()), /0 of 450 calories/);
+  assert.match(text(A.T.html()), /0 Calories of 450/);
   A.go('coach');
   assert.match(text(A.T.html()), /0 of 30 g/);
   assert.match(text(A.T.html()), /Breakfast not ticked yet/);
@@ -1573,8 +1573,8 @@ test('planned meals off hides the plan from the Brofessor and what is sent, and 
   const todayOff = text(A.T.html());
   assert.match(todayOff, /0 eaten/);
   // Today's card keeps the day's totals with the switch off since 2.49.3 (Chris, 2026-12-12).
-  assert.match(todayOff, /0 of 450 calories/);
-  assert.match(todayOff, /0 of 30 g protein/);
+  assert.match(todayOff, /0 Calories of 450/);
+  assert.match(todayOff, /0 Protein of 30 g/);
   // The Food tab is the one place the totals still show (Chris, 2026-12-12).
   A.go('food');
   assert.match(text(A.T.html()), /0 Calories of 450 0 Protein of 30 g/);
@@ -1615,7 +1615,7 @@ test('planned meals off hides the plan from the Brofessor and what is sent, and 
   assert.doesNotMatch(text(A.T.html()), /of 30/);
   A.go('today');
   // Today's card keeps the day's totals with the switch off since 2.49.3.
-  assert.match(text(A.T.html()), /1 eaten 143 of 450 calories/);
+  assert.match(text(A.T.html()), /1 eaten 143 Calories of 450/);
   const eaten = A.coachState().mealsToday.join('\n');
   assert.match(eaten, /, logged: Egg/);
   assert.doesNotMatch(eaten, /Planned for the day/);
@@ -3985,9 +3985,37 @@ test('rule: the Food tab shows the day\'s totals either way, and the actual meal
   assert.doesNotMatch(off, /3 eggs/);
   // Today's card follows (Chris: "Yes, Today too"): totals either way.
   A.go('today');
-  assert.match(text(A.T.html()), /0 eaten 0 of 450 calories 0 of 30 g protein/);
+  assert.match(text(A.T.html()), /0 eaten 0 Calories of 450 0 Protein of 30 g 0 g Carbs 0 g Fat/);
   A.T.run('togglePlannedMeals()');
   await A.T.settle();
   A.go('today');
-  assert.match(text(A.T.html()), /0 of 1 0 of 450 calories 0 of 30 g protein/);
+  assert.match(text(A.T.html()), /0 of 1 0 Calories of 450 0 Protein of 30 g 0 g Carbs 0 g Fat/);
+});
+
+// Chris, 2026-12-12, with a screenshot of Today: "The food total on the today
+// tab should be the squares of calories and macros like on the food tab."
+test('rule: Today\'s meals card shows the same four squares as the Food tab', async () => {
+  const A = await open('day1');
+  const squares = () => (A.T.html().match(/<div class="macros">.*?<\/div><\/div>/) || [''])[0];
+  A.go('today');
+  const onToday = squares();
+  assert.ok(onToday, 'the squares are on Today');
+  assert.match(A.T.html(), /class="toward mealbar[^"]*"[^>]*onclick="openMealsOn/, 'a tap on the card still opens the meals');
+  assert.strictEqual((onToday.match(/<b>/g) || []).length, 4, 'calories, protein, carbs and fat');
+  A.go('food');
+  assert.strictEqual(squares(), onToday, 'one builder, so the two tabs cannot drift');
+  assert.strictEqual((A.T.run('String(foodTab)').match(/macroBoxes\(/g) || []).length, 1);
+  assert.strictEqual((A.T.run('String(mealBar)').match(/macroBoxes\(/g) || []).length, 1);
+});
+
+// UI review A2 (2026-12-11), picked by Chris on 2026-12-12 ("Brofessor tab").
+test('rule: with coaching off, the Brofessor tab shows his portrait and the pitch as his words', async () => {
+  const A = await open('day1');
+  const src = A.T.run('String(coachTab)');
+  const off = src.slice(src.indexOf('!coachAvailable()'), src.indexOf('pastBtn'));
+  assert.match(off, /class="pitchart"><img src="icons\/brofessor\.png" alt="The Brofessor">/);
+  assert.match(off, /class="pitchsay">The Brofessor isn’t home right now\. Do you want to turn on coaching and unleash the Beast\?</, 'the approved words, unchanged');
+  assert.match(off, /I want coaching!/);
+  assert.match(off, />YES!!</);
+  assert.doesNotMatch(off, /icon\('coach'\)/, 'the small icon is gone');
 });
