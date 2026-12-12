@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.49.8: the prescription step recommends nothing; a dose that looks way off is flagged for the coach
+
+Chris, 2026-12-12: "Yes drop them. We need to flag if someone enters a dose that seems way off."
+
+- The line about taking it in the morning is gone from under each medicine's time of day. The step says "We will never recommend changes to meds", and it now holds to that.
+- The dose boxes are empty. They showed "100" and "200" as grey examples.
+- New `BeastCore.rxDoseFlags(answers)`: names an amount outside a wide range for testosterone, GLP-1, thyroid and metformin, a unit the medicine does not come in, and zero for any medicine. The coach's dashboard shows it. The client is never told, and nothing is suggested. The ranges are a draft, awaiting Chris.
+
 ## 2.49.7: the intake's send screen, a quiet Back on "Which meal?", and servings in food search
 
 Chris, 2026-12-12: "continue the UI review", then "Yes, build them". The no-wording fixes from part 3 of the UI review.

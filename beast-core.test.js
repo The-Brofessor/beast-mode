@@ -929,7 +929,8 @@ test('the intake asks the routine for a work day and a day off, keyed by pass, w
   assert.ok(!ks(rx, { rxMeds: 'testosterone', rxGlpOften: 'weekly' }).includes('rxGlpDays'), 'only under a med that is picked');
   assert.deepStrictEqual(rx.fields.find(f => f.key === 'rxGlpDays').options, ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
   assert.ok(glp({}).includes('rxGlpTime'));
-  assert.match(rx.fields.find(f => f.key === 'rxGlpTime').hint, /morning, before fasted cardio, with your supplements/);
+  // No preference under the time (Chris, 2026-12-12: the page recommends nothing).
+  assert.strictEqual(rx.fields.find(f => f.key === 'rxGlpTime').hint, undefined);
   assert.ok(!C.intakeFields().some(f => /prescriber|prescribes|follow-up|appointment/i.test(f.label)), 'no prescriber or next appointment (Chris, 2026-09-24)');
   // Health's follow-ups.
   const health = C.INTAKE_SECTIONS.find(s => s.title === 'Health');
@@ -3841,4 +3842,42 @@ test('the shake and the meal in its group are partners', () => {
   assert.strictEqual(C.shakeProtein(log, day, { mine: true }), 56, 'the client\'s own recipe counts by its key');
   assert.strictEqual(C.shakeProtein(log, '2026-01-01'), 0);
   assert.ok(C.SHAKE_MIN_PROTEIN > 0);
+});
+
+test('the prescription page recommends nothing: no timing note and no example dose', () => {
+  const rx = C.INTAKE_SECTIONS.find(s => /prescription/i.test(s.title));
+  assert.ok(rx, 'the page is there');
+  rx.fields.forEach(f => {
+    if (/(Week|Dose|Time)$/.test(f.key)) assert.strictEqual(f.hint, undefined, f.key + ' carries no hint');
+  });
+  assert.doesNotMatch(JSON.stringify(rx), /likes the morning/);
+});
+
+test('a dose that seems way off is flagged for the coach, and a usual one is not', () => {
+  const f = a => C.rxDoseFlags(a).map(x => x.text);
+  const t = (over) => Object.assign({ rxMeds: 'testosterone', rxTestForm: 'injection', rxTestUnit: 'mg' }, over);
+  assert.deepStrictEqual(f(t({ rxTestWeek: '200' })), []);
+  assert.deepStrictEqual(f(t({ rxTestWeek: '2000' })), ['Testosterone: 2000 mg a week'], 'a zero too many');
+  assert.deepStrictEqual(f(t({ rxTestWeek: '2' })), ['Testosterone: 2 mg a week'], 'far too little');
+  assert.deepStrictEqual(f(t({ rxTestWeek: '200', rxTestUnit: 'mcg' })), ['Testosterone: 200 mcg a week'], 'a unit it does not come in');
+  assert.deepStrictEqual(f(t({ rxTestWeek: '1', rxTestUnit: 'mL' })), []);
+  assert.deepStrictEqual(f(t({ rxTestWeek: '0' })), ['Testosterone: 0 mg a week']);
+  assert.deepStrictEqual(f(t({ rxTestWeek: '' })), [], 'nothing entered, nothing to flag');
+  assert.deepStrictEqual(f(t({ rxTestWeek: '200', rxTestUnit: '' })), [], 'no unit, no judgement');
+  assert.deepStrictEqual(f({ rxMeds: 'testosterone', rxTestForm: 'pellet', rxTestDose: '1200', rxTestUnit: 'mg' }), [], 'pellets are not judged');
+  // GLP-1: a weekly injection and a daily pill.
+  assert.deepStrictEqual(f({ rxMeds: 'GLP-1', rxGlpForm: 'injection', rxGlpWeek: '2.5', rxGlpUnit: 'mg' }), []);
+  assert.deepStrictEqual(f({ rxMeds: 'GLP-1', rxGlpForm: 'injection', rxGlpWeek: '250', rxGlpUnit: 'mg' }), ['GLP-1: 250 mg a week']);
+  assert.deepStrictEqual(f({ rxMeds: 'GLP-1', rxGlpForm: 'pill', rxGlpDose: '14', rxGlpUnit: 'mg' }), []);
+  // Thyroid and metformin read each dose.
+  assert.deepStrictEqual(f({ rxMeds: 'thyroid', rxThyForm: 'pill', rxThyDose: '100', rxThyUnit: 'mcg' }), []);
+  assert.deepStrictEqual(f({ rxMeds: 'thyroid', rxThyForm: 'pill', rxThyDose: '1000', rxThyUnit: 'mcg' }), ['Thyroid: 1000 mcg each dose']);
+  assert.deepStrictEqual(f({ rxMeds: 'metformin', rxMetForm: 'pill', rxMetDose: '500', rxMetUnit: 'mg' }), []);
+  assert.deepStrictEqual(f({ rxMeds: 'metformin', rxMetForm: 'pill', rxMetDose: '5000', rxMetUnit: 'mg' }), ['Metformin: 5000 mg each dose']);
+  // A class of many drugs is judged only on zero; an unpicked medicine never.
+  assert.deepStrictEqual(f({ rxMeds: 'blood pressure', rxBpForm: 'pill', rxBpDose: '9999', rxBpUnit: 'mg' }), []);
+  assert.deepStrictEqual(f({ rxMeds: 'other', rxOtherName: 'Anastrozole', rxOtherForm: 'pill', rxOtherDose: '0', rxOtherUnit: 'mg' }), ['Anastrozole: 0 mg each dose']);
+  assert.deepStrictEqual(f({ rxMeds: 'GLP-1', rxTestForm: 'injection', rxTestWeek: '2000', rxTestUnit: 'mg' }), []);
+  assert.deepStrictEqual(f({ rxMeds: 'testosterone\nmetformin', rxTestForm: 'injection', rxTestWeek: '2000', rxTestUnit: 'mg', rxMetForm: 'pill', rxMetDose: '5000', rxMetUnit: 'mg' }).length, 2);
+  assert.deepStrictEqual(f(null), []);
 });
