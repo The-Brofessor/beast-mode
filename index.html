@@ -988,13 +988,20 @@ header .hname { font: 700 30px/1 var(--display); text-transform: uppercase; lett
 .hflame .fl { display: flex; align-items: center; gap: 2px; font: 700 34px/1 var(--display); }
 .hflame svg { width: 30px; height: 30px; fill: var(--acc); stroke: none; }
 .hflame small { font: 600 13px/1.3 Inter, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,.55); }
-.hflame.cold svg { fill: rgba(255,255,255,.28); }
+/* One rule for the flame's colour, on every tab and at any streak (Chris,
+   2026-12-11: "Green until the day is complete then red"): it is the main
+   colour, and header.dayup turns that into the complete colour. A streak of
+   0 no longer greys it; it only holds still. */
 .hdots { display: flex; gap: 0; margin: 0 0 -8px -3px; }
 .hdots button, .hdots span { display: flex; padding: 8px 3px; background: none; border: 0; }
 .hdots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.16); }
-.hdots i.closed { background: var(--acc); }
+/* Each dot keeps its own day's colour (Chris, 2026-12-12): a complete day
+   is the complete colour and stays it, a day that ended short is the missed
+   colour and stays it. Today's dot is the main colour, and turns to the
+   complete colour with the flame, through header.dayup. */
+.hdots i.closed { background: var(--complete); }
 .hdots i.broken { background: var(--missed); }
-.hdots i.now { background: transparent; box-shadow: inset 0 0 0 2px var(--band-text); }
+.hdots i.now { background: var(--acc); }
 
 /* The day's numbers: the display face, big. */
 .summary { margin-top: 16px; border-radius: 20px; }
@@ -1287,7 +1294,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.49.0';
+var BUILT_AGAINST = '2.49.1';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -6586,10 +6593,16 @@ function sizeTap() {
 function weekDots(today) {
   var start = state.profile.startDate || today;
   var words = [];
+  var onDay = logOnTheDay();
   var dots = BeastCore.getWeekDates(today).map(function (d, i) {
-    var cls = d === today ? 'now' : (d > today || d < start) ? '' : BeastCore.dayResult(scored(), state.log, d).gate;
-    // Until 3am the day before can still be finished, so it is not missed yet.
-    if (cls === 'broken' && canTick(d)) cls = '';
+    // A past day is judged as the Week tab judges it (Chris, 2026-12-12:
+    // "Yes, every item"): complete when every item was done on the day,
+    // missed when it ended with anything owed. It was the streak's rule, key
+    // items only, so a day could be a complete dot here and a missed day on
+    // the Week tab. Until 3am the day before can still be finished, so it is
+    // not missed yet; dayPickClass leaves it unjudged.
+    var pick = d === today || d > today || d < start ? '' : dayPickClass(d, today, onDay);
+    var cls = d === today ? 'now' : /\bcomplete\b/.test(pick) ? 'closed' : pick === 'short' ? 'broken' : '';
     if (cls === 'closed' || cls === 'broken') words.push(BeastCore.DAYS[i] + (cls === 'closed' ? ' done' : ' missed'));
     // A dot opens its day on the Week tab (Chris, 2026-12-07). A day before
     // the plan started has nothing to open.

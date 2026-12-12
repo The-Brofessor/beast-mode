@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.49.1: the flame and the dots show the day, the same way on every tab
+
+Chris, 2026-12-11 and 12: "Green until the day is complete then red." "Once a dot turns red because the day is complete it stays red... If a day is finished and it's not complete it turns blue and stays blue."
+
+- **The flame** is the main colour until today is complete, then the complete colour, at any streak. A streak of 0 used to grey it; now it only holds still.
+- **The dots under the name** each keep their own day's colour. A complete day is the complete colour and stays it, a day that ended short is the missed colour and stays it. Today's dot is filled with the main colour and turns with the flame. Complete-day dots used to follow today, all together.
+- **A past dot is judged as the Week tab judges that day**: complete only when every item was done on the day. It was the streak's rule, key items only, so a dot and its Week button could disagree. The streak itself is unchanged.
+
 ## 2.49.0: the app asks before another client's plan replaces the one on a phone
 
 A plan link opened on a phone that already held a plan was applied with no question, whoever it was for (Chris, 2026-12-11).
