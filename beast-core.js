@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.49.9';
+  var VERSION = '2.50.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -3746,7 +3746,7 @@ var BeastCore = (function () {
      has rules is itself odd (testosterone in mcg). Medicines with no rules
      (blood pressure, cholesterol, antidepressant, other) are a class of
      many drugs, so only zero is flagged.
-     DRAFT numbers, awaiting Chris. */
+     Approved by Chris, 2026-12-12 ("Ranges are fine"). */
   var RX_DOSE_BOUNDS = {
     Test: { week: { mg: [20, 400], mL: [0.1, 2], units: [10, 200] },
             dose: { mg: [1, 500] }, skipForms: ['pellet'] },
@@ -4038,6 +4038,150 @@ var BeastCore = (function () {
     s.fields.push({ key: MORE_KEYS[s.title], label: 'Anything else?', type: 'textarea', hint: 'Anything the taps missed' });
   });
 
+  /* Say it instead (Chris, 2026-12-12): a client talks a step through, using
+     the phone keyboard's dictation, and the coach server asks Claude to fill
+     that step's answers from the words. The client checks the step before
+     going on; nothing is sent until they send the intake.
+     - Tap-only, never filled from words (Chris confirmed, 2026-12-12): the
+       prescription page, the pre-exercise question, pregnancy and "on
+       anything prescribed?". A wrong guess there changes what the coach does.
+     - Only blank answers are filled; a tap the client made always stands.
+     - The client's own words are kept, one key per step (SAID_KEYS), and
+       printed for the coach under the step (Chris: keep them).
+     The prompts are DRAFT wording; the work day's is Chris's (approved from
+     the mockup, 2026-12-12). */
+  var SAY_NEVER = ['parq', 'pregnant', 'ancillariesYes'];
+  var SAID_KEYS = {
+    'Personal Info': 'personalSaid', 'Goals': 'goalsSaid', 'Your work day': 'workSaid', 'Your days off': 'offSaid',
+    'Most days': 'mostSaid', 'Training': 'trainingSaid', 'Health': 'healthSaid', 'Tools': 'toolsSaid', 'Music': 'musicSaid'
+  };
+  var SAY_PROMPTS = {
+    'Personal Info': 'Say your name, date of birth, height, weight now and the weight you want, by when, your waist, your body fat and max heart rate if you know them, and who’s at home.',
+    'Goals': 'Say what you want to get out of this, why now, what has stopped you before, diets you’ve tried and how they went, and any fitness test coming up.',
+    'Your work day': 'Say when you wake up, when you start and finish work, what kind of work, when you eat and where, when you could train, your evening and when you go to bed.',
+    'Your days off': 'Say when you wake up, your morning, when you eat and where, when you could train, your evening and when you go to bed.',
+    'Most days': 'Say your steps and water, the nights you drink and how much, your coffee or energy drinks, when you’d finish your extra protein, the time that doesn’t move, and what you’d trade for training time.',
+    'Training': 'Say what training you’ve done before, what you do now, where you train, how many days and minutes you have, your equipment and any sports.',
+    'Health': 'Say any injuries and when they hurt, medical conditions, food allergies, foods you won’t eat, supplements, your sleep, your stress, and how often you brush and floss. The questions about your doctor, pregnancy and prescriptions are taps only.',
+    'Tools': 'Say what you have now: apps, a scale, a watch, cardio machines, bands, and whether you’d buy tools if the plan calls for them.',
+    'Music': 'Say your music service, what you train to, artists and songs, and whether you want clean versions only.'
+  };
+  var SAY_MAX = 2000;   // characters of words, the same bound as any answer
+
+  // A step's own "Anything else?" box: the client's words are kept whole
+  // instead, so it is never filled from them.
+  var isMoreBox = function (f) { return f.type === 'textarea' && f.label === 'Anything else?'; };
+
+  // The questions talking can fill on a step: [{ key, label, type, options }],
+  // [] for a step with none (the prescription page).
+  function sayQuestions(section) {
+    if (!section || !SAID_KEYS[section.title]) return [];
+    return section.fields.filter(function (f) { return SAY_NEVER.indexOf(f.key) < 0 && !isMoreBox(f); })
+      .map(function (f) {
+        var q = { key: f.key, label: f.label, type: f.type };
+        if (f.type === 'yesno') q.options = YESNO.slice();
+        else if (f.options) q.options = f.options.slice();
+        if (f.dunno) q.options = ['don’t know'];
+        return q;
+      });
+  }
+
+  var NUMBER_BOUNDS = { weight: [60, 700], goalWeight: [60, 700], waist: [15, 90], bodyFat: [2, 70], maxHr: [100, 230] };
+
+  // One spoken answer checked against its question: the stored value, or
+  // null when it is not one the form could hold.
+  function sayValue(q, picks) {
+    var list = (Array.isArray(picks) ? picks : [picks]).map(function (p) { return String(p == null ? '' : p).trim(); }).filter(Boolean);
+    if (!list.length) return null;
+    var one = list[0];
+    var match = function (p) {
+      var low = p.toLowerCase().replace(/'/g, '’');
+      for (var i = 0; i < (q.options || []).length; i++) if (q.options[i].toLowerCase() === low) return q.options[i];
+      return null;
+    };
+    if (q.type === 'choice' || q.type === 'yesno') return match(one);
+    if (q.type === 'multi') {
+      var got = [];
+      list.forEach(function (p) { var m = match(p); if (m && got.indexOf(m) < 0) got.push(m); });
+      if (!got.length) return null;
+      var f = fieldByKey(q.key);
+      // The field's "none" never stands beside a real pick.
+      if (f && f.none && got.length > 1) got = got.filter(function (p) { return p !== f.none; });
+      got.sort(function (x, y) { return q.options.indexOf(x) - q.options.indexOf(y); });
+      return got.join('\n');
+    }
+    if (q.type === 'time') {
+      var t = /^(\d{1,2}):(\d{2})$/.exec(one);
+      if (!t || Number(t[1]) > 23 || Number(t[2]) > 59) return null;
+      return clockWords((t[1].length === 1 ? '0' : '') + t[1] + ':' + t[2]);
+    }
+    if (q.type === 'number') {
+      if (q.options && match(one)) return match(one);   // "I don't know"
+      var n = Number(one.replace(/[^0-9.]/g, ''));
+      var b = NUMBER_BOUNDS[q.key] || [0, 100000];
+      if (!/\d/.test(one) || !isFinite(n) || n <= b[0] || n > b[1]) return null;
+      return String(n);
+    }
+    if (q.type === 'height') {
+      var h = Number(one);
+      return isFinite(h) && h >= 48 && h <= 96 ? String(Math.round(h)) : null;
+    }
+    if (q.type === 'date') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(one)) return null;
+      var d = localToDate(one);
+      if (isNaN(d.getTime()) || dateToLocal(d) !== one) return null;
+      var today = todayLocal();
+      var fd = fieldByKey(q.key);
+      if (fd && fd.future ? one < today : one >= today) return null;
+      return one;
+    }
+    if (q.type === 'text' || q.type === 'textarea') return one.slice(0, 500);
+    return null;
+  }
+
+  function fieldByKey(key) {
+    var all = intakeFields();
+    for (var i = 0; i < all.length; i++) if (all[i].key === key) return all[i];
+    return null;
+  }
+
+  // What came back from Claude, kept only where it is a real answer to a
+  // question on this step: { values: { key: value }, guessed: [key] }.
+  // items: [{ key, picks, guessed }].
+  function sayClean(section, items) {
+    var qs = sayQuestions(section), values = {}, guessed = [];
+    (Array.isArray(items) ? items : []).forEach(function (it) {
+      if (!it || typeof it !== 'object') return;
+      var q = qs.filter(function (x) { return x.key === it.key; })[0];
+      if (!q || values[q.key] !== undefined) return;
+      var v = sayValue(q, it.picks);
+      if (v === null) return;
+      values[q.key] = v;
+      if (it.guessed === true) guessed.push(q.key);
+    });
+    return { values: values, guessed: guessed };
+  }
+
+  /* The checked values into the client's answers, blanks only. A value for
+     a question the merged answers would hide (meal 4 when they eat three
+     times) is left out. Returns { answers, filled: [key], left: [key] }:
+     left is the step's questions still blank that the client can see. */
+  function sayMerge(section, answers, values) {
+    var a = {}, k;
+    for (k in (answers || {})) a[k] = answers[k];
+    var filled = [];
+    for (k in (values || {})) if (blank(a[k])) { a[k] = values[k]; filled.push(k); }
+    var shown = visibleFields(section, a).map(function (f) { return f.key; });
+    filled = filled.filter(function (key) {
+      if (shown.indexOf(key) >= 0) return true;
+      delete a[key];
+      return false;
+    });
+    var left = sayQuestions(section).filter(function (q) { return shown.indexOf(q.key) >= 0 && blank(a[q.key]); })
+      .map(function (q) { return q.key; });
+    return { answers: a, filled: filled, left: left };
+  }
+
   function intakeFields() {
     return INTAKE_SECTIONS.reduce(function (all, s) { return all.concat(s.fields); }, []);
   }
@@ -4105,6 +4249,8 @@ var BeastCore = (function () {
         if (sec.routine && !L.always && !(L.replaces && blank(a[L.replaces]))) return;
         lines.push(L.label + ': ' + clean(a[k]));
       });
+      // Say it instead: the client's own words, under the step they spoke to.
+      if (SAID_KEYS[sec.title] && !blank(a[SAID_KEYS[sec.title]])) lines.push('In their own words: ' + clean(a[SAID_KEYS[sec.title]]));
       if (!lines.length) return;
       out.push(sec.title.toUpperCase());
       out = out.concat(lines);
@@ -4133,6 +4279,8 @@ var BeastCore = (function () {
     });
     visibleSections(a).forEach(function (sec) {
       visibleFields(sec, a).forEach(function (f) { if (!blank(a[f.key])) keep[f.key] = a[f.key]; });
+      var said = SAID_KEYS[sec.title];
+      if (said && !blank(a[said])) keep[said] = a[said];
     });
     return keep;
   }
@@ -6093,6 +6241,8 @@ var BeastCore = (function () {
     routineChanges: routineChanges, timeFromText: timeFromText, mergeIntakeAnswers: mergeIntakeAnswers, mergeDraftAnswers: mergeDraftAnswers,
     ROUTINE_AGAIN_DAYS: ROUTINE_AGAIN_DAYS, checklistChanged: checklistChanged, visibleAnswers: visibleAnswers, YESNO: YESNO,
     formatIntakeForCoach: formatIntakeForCoach,
+    SAY_NEVER: SAY_NEVER, SAID_KEYS: SAID_KEYS, SAY_PROMPTS: SAY_PROMPTS, SAY_MAX: SAY_MAX,
+    sayQuestions: sayQuestions, sayClean: sayClean, sayMerge: sayMerge,
     goalsFromIntake: goalsFromIntake, profileFromIntake: profileFromIntake,
     CONSENTS: CONSENTS, consentStands: consentStands, WELCOME: WELCOME, COACH_OPENER: COACH_OPENER
   };

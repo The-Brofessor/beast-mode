@@ -556,6 +556,10 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .btn.sec, .btn.quiet { background: var(--surface2); color: var(--text); }
 .btn.danger { background: var(--bad-soft); color: var(--bad); }
 .btn:disabled { opacity: .5; }
+/* Say it instead: the button under a step's title, and the note after a fill. */
+.btn.say { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 4px 0 14px; }
+.saynote { border: 1px solid var(--acc); background: var(--acc-soft); border-radius: 12px; padding: 12px 14px; margin: 4px 0 14px; }
+.saynote b { display: block; margin-bottom: 4px; }
 .pbtn { background: var(--acc); color: var(--on-acc); font-weight: 600; font-size: 16px; padding: 9px 16px; border-radius: 10px; }
 .gbtn { color: var(--text2); font-weight: 500; font-size: 16px; padding: 9px 12px; border-radius: 10px; }
 
@@ -1340,7 +1344,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.49.9';
+var BUILT_AGAINST = '2.50.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -2012,6 +2016,132 @@ function flushDraft() {
   sendDraft(true);
 }
 
+/* Say it instead (Chris, 2026-12-12): talk a step through with the
+   keyboard's microphone, and the coach server fills that step's blank
+   answers from the words. Approved wording from the mockups, 2026-12-12;
+   the note's lists and the error lines are DRAFT. The words are saved as
+   they are typed, and kept with the answers for the coach. */
+var SAY_IT = {
+  button: 'Rather talk? Say it instead',
+  title: function (step) { return step + ', in your own words'; },
+  how: 'Tap the box, then the microphone on your keyboard, and talk. ',
+  notice: 'The Brofessor’s AI reads what you say to fill in the form. Your coach sees your answers too.',
+  fill: 'Fill it in',
+  filling: 'Filling it in…',
+  // Not "Back" as in the mockup: no page closes on a grey Back (Chris,
+  // 2026-12-10). The words are saved, so this is a Not now.
+  later: 'Not now',
+  filled: function (n) { return 'Filled ' + n + (n === 1 ? ' answer' : ' answers') + ' from what you said.'; },
+  check: 'Check each one and fix anything that’s wrong.',
+  none: 'Nothing on this screen matched what you said. Tap your answers, or say it again.',
+  guessed: function (list) { return 'A guess, check it: ' + list + '.'; },
+  left: function (list, n) { return 'You didn’t say: ' + list + '. Tap ' + (n === 1 ? 'it' : 'them') + ' below.'; },
+  empty: 'Say or type something first.',
+  offline: 'Can’t reach the server. Your words are saved. Try again, or tap your answers.'
+};
+var MIC_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>';
+
+// The token the form sends with, as Send uses it; none for a form with no
+// link (the texted-code fallback), which gets no button.
+function sayToken() {
+  if (!intake) return null;
+  return intake.routineOnly || intake.update ? (state && state.clientToken) || null : intake.token;
+}
+
+function saySection() { return intakeSections()[intake.step]; }
+
+function sayButtonHtml(sec) {
+  if (!BeastCore.sayQuestions || !BeastCore.sayQuestions(sec).length || !sayToken()) return '';
+  return '<button class="btn sec say" onclick="openSay()">' + MIC_ICON + esc(SAY_IT.button) + '</button>';
+}
+
+// A question's label inside a sentence: "Who cooks?" reads "who cooks".
+function sayLabel(key) {
+  var f = BeastCore.intakeFields().find(function (x) { return x.key === key; });
+  var l = String(f ? f.label : key).replace(/[?:]\s*$/, '').replace(/, about$/, '');
+  return /^[A-Z][a-z]/.test(l) ? l.charAt(0).toLowerCase() + l.slice(1) : l;
+}
+function sayList(keys) {
+  var names = keys.slice(0, 3).map(sayLabel);
+  return names.join(', ') + (keys.length > 3 ? ' and ' + (keys.length - 3) + ' more' : '');
+}
+
+function sayNoteHtml(sec) {
+  var n = intake.sayNote;
+  if (!n || n.title !== sec.title) return '';
+  var body = n.filled.length ? SAY_IT.check : SAY_IT.none;
+  if (n.guessed.length) body += ' ' + SAY_IT.guessed(sayList(n.guessed));
+  if (n.filled.length && n.left.length) body += ' ' + SAY_IT.left(sayList(n.left), n.left.length);
+  return '<div class="saynote"' + (n.filled.length ? '' : ' role="status"') + '>' +
+    (n.filled.length ? '<b>' + esc(SAY_IT.filled(n.filled.length)) + '</b>' : '') +
+    '<span class="imeta">' + esc(body) + '</span></div>';
+}
+
+function openSay() {
+  var sec = saySection(), key = BeastCore.SAID_KEYS[sec.title];
+  showSheet('<h2 style="margin-bottom:6px">' + esc(SAY_IT.title(sec.title)) + '</h2>' +
+    '<p class="imeta" style="margin-bottom:10px">' + esc(SAY_IT.how + (BeastCore.SAY_PROMPTS[sec.title] || '')) + '</p>' +
+    '<div class="field"><textarea id="say-text" rows="7" style="min-height:190px" maxlength="' + BeastCore.SAY_MAX + '" ' +
+      'aria-label="' + attr(SAY_IT.title(sec.title)) + '" oninput="keepSaid(this.value)">' + esc(intake.answers[key] || '') + '</textarea></div>' +
+    '<p class="imeta" style="margin:8px 0 0">' + esc(SAY_IT.notice) + '</p>' +
+    '<div id="say-err"></div>' +
+    '<button class="btn" id="say-go" onclick="fillFromSaid()">' + esc(SAY_IT.fill) + '</button>' +
+    '<button class="btn sec" style="margin-top:8px" onclick="closeSheet()">' + esc(SAY_IT.later) + '</button>');
+}
+
+// Saved as they type: on the phone at once, and to the server's draft.
+function keepSaid(v) {
+  if (!intake) return;
+  intake.answers[BeastCore.SAID_KEYS[saySection().title]] = v;
+  saveIntake();
+}
+
+function sayError(msg) {
+  var el = document.getElementById('say-err');
+  if (el) el.innerHTML = '<p role="alert" style="margin-top:10px;color:var(--bad)">' + esc(msg) + '</p>';
+}
+
+async function fillFromSaid() {
+  var sec = saySection(), box = document.getElementById('say-text'), go = document.getElementById('say-go');
+  var text = box ? box.value.trim() : '';
+  if (!text) { sayError(SAY_IT.empty); return; }
+  keepSaid(box.value);
+  if (go) { go.disabled = true; go.textContent = SAY_IT.filling; }
+  var res = null, data = {};
+  try {
+    res = await fetch(COACH_URL + '/intake/say', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: sayToken(), title: sec.title, text: text })
+    });
+    data = await res.json().catch(function () { return {}; });
+  } catch (e) { res = null; }
+  if (go) { go.disabled = false; go.textContent = SAY_IT.fill; }
+  // Moved on while it was filling: nothing lands on a step they have left.
+  if (!intake || !saySection() || saySection().title !== sec.title) return;
+  if (res && res.ok && data.ok) {
+    var m = BeastCore.sayMerge(sec, intake.answers, data.values || {});
+    intake.answers = m.answers;
+    intake.sayNote = { title: sec.title, filled: m.filled,
+      guessed: (data.guessed || []).filter(function (k) { return m.filled.indexOf(k) >= 0; }), left: m.left };
+    saveIntake();
+  }
+  if (data.notice) { showSayNotice(data.notice, data.boss); render(); return; }
+  if (!res) { sayError(SAY_IT.offline); return; }
+  if (!res.ok || !data.ok) { sayError(data.error || SAY_IT.offline); return; }
+  closeSheet();
+  render();
+  window.scrollTo(0, 0);
+}
+
+// The crisis line and the button under it, as the chat shows them (approved
+// wording, learning plan section 4).
+function showSayNotice(notice, boss) {
+  var to = /^\+?[0-9]{7,15}$/.test(boss || '') ? boss : '';
+  showSheet('<p style="font-size:17px;line-height:1.5">' + esc(notice) + '</p>' +
+    '<button class="btn" onclick="location.href=' + attr(jsq('sms:' + to)) + '">Text The Brofessor\u2019s Boss</button>' +
+    '<div class="sheetexit"><button class="btn" onclick="closeSheet()">Close</button></div>');
+}
+
 function startIntake(data) {
   intake = { clientName: (data.profile && data.profile.name) || data.name || '',
              token: data.token || null, step: 0, answers: {}, code: null,
@@ -2447,6 +2577,7 @@ function intakeStep(delta) {
   if (delta > 0 && underAge()) { intake.blocked = true; saveIntake(); render(); return; }
   if (delta > 0 && stopForMissing(true)) return;
   var total = intakeSections().length;
+  intake.sayNote = null;
   intake.step = Math.max(0, Math.min(total - 1, intake.step + delta));
   saveIntake();
   window.scrollTo(0, 0);
@@ -2823,6 +2954,7 @@ function intakeScreen() {
       (sec.noTitle ? ''
         : sec.heading ? '<h2 class="condensed">' + esc(sec.heading) + '</h2>'
         : '<h2 class="sectitle">' + esc(sec.title) + '</h2>') +
+      sayNoteHtml(sec) + sayButtonHtml(sec) +
       // On the page that matters, the line is the instruction: question-sized
       // and in full colour (Chris, 2026-09-24).
       (sec.hint ? '<p class="imeta" style="margin-bottom:12px' + (sec.featured ? ';font-size:18px;line-height:1.45;font-weight:600;color:var(--text)' : '') + '">' + esc(sec.hint) + '</p>' : '<div style="height:10px"></div>') +
