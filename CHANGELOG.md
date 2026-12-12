@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.49.4: Today's meal squares, a shorter score card, real buttons, and the Brofessor's portrait
+
+Chris, 2026-12-12: "The food total on the today tab should be the squares of calories and macros like on the food tab. Every aspect of the app should look modern and sleek." Then "continue the UI review" and "Brofessor tab".
+
+- Today's meals card shows the Food tab's four squares: calories, protein, carbs and fat. One builder makes them for both tabs. Carbs and fat always show on Today now.
+- The score card is shorter: a smaller ring beside the points, the week and the rank bar, so the checklist starts higher (UI review A1).
+- Row actions ("Log what you ate", "See swaps", "Completed on time", "Set your shake", the weight change) are outlined buttons, as on the Food tab. They were green text (A4).
+- A square with no target reads "0 g" as one value (A6).
+- The Brofessor tab with coaching off shows his portrait, large, with the pitch as his speech bubble. The words are unchanged (A2).
+
 ## 2.49.3: the day's totals show with planned meals off, and a planned meal shows what it is
 
 Chris, 2026-12-12, with two screenshots of the Food tab: "When the meals are turned off the total calories and macros should be shown. When they are turned on the actual meal should be shown." Asked about Today: "Yes, Today too".
