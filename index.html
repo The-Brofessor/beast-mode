@@ -1344,7 +1344,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.50.0';
+var BUILT_AGAINST = '2.50.1';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -1758,8 +1758,15 @@ function heldWelcome() {
 
 // Asked on every intake link except the one it was answered for: a plan on
 // this phone may be someone else's, so it is no proof of anything here.
+// The plan here, if it is the same client's and has today's welcome, is
+// proof enough: the consents are on file under that client's id. Without
+// this, I'm in on a new link for that client (Send the form again) handed
+// the answers to the plan, which cleared the held copy, and the welcome came
+// straight back (Chris, 2026-12-12).
 function intakeNeedsWelcome() {
   if (!intake || !intake.token || intake.sent || intake.intro || intake.routineOnly || intake.update) return false;
+  if (state && state.clientId && intake.clientId && state.clientId === intake.clientId &&
+      state.welcomeVersion === BeastCore.WELCOME.version) return false;
   return !BeastCore.heldWelcomeFits(heldWelcome(), { intakeToken: intake.token });
 }
 

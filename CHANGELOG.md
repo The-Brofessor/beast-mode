@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.50.1: The welcome no longer loops on a new intake link
+
+Found by Chris, 2026-12-12, testing Say it instead: "Send the form again" opened in a browser that already held the same client's plan. I'm in recorded the consents, the plan took the answers and cleared the held copy, and the welcome came straight back, so the form could never be reached.
+
+- `intakeNeedsWelcome` skips the welcome when the plan on this phone is the same client's and has the current welcome answered; the consents are on file under that client's id.
+- Test: the welcome is not asked on such a link, and when it is asked (an out-of-date plan), I'm in goes through to step 1.
+
 ## 2.50.0: Say it instead, the intake answered by talking
 
 Chris, 2026-12-12: "Is there a way for a client to answer the questions verbally?", then the plan approved.
