@@ -1649,6 +1649,16 @@ test('planned meals off hides the plan from the Brofessor and what is sent, and 
   assert.strictEqual(report.meals.protein, 0);
 });
 
+test('the files the tests read keep LF line endings', () => {
+  // Git on Windows rewrites a checkout to CRLF when core.autocrlf is on.
+  // A carriage return changes the text these tests match, and the line
+  // numbers taken from index.html. .gitattributes keeps the stored LF.
+  for (const f of ['index.html', 'beast-core.js', 'sw.js', 'lz-string.min.js', 'barcode.js', 'native.js']) {
+    const text = fs.readFileSync(path.join(__dirname, f), 'utf8');
+    assert.ok(!text.includes('\r'), f + ' contains a carriage return');
+  }
+});
+
 test('the version in the core, the page and the service worker is the same, and the page clears the tab bar', () => {
   const coreV = fs.readFileSync(path.join(__dirname, 'beast-core.js'), 'utf8').match(/var VERSION = '([^']+)'/)[1];
   assert.match(HTML, new RegExp("var BUILT_AGAINST = '" + coreV + "'"));

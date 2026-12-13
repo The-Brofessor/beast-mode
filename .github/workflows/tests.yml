@@ -1,0 +1,37 @@
+name: Tests
+
+# The app's tests, on Windows and on Linux. One system failing does not
+# cancel the other. This run does not deploy, publish, or build in
+# Codemagic, and it uses no secrets.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      # Windows git otherwise rewrites files to CRLF on checkout, and the
+      # tests read those files as text. .gitattributes says the same thing.
+      - name: Keep line endings as stored
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          # No package.json engines field and no .nvmrc. Node.js 26 is the
+          # current long-term support release (Lithium).
+          node-version: 26
+      - name: Run the tests
+        run: node --test beast-core.test.js goals-steps.test.js barcode.test.js native.test.js worker/worker.test.js app.test.js rules.test.js

@@ -1,0 +1,7 @@
+# Text files stay LF on every computer, including Windows.
+# Git's default on Windows (core.autocrlf) would rewrite them to CRLF,
+# and the tests read these files as text.
+* text=auto eol=lf
+
+*.png binary
+*.woff2 binary
