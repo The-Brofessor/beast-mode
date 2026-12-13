@@ -4130,7 +4130,7 @@ test('intake: Not now keeps a changed form, Profile picks it up, and an untouche
   assert.strictEqual(A.T.run('intake.parked'), true);
   assert.ok(A.T.toasts.some(t => /Finish it any time from Profile/.test(t)));
   assert.match(A.T.store.get('bm2.intake'), /"stress":"high"/);
-  assert.ok(!/Step 1 of/.test(A.T.html()), 'the plan is back on screen');
+  assert.ok(!/Step 1 of/.test(text(A.T.html())), 'the plan is back on screen');
   A.go('profile');
   assert.ok(A.T.html().includes('onclick="resumeIntake()"'));
   assert.match(A.T.html(), /Finish my answers/);
@@ -4138,7 +4138,7 @@ test('intake: Not now keeps a changed form, Profile picks it up, and an untouche
   A.startIntakeUpdate();
   assert.strictEqual(A.T.run('intake.answers.stress'), 'high');
   assert.strictEqual(A.T.run('intake.parked'), false);
-  assert.match(A.T.html(), /Step 1 of/);
+  assert.match(text(A.T.html()), /Step 1 of/);
   // The routine asked again: answers typed and Not now are kept too.
   A.T.run("intake = null; startRoutineAgain(); setAnswer('workWake', '06:00')");
   A.T.click('skipRoutine()');
@@ -4223,12 +4223,20 @@ test('intake: Say it instead fills the blanks from the words, keeps every tap, a
   assert.strictEqual(A.T.run('intake.answers.workBed'), '10:30pm');
   assert.strictEqual(A.T.run('intake.answers.job'), 'at a desk', 'a tap is never changed by the words');
   assert.strictEqual(A.T.sheet(), '', 'the sheet closes on the filled step');
-  assert.match(A.T.html(), /Filled 2 answers from what you said\./);
+  // The note names what it filled, not just a count (Chris, 2026-12-13).
+  assert.match(A.T.html(), /Filled from what you said: wake up, [^<]+\./);
+  assert.match(A.T.html(), /Each one is marked below\./);
   assert.match(A.T.html(), /A guess, check it: wake up\./);
   assert.match(A.T.html(), /You didn’t say: /);
-  // The next step has no note.
+  // Each filled question is marked beside its label; the guess says so.
+  assert.strictEqual((A.T.html().match(/class="saytag/g) || []).length, 2);
+  assert.match(A.T.html(), /id="need-workWake"><label>[^<]*<span class="saytag guess">A guess<\/span>/);
+  assert.match(A.T.html(), /id="need-workBed"><label>[^<]*<span class="saytag">Filled in<\/span>/);
+  assert.ok(!/id="need-job"><label>[^<]*<span class="saytag/.test(A.T.html()), 'a tap it kept is not marked');
+  // The next step has no note and no marks.
   A.T.click('intakeStep(1)');
-  assert.ok(!/Filled 2 answers/.test(A.T.html()));
+  assert.ok(!/Filled from what you said/.test(A.T.html()));
+  assert.ok(!/class="saytag/.test(A.T.html()));
 });
 
 test('intake: Say it instead keeps the words when it cannot fill, and is not on the prescription page', async () => {
@@ -4276,4 +4284,28 @@ test('intake: the welcome on a new intake link does not come back for a client w
   await answerWelcome(A);
   assert.doesNotMatch(text(A.T.html()), /Before you start/i, 'the welcome does not come back after I’m in');
   assert.match(text(A.T.html()), /Step 1 of/);
+});
+
+test('intake: the step bar has one segment per step, the done ones and this one lit', async () => {
+  const A = await sayApp({ body: { ok: true, values: {} } });
+  const n = A.T.run('intakeSections().length'), at = A.T.run('intake.step');
+  const seg = (A.T.html().match(/<div class="qseg">(.*?)<\/div>/) || [])[1] || '';
+  assert.strictEqual((seg.match(/<i/g) || []).length, n);
+  assert.strictEqual((seg.match(/class="done"/g) || []).length, at);
+  assert.strictEqual((seg.match(/class="now"/g) || []).length, 1);
+  assert.match(text(A.T.html()), new RegExp('Step ' + (at + 1) + ' of ' + n));
+});
+
+test('intake: arrows at the top move a step, with none where there is nowhere to go', async () => {
+  const A = await sayApp({ body: { ok: true, values: {} } });
+  const n = A.T.run('intakeSections().length');
+  A.T.run('intake.step = 0; render()');
+  assert.match(A.T.html(), /aria-label="Back a step" onclick="intakeStep\(-1\)" hidden>/, 'no way back from step 1');
+  assert.match(A.T.html(), /aria-label="Next step" onclick="intakeStep\(1\)">/);
+  A.T.run('intake.step = 2; render()');
+  A.T.click('intakeStep(-1)');
+  assert.strictEqual(A.T.run('intake.step'), 1);
+  A.T.run('intake.step = ' + (n - 1) + '; render()');
+  assert.match(A.T.html(), /aria-label="Next step" onclick="intakeStep\(1\)" hidden>/, 'the last step goes on by its own button');
+  assert.match(A.T.html(), /aria-label="Back a step" onclick="intakeStep\(-1\)">/);
 });

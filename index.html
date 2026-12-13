@@ -560,6 +560,40 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .btn.say { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 4px 0 14px; }
 .saynote { border: 1px solid var(--acc); background: var(--acc-soft); border-radius: 12px; padding: 12px 14px; margin: 4px 0 14px; }
 .saynote b { display: block; margin-bottom: 4px; }
+/* ── the questionnaire (Chris, 2026-12-13) ──────────────────────────────────
+   Each colour has one job here: the question is red, its number is blue, and
+   the answer you picked is yellow. Under the red or blue accent the jobs
+   rotate, as the tab bar's do, so no two jobs ever share a colour:
+     yellow accent: question red,    number blue, picked yellow
+     red accent:    question yellow, number blue, picked red
+     blue accent:   question yellow, number red,  picked blue */
+.intake { --q: var(--nav-on); --q-num: #3DD6F5; }
+:root[data-accent="arctic"] .intake { --q-num: #FF5A1F; }
+.intake .qsteps { margin: 22px 0 4px; }
+.intake .qnav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.intake .qarrow { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface2);
+  color: var(--text); display: grid; place-items: center; padding: 0; }
+.intake .qarrow[hidden] { display: grid; visibility: hidden; }
+.intake .qstepof { font: 700 15px/1 Inter, sans-serif; color: var(--text2); text-transform: uppercase; letter-spacing: .06em; }
+.intake .qstepof b { color: var(--acc-ink); font-size: 20px; }
+.intake .qseg { display: flex; gap: 4px; margin-top: 10px; }
+.intake .qseg i { flex: 1; height: 8px; border-radius: 4px; background: var(--track); }
+.intake .qseg i.done { background: var(--acc); opacity: .55; }
+.intake .qseg i.now { background: var(--acc); box-shadow: 0 0 10px var(--acc); }
+.intake .card { counter-reset: q; }
+.intake .field { margin: 0; padding: 18px 0; border-top: 1px solid var(--line); }
+.intake .field > label { position: relative; padding-left: 36px; min-height: 26px;
+  font-size: 19px; line-height: 1.3; font-weight: 700; color: var(--q); margin-bottom: 12px; }
+.intake .field > label::before { counter-increment: q; content: counter(q);
+  position: absolute; left: 0; top: -1px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--q-num); color: #0B0D10; font-size: 14px; font-weight: 800; }
+.intake .field > .imeta { margin-top: 8px; }
+.intake .fgroup { color: var(--q-num); border-top: 0; }
+.intake .example { border-left: 3px solid var(--q-num); }
+.intake .example b { color: var(--q-num); }
+.saytag { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 13px; font-weight: 700;
+  background: var(--acc); color: var(--on-acc, #0b0d10); vertical-align: 1px; }
+.saytag.guess { background: transparent; color: var(--text); border: 1px solid var(--acc); }
 .pbtn { background: var(--acc); color: var(--on-acc); font-weight: 600; font-size: 16px; padding: 9px 16px; border-radius: 10px; }
 .gbtn { color: var(--text2); font-weight: 500; font-size: 16px; padding: 9px 12px; border-radius: 10px; }
 
@@ -1344,7 +1378,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.50.1';
+var BUILT_AGAINST = '2.50.2';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -2038,8 +2072,12 @@ var SAY_IT = {
   // Not "Back" as in the mockup: no page closes on a grey Back (Chris,
   // 2026-12-10). The words are saved, so this is a Not now.
   later: 'Not now',
-  filled: function (n) { return 'Filled ' + n + (n === 1 ? ' answer' : ' answers') + ' from what you said.'; },
-  check: 'Check each one and fix anything that’s wrong.',
+  // Names what it filled: with a form already answered, a count alone left
+  // the client guessing which answers changed (Chris, 2026-12-13).
+  filled: function (list) { return 'Filled from what you said: ' + list + '.'; },
+  check: 'Each one is marked below. Check them and fix anything that’s wrong.',
+  tag: 'Filled in',
+  tagGuess: 'A guess',
   none: 'Nothing on this screen matched what you said. Tap your answers, or say it again.',
   guessed: function (list) { return 'A guess, check it: ' + list + '.'; },
   left: function (list, n) { return 'You didn’t say: ' + list + '. Tap ' + (n === 1 ? 'it' : 'them') + ' below.'; },
@@ -2068,9 +2106,18 @@ function sayLabel(key) {
   var l = String(f ? f.label : key).replace(/[?:]\s*$/, '').replace(/, about$/, '');
   return /^[A-Z][a-z]/.test(l) ? l.charAt(0).toLowerCase() + l.slice(1) : l;
 }
-function sayList(keys) {
+function sayList(keys, all) {
+  if (all) return keys.map(sayLabel).join(', ');
   var names = keys.slice(0, 3).map(sayLabel);
   return names.join(', ') + (keys.length > 3 ? ' and ' + (keys.length - 3) + ' more' : '');
+}
+
+// The tag beside a question the last Say it instead filled on this step.
+function sayTagHtml(sec, key) {
+  var n = intake.sayNote;
+  if (!n || n.title !== sec.title || n.filled.indexOf(key) < 0) return '';
+  var guess = n.guessed.indexOf(key) >= 0;
+  return ' <span class="saytag' + (guess ? ' guess' : '') + '">' + esc(guess ? SAY_IT.tagGuess : SAY_IT.tag) + '</span>';
 }
 
 function sayNoteHtml(sec) {
@@ -2080,7 +2127,7 @@ function sayNoteHtml(sec) {
   if (n.guessed.length) body += ' ' + SAY_IT.guessed(sayList(n.guessed));
   if (n.filled.length && n.left.length) body += ' ' + SAY_IT.left(sayList(n.left), n.left.length);
   return '<div class="saynote"' + (n.filled.length ? '' : ' role="status"') + '>' +
-    (n.filled.length ? '<b>' + esc(SAY_IT.filled(n.filled.length)) + '</b>' : '') +
+    (n.filled.length ? '<b>' + esc(SAY_IT.filled(sayList(n.filled, true))) + '</b>' : '') +
     '<span class="imeta">' + esc(body) + '</span></div>';
 }
 
@@ -2947,15 +2994,25 @@ function intakeScreen() {
     var need = intake.missing && intake.missing.indexOf(f.key) >= 0;
     // A group's name heads its questions (each medication on the prescription page).
     return (f.group ? '<h3 class="fgroup">' + esc(f.group) + '</h3>' : '') +
-      '<div class="field' + (need ? ' need' : '') + '" id="need-' + attr(f.key) + '">' + (f.hideLabel ? '' : '<label>' + esc(f.shortLabel || f.label) + '</label>') + input +
+      '<div class="field' + (need ? ' need' : '') + '" id="need-' + attr(f.key) + '">' + (f.hideLabel ? '' : '<label>' + esc(f.shortLabel || f.label) + sayTagHtml(sec, f.key) + '</label>') + input +
       (need ? '<div class="needmsg">' + esc(f.need || 'This one is needed.') + '</div>' : '') +
       (note ? '<div class="imeta">' + esc(note) + '</div>' : '') + '</div>';
   }).join('');
 
-  return '<div class="wrap">' + opener +
-    '<div style="margin:22px 0 4px"><div class="imeta">Step ' + (intake.step + 1) + ' of ' + secs.length + '</div>' +
-      '<div class="bar" style="margin-top:8px"><i style="width:' +
-        Math.round(((intake.step + 1) / secs.length) * 100) + '%"></i></div></div>' +
+  // The questionnaire's look (Chris, 2026-12-13: questions in the app's red
+  // and bigger, all three colours used to make it easier to follow). One
+  // segment per step: done and this one lit, the rest dark.
+  return '<div class="wrap intake">' + opener +
+    // Arrows either side of the step count, and a swipe, move a step as the
+    // buttons at the bottom do (Chris, 2026-12-13). No arrow where there is
+    // nowhere to go; the last step's way on is its own button at the bottom.
+    '<div class="qsteps"><div class="qnav">' +
+      '<button class="qarrow" aria-label="Back a step" onclick="intakeStep(-1)"' + (intake.step > 0 ? '' : ' hidden') + '>' + ARROW_L + '</button>' +
+      '<div class="qstepof">Step <b>' + (intake.step + 1) + '</b> of ' + secs.length + '</div>' +
+      '<button class="qarrow" aria-label="Next step" onclick="intakeStep(1)"' + (last ? ' hidden' : '') + '>' + ARROW_R + '</button></div>' +
+      '<div class="qseg">' + secs.map(function (s, i) {
+        return '<i' + (i < intake.step ? ' class="done"' : i === intake.step ? ' class="now"' : '') + '></i>';
+      }).join('') + '</div></div>' +
     '<div class="card' + (sec.featured ? ' featured' : sec.lead ? ' band' : '') + '" style="margin-top:16px">' +
       (sec.lead ? '<div class="lead">' + esc(sec.lead) + '</div>' : '') +
       (sec.noTitle ? ''
@@ -3753,6 +3810,31 @@ function shiftWeek(n) {
   render();
 }
 function thisWeek() { weekAt = null; pickedDay = null; render(); }
+
+var ARROW_L = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+var ARROW_R = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+
+// A sideways swipe on the questionnaire moves a step (Chris, 2026-12-13):
+// left for the next, right for the one before. Same rules as the week's
+// swipe below, and never with a sheet open. Not past the last step, whose
+// way on (Check it over, or Send) stays a button press.
+(function () {
+  var x0 = null, y0 = 0;
+  document.addEventListener('touchstart', function (e) {
+    x0 = null;
+    if (e.touches.length !== 1 || !document.querySelector('.wrap.intake') || document.querySelector('#sheet .modal')) return;
+    if (e.target.closest && e.target.closest('input, textarea, select')) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (x0 === null) return;
+    var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy) || !intake) return;
+    if (dx < 0 && intake.step >= intakeSections().length - 1) return;
+    intakeStep(dx < 0 ? 1 : -1);
+  }, { passive: true });
+})();
 
 // A sideways swipe on the Week tab turns the week. Mostly sideways and at
 // least 60 px, so scrolling the day never turns it.
