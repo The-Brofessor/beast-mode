@@ -4259,3 +4259,21 @@ test('intake: Say it instead shows the crisis line with the button to text the c
   assert.match(A.T.sheet(), /sms:\+15035551234/);
   assert.match(A.T.sheet(), /Text The Brofessor’s Boss/);
 });
+
+// Chris, 2026-12-12: "Send the form again" opened in a browser that already
+// holds the same client's plan. I'm in recorded the consents, the plan took
+// the answers (and cleared the held copy), and the welcome came straight back.
+test('intake: the welcome on a new intake link does not come back for a client whose plan is on this phone', async () => {
+  const A = await open('mid', { routes: Object.assign({}, ROUTES, WHO('c-test')) });
+  assert.strictEqual(A.state.clientId, 'c-test');
+  await A.T.run("openIntakeLink('bmi_again')");
+  A.T.run('intake.intro = false; render()');
+  // The plan here already has this client's welcome, so it is not asked again.
+  assert.doesNotMatch(text(A.T.html()), /Before you start/i);
+  // A plan whose welcome is out of date asks; I'm in then goes through to the form.
+  A.T.run('state.welcomeVersion = 0; render()');
+  assert.match(text(A.T.html()), /Before you start/i);
+  await answerWelcome(A);
+  assert.doesNotMatch(text(A.T.html()), /Before you start/i, 'the welcome does not come back after I’m in');
+  assert.match(text(A.T.html()), /Step 1 of/);
+});
