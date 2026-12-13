@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.51.0: Week folds into Today, and a Workout tab
+
+Chris, 2026-12-13: "I would like to have an exercise tab", then option 2 from the mockups (fold Week into Today, Workout in its place, four tabs), the workout kept on both, and the tab to hold today's session, this week, coming up and the lift history, "any exercise they do not just lifting although it will be lifting focused".
+
+- **Today:** the day strip (week bar and day buttons) under the header; arrows or a sideways swipe on the strip turn the week, a swipe on the list does not. Another day picked shows its list, its date and Back to today; the points card, goal, meals bar and Send my day are today's only. A This week section at the bottom, shut until tapped, holds the week's card and weekly meals with the grocery list (and the item grid on a wide screen). The flame opens it; the header dots open their day on Today. The Today tab always opens on today; an old way into Week lands on Today.
+- **Workout tab:** today's training (the same rows as Today, ticked either place) with the session's name, or a rest day and what's next; a tile a day for this week in Today's colours; the next 3 training days with their targets; and each exercise's saved numbers, its best and its last 3.
+- **Core:** `isTraining` (every exercise, the core work, and cardio known by name, since Zone 2 is a habit; not steps or water), `liftHistory`, `liftBest`, `trainingAhead`.
+- Wording is a draft for Chris.
+- Tests: core helpers, the Workout tab, the day strip; the Week tab tests moved to Today. Swipe checked with real touch events in headless Edge.
 ## 2.50.3: A section finished late folds shut
 
 Chris, 2026-12-13: "The section should collapse after I check the options. It stays open unless you check 'I did it on time'." Then: "It closes but the completed on time button stayed. That should go away."

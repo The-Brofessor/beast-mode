@@ -721,7 +721,8 @@ function badText(html) {
   return m ? shown.slice(Math.max(0, m.index - 60), m.index + 40) : null;
 }
 
-const TABS = ['today', 'week', 'food', 'coach', 'profile'];
+// Week folded into Today, Workout in its place (2.51.0).
+const TABS = ['today', 'workout', 'food', 'coach', 'profile'];
 const tabScreens = (name, tabs) => (tabs || TABS).map(t => ({
   name: name + ' / ' + t, seed: name,
   steps: async A => { A.go(t); await A.T.settle(); },
@@ -743,8 +744,9 @@ const SCREENS = [
   // Places a tab leads to that are screens of their own.
   further('mid', 'profile', 'How your plan works', A => A.howOpen()),
   further('mid', 'profile', 'Your answers, page 1', A => A.startIntakeUpdate()),
-  further('mid', 'week', 'last week', A => A.shiftWeek(-1)),
-  further('mid', 'week', 'next week', A => A.shiftWeek(1)),
+  further('mid', 'today', 'last week', A => A.shiftWeek(-1)),
+  further('mid', 'today', 'next week', A => A.shiftWeek(1)),
+  further('mid', 'today', 'This week open', A => { A.T.run('weekShown = true; render()'); }),
   // The same sheets as today's Food tab, so its buttons are pressed and the sheets left to that one.
   Object.assign(further('mid', 'food', 'yesterday', A => A.openMealsOn('2026-12-08')), { shallow: true }),
   // The coach worker unreachable, closed, or with no consent on file.
@@ -1854,13 +1856,12 @@ test('a past day finished late shows the missed colour on the Week tab, as the d
   const real = C.weekProgress(t.items, t.log, wk, TODAY);
   const onDay = C.weekProgress(t.items, A.logOnTheDay(), wk, TODAY);
   assert.ok(onDay.done < real.done && onDay.completeDays === real.completeDays - 1);
-  A.T.run("weekAt = '" + d + "'; pickedDay = null");
-  A.go('week');
-  A.T.run("weekAt = '" + d + "'; pickedDay = null; render()");
+  // The week's card is in Today's This week section (2.51.0).
+  A.go('today');
+  A.T.run("weekAt = '" + d + "'; pickedDay = null; weekShown = true; render()");
   assert.ok(A.T.html().includes('<b class="num">' + onDay.pct + '<i>%</i></b>') || A.T.html().includes('<b class="num full">' + onDay.pct + '<i>%</i></b>'), 'the ring shows the on-the-day percentage');
   assert.ok(A.T.html().includes('<b class="num">' + onDay.completeDays + '<small class="of">of 7</small></b>'));
   assert.ok(A.T.html().includes('<b class="num">' + Number(real.points).toLocaleString() + '</b>'), 'the points are the ones earned');
-  A.go('week');
   assert.ok(A.T.html().includes('<button class="short" onclick="pickDay(\'' + d + '\')"'), 'the day button is the missed colour');
   // Today is still open, and a day to come is dim.
   assert.notStrictEqual(A.dayPickClass(TODAY, TODAY), 'short');
@@ -1991,14 +1992,14 @@ test('the Food tab ticks the suggested meal, and un-ticks it; a locked day has n
 });
 
 // Chris, 2026-12-07: the dots by the name open their day.
-test('a dot in the band opens that day on the Week tab', async () => {
+test('a dot in the band opens that day on Today’s day strip', async () => {
   const A = await open('mid');
   const C = A.BeastCore;
   const wk = C.getWeekDates(TODAY);
   A.go('today');
   for (const d of wk) assert.ok(A.T.html().includes('<button onclick="openDay(\'' + d + '\')"'), d + ' has a dot to press');
   A.openDay(wk[0]);
-  assert.strictEqual(A.T.run('tab'), 'week');
+  assert.strictEqual(A.T.run('tab'), 'today');
   assert.ok(A.T.html().includes(' sel" onclick="pickDay(\'' + wk[0] + '\')"'), 'that day is the one picked');
 });
 
@@ -2074,7 +2075,7 @@ test('item 40: when the server says this version is too old, Today asks the clie
   assert.match(text(A.T.html()), /Time to update Beast Mode This app is out of date\. Close it and open it again to get the newest version\./);
   assert.strictEqual(badText(A.T.screen()), null);
   // Only Today carries it.
-  await tap(A, "go('week')");
+  await tap(A, "go('workout')");
   assert.doesNotMatch(text(A.T.html()), /Time to update/);
   await tap(A, "go('today')");
   await tap(A, "dismissNotice('update')");
@@ -3671,8 +3672,8 @@ test('rule: the shake is breakfast, and enough shake or powder ticks it', async 
     assert.match(A.T.html(), /toggleItem\('shake'/);
     assert.strictEqual(A.T.html().includes("toggleItem('" + meal + "'"), false);
 
-    // The Week tab matches: one row in the grid, and the same card under it.
-    A.go('week');
+    // The week matches: one row in the grid (Today's This week, 2.51.0).
+    A.T.run('weekShown = true; render()');
     assert.match(A.T.html(), /<td class="nm">Protein shake/);
     assert.doesNotMatch(A.T.html(), /<td class="nm">Breakfast/);
     assert.strictEqual(A.T.html().includes("toggleItem('" + meal + "'"), false);
@@ -4311,4 +4312,58 @@ test('intake: arrows at the top move a step, with none where there is nowhere to
   A.T.run('intake.step = ' + (n - 1) + '; render()');
   assert.match(A.T.html(), /aria-label="Next step" onclick="intakeStep\(1\)" hidden>/, 'the last step goes on by its own button');
   assert.match(A.T.html(), /aria-label="Back a step" onclick="intakeStep\(-1\)">/);
+});
+
+// Chris, 2026-12-13: Week folded into Today (option 2), a Workout tab in its place.
+test('Workout tab: today\'s session ticks like Today, a tile a day, what\'s coming up, and the lifts with their best', async () => {
+  const A = await open('mid');
+  A.T.run(`state.items.push(BeastCore.normalizeItem({ id: 'zz-sq', kind: 'exercise', name: 'Test squat', freq: 'daily',
+      detail: { metric: 'sets_reps_weight', target: { sets: 3, reps: 5, weight: 185 } } }));
+    state.log[BeastCore.logKey('zz-sq', BeastCore.addDays(BeastCore.todayLocal(), -2))] = { done: true, values: { sets: 3, reps: 5, weight: 205 } };
+    state.log[BeastCore.logKey('zz-sq', BeastCore.addDays(BeastCore.todayLocal(), -1))] = { done: true, values: { sets: 3, reps: 5, weight: 195 }, asPlanned: true };
+    save();`);
+  A.go('workout');
+  const html = A.T.html();
+  assert.ok(html.includes("onclick=\"go('workout')\""), 'Workout is on the tab bar');
+  assert.ok(!html.includes("go('week')"), 'Week is not');
+  assert.ok(html.includes("toggleItem('zz-sq','" + TODAY + "')"), 'today\'s session has the row to tick');
+  const week = (html.match(/<div class="wweek">([\s\S]*?)<\/div>/) || [])[1] || '';
+  assert.strictEqual((week.match(/<button /g) || []).length, 7, 'a tile a day');
+  assert.match(text(html), /Coming up/);
+  assert.match(text(html), /Your lifts Test squat Best: 3 × 5 at 205 lb/);
+  assert.match(text(html), /3 × 5 at 195 lb, as planned/);
+  assert.strictEqual(badText(A.T.screen()), null);
+  // Ticked here, done on Today too: the same row.
+  A.toggleItem('zz-sq', TODAY);
+  assert.strictEqual(done(A, 'zz-sq', TODAY), true);
+  A.go('today');
+  assert.strictEqual(A.BeastCore.isDone(A.T.saved().log, 'zz-sq', TODAY), true);
+});
+
+test('Today\'s day strip: another day shows that day\'s list and a way back; This week opens; the tab reopens on today', async () => {
+  const A = await open('mid');
+  A.go('today');
+  assert.ok(A.T.html().includes('class="daystrip"'));
+  assert.match(text(A.T.html()), /Send my day|Sent today/);
+  const y = A.BeastCore.addDays(TODAY, -1);
+  A.pickDay(y);
+  assert.match(text(A.T.html()), /Back to today/);
+  assert.doesNotMatch(text(A.T.html()), /Send my day|Sent today/, 'Send my day is today\'s');
+  assert.ok(A.T.html().includes(' sel" onclick="pickDay(\'' + y + '\')"'));
+  A.thisWeek();
+  assert.doesNotMatch(text(A.T.html()), /Back to today/);
+  // This week starts shut, opens on a tap, and the flame opens it.
+  assert.ok(A.T.html().includes('id="thisweek" aria-expanded="false"'));
+  A.toggleWeekShown();
+  assert.ok(A.T.html().includes('id="thisweek" aria-expanded="true"'));
+  A.go('workout'); A.go('today');
+  assert.ok(A.T.html().includes('id="thisweek" aria-expanded="false"'), 'shut again when Today is opened');
+  A.pickDay(y); A.go('today');
+  assert.doesNotMatch(text(A.T.html()), /Back to today/, 'the Today tab opens on today');
+  A.openWeek();
+  assert.strictEqual(A.T.run('tab'), 'today');
+  assert.ok(A.T.html().includes('id="thisweek" aria-expanded="true"'));
+  // An old way in to the Week tab lands on Today.
+  A.go('week');
+  assert.strictEqual(A.T.run('tab'), 'today');
 });

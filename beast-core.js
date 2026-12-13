@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.50.3';
+  var VERSION = '2.51.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -5045,6 +5045,77 @@ var BeastCore = (function () {
     return m === 'sets_reps' || m === 'sets_reps_weight' || m === 'reps' || String(it.name || '').trim().toLowerCase() === PROGRAM_WARMUP.toLowerCase();
   }
 
+  /* The Workout tab (2.51.0; Chris, 2026-12-13: "Any exercise they do not
+     just lifting although it will be lifting focused"). Every exercise, the
+     core work, and the cardio the plan writes as a habit (Zone 2 is a habit,
+     with its minutes by week). A plan has no cardio flag, so cardio is known
+     by its name. Steps and water are daily habits, not training. */
+  var CARDIO_WORDS = /\b(zone\s*2|cardio|run|running|jog|jogging|walk|walking|incline|bike|biking|cycle|cycling|spin|swim|swimming|row|rowing|rower|hike|hiking|sprints?|hiit|intervals?|conditioning|stairs?|stair ?master|elliptical|ruck|rucking)\b/i;
+  function isTraining(it) {
+    if (!it) return false;
+    if (it.kind === 'exercise') return true;
+    if (it.kind !== 'habit' && it.kind !== 'ancillary') return false;
+    if (isCoreWork(it)) return true;
+    var name = String(it.name || '');
+    return !/\bsteps?\b/i.test(name) && CARDIO_WORDS.test(name);
+  }
+
+  /* What a client logged for one exercise, newest first: each day it was
+     ticked with numbers saved. `{ date, values, asPlanned }`. */
+  function liftHistory(log, item) {
+    if (!item || !item.id) return [];
+    var out = [];
+    Object.keys(log || {}).forEach(function (k) {
+      var p = parseLogKey(k);
+      if (!p || p.id !== item.id) return;
+      var e = log[k];
+      if (!e || !e.done || !e.values) return;
+      var vals = {}, any = false;
+      Object.keys(e.values).forEach(function (f) {
+        var n = Number(e.values[f]);
+        if (e.values[f] !== '' && e.values[f] != null && isFinite(n)) { vals[f] = n; any = true; }
+      });
+      if (any) out.push({ date: p.date, values: vals, asPlanned: !!e.asPlanned });
+    });
+    return out.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+  }
+
+  /* The best of that history: the heaviest weight (more reps break a tie),
+     or, logged without weight, the most reps; for time, the most minutes.
+     Null with nothing to compare. */
+  function liftBest(history) {
+    var score = function (v) {
+      if (v.weight > 0) return [3, v.weight, v.reps || 0];
+      if (v.reps > 0) return [2, v.reps, v.sets || 0];
+      if (v.minutes > 0 || v.seconds > 0) return [1, (v.minutes || 0) * 60 + (v.seconds || 0), 0];
+      if (v.distance > 0) return [1, v.distance, 0];
+      return null;
+    };
+    var best = null, bs = null;
+    (history || []).forEach(function (h) {
+      var s = score(h.values || {});
+      if (!s) return;
+      if (!bs || s[0] > bs[0] || (s[0] === bs[0] && (s[1] > bs[1] || (s[1] === bs[1] && s[2] > bs[2])))) { best = h; bs = s; }
+    });
+    return best;
+  }
+
+  /* The training days ahead: from the day after `from`, the next `count`
+     days with training scheduled, looking at most `within` days ahead.
+     Flexible and monthly items have no day of their own, so they are not
+     listed. `{ date, name, items }`; the name is the day's workout section. */
+  function trainingAhead(items, from, count, within) {
+    var out = [];
+    for (var i = 1; i <= (within || 28) && out.length < (count || 3); i++) {
+      var d = addDays(from, i);
+      var due = (items || []).filter(function (it) { return isTraining(it) && isScheduled(it, d); });
+      if (!due.length) continue;
+      var w = dayLayout(items, d).filter(function (g) { return g.kind === 'workout'; })[0];
+      out.push({ date: d, name: w && w.name ? w.name : '', items: due });
+    }
+    return out;
+  }
+
   /* A client's plan with a program put in: every item in a group that holds
      a lifting item gives way to the program's items, and everything else
      stays as it is. The answer is the whole plan as a draft's `incoming`
@@ -6212,6 +6283,7 @@ var BeastCore = (function () {
     validateDraft: validateDraft, mergeDraft: mergeDraft,
     normalizeProgram: normalizeProgram, programExercise: programExercise, programExerciseLine: programExerciseLine, programExerciseDose: programExerciseDose, programExerciseWords: programExerciseWords, programProblems: programProblems, programDays: programDays, programWeekText: programWeekText,
     programItems: programItems, programLines: programLines, isLiftItem: isLiftItem, withProgram: withProgram,
+    isTraining: isTraining, liftHistory: liftHistory, liftBest: liftBest, trainingAhead: trainingAhead,
     nutritionTargets: nutritionTargets, normalizeTargets: normalizeTargets, targetsLines: targetsLines, mealDayCheck: mealDayCheck,
     // Goals with steps and finding the time (goals brief, draft 3).
     PACES: PACES, DEFAULT_PACE: DEFAULT_PACE, MEASURES: MEASURES, FIT_SCALE: FIT_SCALE, BLOCK_DAYS: BLOCK_DAYS,
