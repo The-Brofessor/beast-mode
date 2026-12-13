@@ -3953,3 +3953,54 @@ test('Say it instead: the client’s words reach the coach under their step, and
   // Words alone still print their step.
   assert.match(C.formatIntakeForCoach('Sam', { musicSaid: 'Spotify, hip hop' }), /MUSIC\nIn their own words: Spotify, hip hop/);
 });
+
+// ── The Workout tab (2.51.0) ────────────────────────────────────────────────
+test('isTraining: every exercise, the core work and named cardio; not steps, water or supplements', () => {
+  const it = (kind, name) => C.normalizeItem({ id: 'x' + name.replace(/\W/g, ''), kind, name, freq: 'daily' });
+  assert.strictEqual(C.isTraining(it('exercise', 'Back squat')), true);
+  assert.strictEqual(C.isTraining(it('habit', 'Zone 2, fasted')), true, 'Zone 2 is a habit, and training');
+  assert.strictEqual(C.isTraining(it('habit', 'Incline walk')), true);
+  assert.strictEqual(C.isTraining(it('habit', 'Core: dead bug')), true);
+  assert.strictEqual(C.isTraining(it('habit', '10,000 steps')), false);
+  assert.strictEqual(C.isTraining(it('habit', 'Walk 8,000 steps')), false, 'steps win over walk');
+  assert.strictEqual(C.isTraining(it('habit', 'Water')), false);
+  assert.strictEqual(C.isTraining(it('supplement', 'Creatine')), false);
+  assert.strictEqual(C.isTraining(it('habit', 'Screens off')), false);
+  assert.strictEqual(C.isTraining(null), false);
+});
+
+test('liftHistory and liftBest: newest first, numbers only, heaviest wins and more reps break a tie', () => {
+  const squat = C.normalizeItem({ id: 'squat', kind: 'exercise', name: 'Back squat', freq: 'daily', detail: { metric: 'sets_reps_weight', target: { sets: 3, reps: 5, weight: 185 } } });
+  const log = {
+    'squat|2026-12-01': { done: true, values: { sets: 3, reps: 5, weight: 185 }, asPlanned: true },
+    'squat|2026-12-03': { done: true, values: { sets: 3, reps: 6, weight: 195 } },
+    'squat|2026-12-05': { done: true, values: { sets: 3, reps: 8, weight: 195 } },
+    'squat|2026-12-07': { done: false, values: { sets: 3, reps: 5, weight: 400 } },
+    'squat|2026-12-08': { done: true },
+    'squat|2026-12-09': { done: true, values: { sets: '', reps: 'abc', weight: '' } },
+    'bench|2026-12-05': { done: true, values: { sets: 3, reps: 5, weight: 500 } }
+  };
+  const h = C.liftHistory(log, squat);
+  assert.deepStrictEqual(h.map(x => x.date), ['2026-12-05', '2026-12-03', '2026-12-01'], 'not undone, not empty, not another lift');
+  assert.strictEqual(h[2].asPlanned, true);
+  assert.deepStrictEqual(C.liftBest(h).values, { sets: 3, reps: 8, weight: 195 });
+  assert.deepStrictEqual(C.liftBest([{ date: 'a', values: { sets: 3, reps: 12 } }, { date: 'b', values: { sets: 3, reps: 15 } }]).date, 'b', 'no weight: most reps');
+  assert.strictEqual(C.liftBest([]), null);
+  assert.deepStrictEqual(C.liftHistory(log, null), []);
+});
+
+test('trainingAhead: the next training days, with the day\'s workout name, skipping rest days', () => {
+  // Mon = 0. Squat on Monday and Thursday, Zone 2 on Wednesday, steps daily.
+  const items = [
+    { id: 'squat', kind: 'exercise', name: 'Back squat', group: 'Lower A', freq: 'weekly', days: [0, 3], detail: { metric: 'sets_reps', target: { sets: 3, reps: 5 } } },
+    { id: 'z2', kind: 'habit', name: 'Zone 2', freq: 'weekly', days: [2] },
+    { id: 'steps', kind: 'habit', name: '10,000 steps', freq: 'daily' }
+  ].map(C.normalizeItem);
+  const from = '2026-12-14';   // a Monday
+  const a = C.trainingAhead(items, from, 3, 28);
+  assert.deepStrictEqual(a.map(x => x.date), ['2026-12-16', '2026-12-17', '2026-12-21']);
+  assert.deepStrictEqual(a[0].items.map(x => x.id), ['z2']);
+  assert.deepStrictEqual(a[1].items.map(x => x.id), ['squat']);
+  assert.ok(a.every(x => x.items.every(i => i.id !== 'steps')), 'steps are not training');
+  assert.deepStrictEqual(C.trainingAhead(items.slice(2), from, 3, 28), [], 'nothing to train');
+});
