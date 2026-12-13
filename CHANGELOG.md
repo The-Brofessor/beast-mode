@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.50.2: A clearer questionnaire, with arrows and swipe
+
+Chris, 2026-12-13, from the first real test of Say it instead and a look at the form on his phone.
+
+- Say it instead names what it filled ("Filled from what you said: wake up, bed time.") instead of a count, and each filled question carries a "Filled in" or "A guess" tag on that step. With a form already answered, a count alone left the client guessing which answers changed.
+- The questionnaire's look: each question is bigger (19px bold) and in the app's red, with a blue number; picked answers stay yellow. Under the red or blue accent the colours rotate, as the tab bar's do, so no two jobs share one. Questions are spaced with a line between them. The step bar has one segment per step, the current one glowing.
+- Arrows either side of the step count move a step, and a sideways swipe does too (left for next, right for back). No arrow or swipe goes past the last step, whose way on stays its own button. Back stays at the bottom.
+- Tests: the note's names and tags, the step bar, the arrows; two tests now read "Step 1 of" from the visible text. The swipe was checked with real touch events in headless Edge.
 ## 2.50.1: The welcome no longer loops on a new intake link
 
 Found by Chris, 2026-12-12, testing Say it instead: "Send the form again" opened in a browser that already held the same client's plan. I'm in recorded the consents, the plan took the answers and cleared the held copy, and the welcome came straight back, so the form could never be reached.
