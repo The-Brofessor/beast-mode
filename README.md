@@ -10,3 +10,17 @@ Log what you ate has four tabs:
 - My Meals: create a meal from what is logged today, copy yesterday's foods for this meal, and add a saved meal.
 - My Recipes: create a recipe, and add a saved recipe.
 - My Foods: foods typed in by hand. They stay saved. Older handwritten foods already in the log are added here once, and the old log lines are left as they are.
+
+## Automatic tests
+
+DRAFT, awaiting Chris.
+
+Every pull request into main, and every push to main, runs the tests on two machines: one Windows and one Linux. GitHub does this on its own. A failure on one machine does not cancel the other. Nothing is deployed from that run.
+
+The same command, from this folder:
+
+`node --test beast-core.test.js goals-steps.test.js barcode.test.js native.test.js worker/worker.test.js app.test.js rules.test.js`
+
+One test is left unfinished on purpose. Its name starts with "tier 4b" and it is about points for steps. It shows as todo and does not count as a failure.
+
+The runs use Node.js 26. That is the current long-term support release. This repo does not name a Node version in package.json or in an .nvmrc file.

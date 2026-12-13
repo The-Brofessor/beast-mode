@@ -1,5 +1,15 @@
 # Changelog
 
+## Automatic tests on Windows and Linux
+
+No change to the app. It is still 2.50.1.
+
+- GitHub runs the test suite on Windows and on Linux for every pull request into main, and every push to main. One system failing does not cancel the other. The run does not deploy.
+- The list adds `rules.test.js`, which pins the rules in AGENTS.md. It was not in the older list of test files.
+- Node.js 26, the current long-term support release. There is no `engines` field and no `.nvmrc`. The rules check that already existed still uses Node.js 22.
+- Text files stay LF on every computer (`.gitattributes`), so a Windows checkout does not rewrite the files the tests read. A test checks that the files it reads have no carriage return.
+- The new README section is a draft, awaiting Chris.
+
 ## 2.50.1: The welcome no longer loops on a new intake link
 
 Found by Chris, 2026-12-12, testing Say it instead: "Send the form again" opened in a browser that already held the same client's plan. I'm in recorded the consents, the plan took the answers and cleared the held copy, and the welcome came straight back, so the form could never be reached.
