@@ -1378,7 +1378,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.50.2';
+var BUILT_AGAINST = '2.50.3';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -3447,12 +3447,22 @@ function holdSectionFor(id, date, on) {
 function foldHeldSection() {
   sectionHold = null;
   var head = document.querySelector('button.group-label.held');
-  var list = head && head.nextElementSibling;
   if (!head) return;
+  // The section's own "Completed on time" button (two or more late ticks)
+  // sits between the header and the list, and goes with the fold. Looking
+  // only at the next element found that button, so a section finished late
+  // never folded (Chris, 2026-12-13).
+  var list = head.nextElementSibling;
+  while (list && list.classList.contains('sectionfix')) {
+    var fix = list;
+    list = list.nextElementSibling;
+    fix.parentNode.removeChild(fix);
+  }
   head.classList.remove('held');
   head.classList.add('shut');
   head.setAttribute('aria-expanded', 'false');
-  if (!list || !list.classList.contains('list')) return;
+  // Anything else in the way: draw the screen again, which draws it shut.
+  if (!list || !list.classList.contains('list')) { render(); return; }
   list.style.height = list.offsetHeight + 'px';
   list.getBoundingClientRect();
   list.style.transition = 'height .35s ease, opacity .35s ease';
@@ -7232,9 +7242,11 @@ function itemList(date) {
         '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>'
       : '<div style="height:16px"></div>') +
       // Two or more late ticks in one section: one button says so for all of
-      // them. It shows with the section shut too, so a finished workout is
-      // one tap. A single late tick keeps the button on its own row.
-      (g.name && lateTicks(g.items, date).length > 1
+      // them, while the section is open. A shut section shows only its
+      // header (Chris, 2026-12-13: "It closes but the completed on time
+      // button stayed. That should go away."). A single late tick keeps the
+      // button on its own row.
+      (g.name && !isShut && lateTicks(g.items, date).length > 1
         ? '<button class="logbtn sectionfix" onclick="claimSectionOnTime(\'' + attr(key) + '\',\'' + attr(date) + '\')">' + esc(LATE_WORDING.claimAll) + '</button>' : '') +
       (isShut ? '' : '<div class="list">' + g.items.map(function (it) { return itemCard(it, date, g.kind); }).join('') + '</div>');
   }).join('') +

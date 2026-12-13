@@ -3940,7 +3940,10 @@ test('rule: one tap says a whole section was done on time, and touches only the 
   const n = () => A.T.run('lateTicks(BeastCore.dayLayout(scored(), ' + JSON.stringify(got.t) + ", {}).filter(function (g) { return String(g.name || '').toLowerCase() === " + JSON.stringify(got.key) + '; })[0].items, ' + JSON.stringify(got.t) + ').length');
   assert.strictEqual(n(), got.ids.length, 'each reads Late');
   const call = "claimSectionOnTime('" + got.key + "','" + got.t + "')";
-  assert.ok(A.T.html().includes(call), 'the button is on the section');
+  // Shut, the finished section shows only its header (Chris, 2026-12-13).
+  assert.ok(!A.T.html().includes(call), 'no button on a shut section');
+  A.T.run("toggleSection(" + JSON.stringify(got.key) + ", " + JSON.stringify(got.t) + ", true)");
+  assert.ok(A.T.html().includes(call), 'the button is on the open section');
   assert.ok(A.T.html().includes('Completed on time'));
   A.T.run(call);
   assert.strictEqual(n(), 0, 'none reads Late now');

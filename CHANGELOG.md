@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.50.3: A section finished late folds shut
+
+Chris, 2026-12-13: "The section should collapse after I check the options. It stays open unless you check 'I did it on time'." Then: "It closes but the completed on time button stayed. That should go away."
+
+- A section's last tick holds it open for a moment, then folds it. The fold looked only at the element after the header; with two or more late ticks that was the section's own "Completed on time" button, so the header turned shut and the list stayed open. The fold now steps past that button, and redraws the screen if anything else is in the way.
+- The section's "Completed on time" button shows only while the section is open, and goes with the fold. Open the section to use it.
+- Test: no section button on a shut section, one on an open one. The fold itself was checked with real taps in headless Edge, before and after.
+
 ## 2.50.2: A clearer questionnaire, with arrows and swipe
 
 Chris, 2026-12-13, from the first real test of Say it instead and a look at the form on his phone.
