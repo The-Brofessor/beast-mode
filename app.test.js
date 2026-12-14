@@ -3356,7 +3356,7 @@ test('rule: a logged meal on the Food tab takes the colour Today gives it: done 
   A.go('food');
   assert.match(A.T.html(), /class="mrow ticked"/, 'ticked before 8am: done');
   assert.match(text(A.T.html()), /Meal Logged\. Press to edit\./);
-  assert.ok(A.T.html().includes('class="mhit" onclick="toggleMealCard(&#39;' + meal + '&#39;)"') || A.T.html().includes('class="mhit" onclick="toggleMealCard(\'' + meal + '\')"'), 'a press on a logged meal opens it, and does not untick it');
+  assert.ok(A.T.html().includes('class="mhit" role="button" tabindex="0" onclick="toggleMealCard(&#39;' + meal + '&#39;)"') || A.T.html().includes('class="mhit" role="button" tabindex="0" onclick="toggleMealCard(\'' + meal + '\')"'), 'a press on a logged meal opens it, and does not untick it');
   A.toggleMealCard(meal);
   assert.strictEqual(done(A, meal, TODAY), true, 'still logged after the press');
   assert.match(A.T.html(), /mrow ticked mopen/);
@@ -3367,7 +3367,7 @@ test('rule: a logged meal on the Food tab takes the colour Today gives it: done 
   A.tickMeal(meal);          // untick
   A.go('food');
   assert.doesNotMatch(text(A.T.html()), /Meal Logged/, 'an open meal does not say it');
-  assert.ok(/class="mhit" onclick="tickMeal\(/.test(A.T.html()), 'a press on an open meal still ticks it');
+  assert.ok(/class="mhit" role="button" tabindex="0" onclick="tickMeal\(/.test(A.T.html()), 'a press on an open meal still ticks it');
   A.T.clock.t = at(12, 0);
   A.tickMeal(meal);
   A.go('food');
@@ -4379,10 +4379,12 @@ test('Today\'s day strip: another day shows that day\'s list and a way back; Thi
 
 test('every button gives under a finger and springs back, even when the press redraws it', () => {
   const css = HTML.slice(0, HTML.indexOf('</style>'));
-  assert.match(css, /:where\(button:not\(:disabled\)\):active \{ transform: scale\(\.94\); \}/, 'held down, any button shrinks');
-  assert.match(css, /button\.spring \{ animation: btnspring/, 'let go, it springs');
+  const SEL = 'button:not(:disabled), [role="button"], a[onclick]';
+  assert.ok(css.includes(':where(' + SEL + '):active { transform: scale(var(--press, .94)); }'), 'held down, anything tappable shrinks');
+  assert.ok(css.includes(':where(button, [role="button"], a[onclick]).spring { animation: btnspring'), 'let go, it springs');
   const calm = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
-  assert.match(calm, /button\.spring,/, 'reduced motion turns the spring off');
+  assert.ok(calm.includes(':where(button, [role="button"], a[onclick]).spring,'), 'reduced motion turns the spring off');
+  assert.ok(calm.includes(':where(' + SEL + '):active { transform: none; }'), 'and the press');
   const fn = HTML.slice(HTML.indexOf('function pressSpring(e)'), HTML.indexOf("document.addEventListener('click', pressSpring, true);"));
   assert.match(fn, /getAttribute\('onclick'\) === oc && twins\[i\]\.textContent === words/, 'a redrawn button (water, say) is found again by its onclick and words');
   assert.match(HTML, /document\.addEventListener\('click', pressSpring, true\);/, 'listens before the tap redraws the screen');
@@ -4599,4 +4601,32 @@ test('the recap when the day is sent adds up to the day, and says what tomorrow 
   assert.match(A.T.run('showCompleteDay.toString()'), /recapHtml\(BeastCore\.todayLocal\(\), true\)/, 'the recap on the complete day');
   assert.match(A.T.run('postDay.toString()'), /recapHtml\(report\.date\)/, 'and on the Sent sheet');
   assert.strictEqual(C.dayResult(A.T.run('scored()'), A.state.log, TODAY).points, f.r.points);
+});
+
+// Chris, 2026-12-14: "Is every button that's clickable animated with the same
+// level of animation? They should all be uniform ... Clicking on the macros in
+// the today tab brings up the food tab so they should be animated."
+test('everything tappable presses the same way: no plain div or span with a tap of its own', () => {
+  // Every element drawn with an onclick that is not a button must say it is
+  // one (role="button"), or be a link, so the press reaches it. The sheet's
+  // backdrop and the hidden size readout are not controls.
+  const tags = HTML.match(/<(div|span|li|section|img|p|b|i|td|tr|h[1-6]|label)\b[^>]*\sonclick=[^>]*>/g) || [];
+  const bare = tags.filter(t => !/role="button"/.test(t) && !/class="modal/.test(t) && !/sizeTap\(\)/.test(t));
+  assert.deepStrictEqual(bare, [], 'every tappable card says it is a button');
+  assert.match(HTML, /class="toward mealbar[^>]*role="button"/, 'the macros card on Today');
+  assert.match(HTML, /class="ring tapscore" role="button"/, 'the score ring');
+  assert.match(HTML, /class="mhit" role="button" tabindex="0"/, 'a meal row');
+});
+test('a press gives about the same distance on a small button and a full-width card', async () => {
+  const A = await open('mid');
+  const give = (w, h) => A.T.run(`(function () { var v = {}, el = { style: { setProperty: function (k, x) { v[k] = x; } }, getBoundingClientRect: function () { return { width: ${w}, height: ${h} }; } }; pressSize(el); return [v['--press'], v['--bulge']]; })()`);
+  const small = give(44, 44), card = give(390, 120), mid = give(200, 48);
+  assert.strictEqual(small[0], '0.920', 'a small icon: 8%, the most');
+  assert.strictEqual(card[0], '0.969', 'a full-width card: 12 px over 390');
+  assert.strictEqual(mid[0], '0.940', 'a 200 px button: 12 px over 200');
+  assert.strictEqual(card[1], '1.015', 'the spring overshoots by half the give');
+  for (const [w, p] of [[44, small], [390, card], [200, mid]]) {
+    const px = w * (1 - Number(p[0])) / 2;
+    assert.ok(px >= 1.7 && px <= 6.1, w + ' px wide gives ' + px.toFixed(1) + ' px a side');
+  }
 });
