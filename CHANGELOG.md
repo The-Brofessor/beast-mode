@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.53.0: Badges and the recap
+
+Chris, 2026-12-14: part 3 of the gamification ideas, "Badges and recap". The weekly challenge waits on his call about its points and who sets it.
+
+- **Badges:** nine things to chase, worth no points, so ranks and the dashboard's totals do not move: first perfect day, on time all day, first new best, 10, 50 and 100 workouts, 30 weigh-ins, food logged 7 days in a row, perfect week. Worked out from the log and kept once earned (`state.badges`). A phone that first sees badges takes what its history already earned quietly; a badge earned after that gets a banner, the growl and confetti.
+- **The shelf:** on the score page and at the top of Profile: earned badges lit with their date, the rest grey. The older setup badges stay on Profile beneath it.
+- **The recap:** on every send, not only a complete day: points today, the streak (with today once it is complete), items done, the points split into items, on-time bonus and perfect-day bonus, any badge earned today, a warm line, and what tomorrow holds. On the Sent sheet, the Ready to send sheet and under the Complete Day screen.
+- Wording is a draft for Chris.
+- Tests: the quiet first look and a new badge celebrated once and kept, food and workouts counting, the shelf, the recap adding up to the day.
 ## 2.52.0: Points you can see, big moments, buzz and the ape growl
 
 Chris, 2026-12-13: "We need to gamify the app as much as possible... tally the regular points and do an extra bonus animation for anything ticked that earns bonus points so they know", then "Build 1 and 2 and 4. I've been wanting to do an ape growl." He picked the chest beats growl.

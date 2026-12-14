@@ -4519,4 +4519,84 @@ test('Profile has a Sounds switch that turns the growl and the pops off', async 
   const was = done(A, it.id, TODAY);
   A.toggleItem(it.id, TODAY);
   assert.strictEqual(done(A, it.id, TODAY), !was);
+});// Chris, 2026-12-14: part 3 of the gamification ideas, "Badges and recap".
+test('badges: a phone gets the badges its history earned quietly, then celebrates new ones and keeps them', async () => {
+  const A = await open('mid');
+  const S = A.state;
+  assert.match(S.badgesSince, /^\d{4}-\d{2}-\d{2}$/, 'the day badges started on this phone');
+  assert.ok(S.badgesSince <= TODAY);
+  const earned = A.T.run('JSON.stringify(badgesEarned())');
+  const sorted = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
+  assert.strictEqual(sorted(S.badges), sorted(JSON.parse(earned)), 'the history is kept as it stands');
+  // Something earned from now on is celebrated, once.
+  A.T.run("window.__said = []; bigReward = function (a, b, c) { __said.push([a, b, c].join(' | ')); }; toast = function (m) { __said.push(m); }");
+  S.weightLog = {};
+  for (let i = 0; i < 29; i++) S.weightLog[A.BeastCore.addDays(TODAY, -i)] = 200;
+  assert.strictEqual(A.T.run('JSON.stringify(checkBadges())'), '[]', '29 weigh-ins earn nothing');
+  S.weightLog[A.BeastCore.addDays(TODAY, -29)] = 200;
+  assert.strictEqual(A.T.run('JSON.stringify(checkBadges())'), '["weighins30"]');
+  assert.strictEqual(S.badges.weighins30, TODAY, 'earned on the 30th weigh-in');
+  assert.match(A.T.run('__said.join(" ; ")'), /Badge earned \| 30 weigh-ins/);
+  assert.strictEqual(A.T.run('JSON.stringify(checkBadges())'), '[]', 'celebrated once');
+  // A badge never goes away, even when the days behind it do.
+  S.weightLog = {};
+  A.T.run('checkBadges()');
+  assert.strictEqual(S.badges.weighins30, TODAY);
+});
+test('badges: food logged 7 days in a row, and the workouts counted by day', async () => {
+  const A = await open('mid');
+  const S = A.state, C = A.BeastCore;
+  S.foodLog = {};
+  const food = d => { S.foodLog[d] = [{ id: d, name: 'Eggs', calories: 140 }]; };
+  for (let i = 1; i <= 6; i++) food(C.addDays(TODAY, -i));
+  food(C.addDays(TODAY, -9));                            // a gap breaks the run
+  assert.strictEqual(A.T.run('badgesEarned().food7'), undefined, '6 days in a row are not 7');
+  food(TODAY);
+  assert.strictEqual(A.T.run('badgesEarned().food7'), TODAY);
+  // Workouts: one a day however many lifts were ticked.
+  const lifts = S.items.filter(i => i.kind === 'exercise');
+  assert.ok(lifts.length, 'the seed has lifts');
+  const start = C.programStart(A.T.run('scored()'));
+  let days = 0;
+  for (let d = start; d <= TODAY; d = C.addDays(d, 1)) {
+    if (lifts.some(i => { const e = C.entryFor(S.log, i.id, d); return e && e.done; })) days++;
+  }
+  assert.strictEqual(A.T.run('badgesEarned().workouts10') !== undefined, days >= 10, days + ' workout days');
+});
+test('badges: the shelf on the score page and Profile shows every badge, earned ones with the day', async () => {
+  const A = await open('mid');
+  A.state.badges = { perfect1: TODAY };
+  A.openScore();
+  const s = text(A.T.sheet());
+  const W = A.T.run('BADGE_WORDING');
+  assert.ok(s.includes('Badges') && s.includes('1 of 9'), 'how many of how many');
+  for (const id of A.T.run('BADGE_ORDER')) assert.ok(s.includes(W.list[id].title), W.list[id].title);
+  assert.strictEqual((s.match(/Not yet/g) || []).length, 8, 'the rest are not yet earned');
+  A.T.run('closeSheet()');
+  A.go('profile');
+  assert.match(A.T.html(), /class="ach on"/);
+  for (const v of [W.earned, W.locked].concat(Object.values(W.list).flatMap(b => [b.title, b.text]))) assert.doesNotMatch(v, /—/);
+});
+test('the recap when the day is sent adds up to the day, and says what tomorrow holds', async () => {
+  const A = await open('mid');
+  const C = A.BeastCore;
+  const f = A.T.run('recapFacts(BeastCore.todayLocal())');
+  assert.strictEqual(f.base + f.onTime + f.perfect, f.r.points, 'the lines add up to the points today');
+  assert.strictEqual(f.streak, A.T.run('progress()').streak + (f.r.gate === 'closed' ? 1 : 0), 'a complete today joins the streak');
+  const html = A.T.run('recapHtml(BeastCore.todayLocal())');
+  const t = text(html);
+  assert.ok(t.includes(f.r.points.toLocaleString() + ' Points today'), t);
+  if (f.tomorrow) assert.match(t, /Tomorrow: \d+ items?/);
+  assert.doesNotMatch(t, /NaN|undefined|—/);
+  const W = A.T.run('RECAP_WORDING');
+  assert.ok(t.includes(f.r.completed >= f.r.scheduled ? W.good : W.short), 'a warm line either way');
+  assert.match(W.good, /^YO!!/); assert.match(W.short, /^Hey bro/);
+  // Sent without a client token: the recap sits on the Ready to send sheet.
+  A.state.clientToken = '';
+  A.T.run('openSendDay(); sendDay()');
+  assert.ok(text(A.T.sheet()).includes('Points today'), 'the recap on the send sheet');
+  // The complete-day screen carries it too.
+  assert.match(A.T.run('showCompleteDay.toString()'), /recapHtml\(BeastCore\.todayLocal\(\), true\)/, 'the recap on the complete day');
+  assert.match(A.T.run('postDay.toString()'), /recapHtml\(report\.date\)/, 'and on the Sent sheet');
+  assert.strictEqual(C.dayResult(A.T.run('scored()'), A.state.log, TODAY).points, f.r.points);
 });
