@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.51.2: The top of Today, a score page, and how points work
+
+Chris, 2026-12-13, from a screenshot of Today: the week and the dots repeat, the points total says nothing, the ring's word runs into it, and the goal is a small line.
+
+- **Top of Today:** no header dots on Today (the day strip shows the week; other tabs keep them); the ring shows only the percentage; the card shows today's points, not the all-time total; the goal is the card's last line, not a card of its own.
+- **Score page:** the ring, the numbers and the rank line open it. Today (out of the most the day can give), this week and all time; the rank, its bar and the points to the next; ticked today, full days this week, streak, best streak, best day, daily average, last week; what an item is worth; the rules a tap away.
+- **Rules page:** the 30 minutes of grace, the most a day can give, and two new rules: Getting started and Goal steps, with each client's own amounts.
+- Wording is a draft for Chris.
+- Tests: no dots on Today, the score page, the points explained.
 ## 2.51.1: Every button springs, and the food pages' buttons
 
 - **Press:** every button shrinks under a finger and springs back when let go (Chris: "Every button should be animated when you press it"). A press that redraws the screen, like the water buttons, springs the redrawn button. A button with its own animation keeps it; reduced motion turns it off.
