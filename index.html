@@ -1017,7 +1017,24 @@ nav button.navpop > :first-child { animation: navpop .42s ease-out; }
 :where(button:not(:disabled)):active { transform: scale(.94); }
 @keyframes btnspring { 0% { transform: scale(.92); } 55% { transform: scale(1.05); } 100% { transform: scale(1); } }
 button.spring { animation: btnspring .32s ease-out; }
+/* Rewards (2.52.0): every point earned floats up from its tick, a bonus
+   bursts in the accent, and a perfect day or a new best takes the middle of
+   the screen for a moment. Drawn only where motion runs (see rewardShow). */
+.ptfloat { position: fixed; z-index: 85; pointer-events: none; transform: translate(-50%, -50%); font: 700 22px/1 var(--display); color: var(--text); letter-spacing: .03em; white-space: nowrap; padding: 7px 12px 6px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.35); animation: ptrise 1.2s cubic-bezier(.2,.8,.2,1) forwards; }
+.ptfloat.bonus { font-size: 24px; background: var(--acc); color: var(--on-acc); border-color: var(--acc); text-transform: uppercase; }
+.ptfloat.bonus::after { content: ""; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; box-shadow: 0 0 0 2px var(--acc); animation: ptburst .6s ease-out forwards; }
+@keyframes ptrise { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 16% { opacity: 1; transform: translate(-50%, -70%) scale(1.15); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -230%) scale(1); } }
+@keyframes ptburst { to { transform: scale(7); opacity: 0; } }
+.bigreward { position: fixed; z-index: 86; left: 50%; top: 42%; transform: translate(-50%, -50%); pointer-events: none; text-align: center; min-width: 240px; background: var(--band); color: var(--band-text); border: 2px solid var(--acc); border-radius: 22px; padding: 20px 28px 18px; box-shadow: 0 0 0 6px var(--acc-soft), 0 12px 50px rgba(0,0,0,.5); animation: bigin 2.1s cubic-bezier(.2,1.3,.4,1) forwards; }
+.bigreward b { display: block; font: 700 58px/1 var(--display); color: var(--acc); }
+.bigreward.word b { font-size: 40px; white-space: nowrap; }
+.bigreward span { display: block; font: 700 26px/1.1 var(--display); text-transform: uppercase; letter-spacing: .06em; margin-top: 6px; }
+.bigreward small { display: block; font-size: 16px; font-weight: 600; margin-top: 6px; color: #C9D1DB; }
+@keyframes bigin { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4) rotate(-6deg); } 16% { opacity: 1; transform: translate(-50%, -50%) scale(1.1) rotate(1deg); } 28% { transform: translate(-50%, -50%) scale(1) rotate(0); } 84% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%) scale(.96); } }
+.rankline .reach { display: inline-block; margin-top: 10px; padding: 3px 8px; border-radius: 999px; background: var(--acc); color: var(--on-acc); font: 700 13px/1 var(--display); letter-spacing: .06em; text-transform: uppercase; font-style: normal; animation: reachpulse 1.6s ease-in-out infinite; }
+@keyframes reachpulse { 50% { box-shadow: 0 0 0 5px var(--acc-soft); } }
 @media (prefers-reduced-motion: reduce) {
+  .rankline .reach { animation: none; }
   :where(button:not(:disabled)):active { transform: none; }
   button.spring,
   .irow.hit, .fpick.hit, .summary b.num.bump,
@@ -1440,7 +1457,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.51.2';
+var BUILT_AGAINST = '2.52.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -3457,10 +3474,260 @@ function shakeFood(meal, date, on) {
   if (!on) there.forEach(function (f) { state.foodLog = BeastCore.removeFood(state.foodLog, date, f.id); });
 }
 
+/* ── rewards (2.52.0) ──────────────────────────────────────────────────────
+   Chris, 2026-12-13: "We need to gamify the app as much as possible... tally
+   the regular points and do an extra bonus animation for anything ticked that
+   earns bonus points so they know", then "Build 1 and 2 and 4. I've been
+   wanting to do an ape growl." Nothing here changes a point: it shows the
+   points BeastCore already gives, as they are earned. DRAFT wording. */
+var REWARD_WORDING = {
+  onTime: 'on time', perfect: 'Perfect day', best: 'New best', reach: 'In reach today',
+  weekEyebrow: 'Perfect week', weekTitle: 'PERFECT WEEK!!', weekShout: 'Seven perfect days, bro', weekDone: 'Keep going',
+  streak: {
+    3: 'YO!! 3 perfect days in a row. That\u2019s how it starts.',
+    7: 'BRO!! 7 perfect days straight. A full week.',
+    14: 'Two weeks of perfect days, bro. This is who you are now.',
+    30: 'THIRTY DAYS!! That\u2019s not a streak anymore, bro. That\u2019s you.',
+    100: '100 DAYS, BRO!! Legend.'
+  },
+  sounds: 'Sounds', soundsText: 'A growl for the big moments and a pop for every tick.'
+};
+var STREAK_MARKS = [3, 7, 14, 30, 100];
+
+// Perfect days so far in the week holding `date`: every key item ticked on
+// the day. A day with no key items counts when it had something to do. A
+// week with no key items at all has no perfect week.
+function perfectDaysInWeek(date) {
+  var items = scored(), today = BeastCore.todayLocal(), n = 0, keyed = false;
+  BeastCore.getWeekDates(date).forEach(function (d) {
+    if (d > today) return;
+    var r = BeastCore.dayResult(items, state.log, d);
+    if (r.gate === 'closed') { n++; keyed = true; }
+    else if (r.gate === 'neutral' && r.scheduled) n++;
+  });
+  return keyed ? n : 0;
+}
+function rewardBefore(date) {
+  return { r: BeastCore.dayResult(scored(), state.log, date), week: perfectDaysInWeek(date) };
+}
+// What a tick just earned, split the way the rules page tells it: the item,
+// its on-time bonus, and the perfect-day bonus if it was the last key item.
+function rewardOf(it, date, before) {
+  var e = it && BeastCore.entryFor(state.log, it.id, date);
+  if (!before || !e || !e.done) return null;
+  var after = BeastCore.dayResult(scored(), state.log, date);
+  var gained = after.points - before.r.points;
+  if (gained <= 0) return null;
+  var perfect = Math.max(0, after.perfectBonus - before.r.perfectBonus);
+  var onTime = BeastCore.isOnTime(it, e, date) ? Math.min(BeastCore.POINTS.onTime, gained - perfect) : 0;
+  return { base: Math.max(0, gained - perfect - onTime), onTime: Math.max(0, onTime), perfect: perfect,
+    week: before.week < 7 && perfectDaysInWeek(date) === 7 };
+}
+
+/* Sound, made on the phone (no sound files): a pop for a tick, a two-note
+   chime for a bonus, and the ape growl for a big moment. Off with the
+   Sounds switch in Profile. An iPhone on silent stays silent. */
+var Sound = (function () {
+  var ctx = null, lastGrowl = 0;
+  function ac() {
+    try {
+      if (!ctx) { var C = window.AudioContext || window.webkitAudioContext; if (!C) return null; ctx = new C(); }
+      if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+      return ctx;
+    } catch (e) { return null; }
+  }
+  function note(c, out, freq, to, at, dur, type, vol) {
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, at);
+    if (to) o.frequency.exponentialRampToValueAtTime(to, at + dur);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(g); g.connect(out);
+    o.start(at); o.stop(at + dur + 0.05);
+  }
+  function popInto(c, out, t) { note(c, out, 520, 920, t, 0.09, 'sine', 0.22); }
+  function chimeInto(c, out, t) { note(c, out, 880, 0, t, 0.18, 'triangle', 0.2); note(c, out, 1320, 0, t + 0.09, 0.3, 'triangle', 0.2); }
+  function shaper(c, k) {
+    var s = c.createWaveShaper(), curve = new Float32Array(2048);
+    for (var i = 0; i < 2048; i++) curve[i] = Math.tanh((i / 1023.5 - 1) * k);
+    s.curve = curve; return s;
+  }
+  function noiseSrc(c, dur) {
+    var buf = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate), d = buf.getChannelData(0);
+    for (var k = 0; k < d.length; k++) d[k] = Math.random() * 2 - 1;
+    var n = c.createBufferSource(); n.buffer = buf; return n;
+  }
+  function voice(c, dest, type, pts, gain, t, dur) {
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(pts[0][1], t);
+    for (var i = 1; i < pts.length; i++) o.frequency.exponentialRampToValueAtTime(pts[i][1], t + pts[i][0]);
+    g.gain.value = gain; o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function flutter(c, target, t, dur, pts, depth) {
+    var f = c.createOscillator(), d = c.createGain();
+    f.frequency.setValueAtTime(pts[0][1], t);
+    for (var i = 1; i < pts.length; i++) f.frequency.linearRampToValueAtTime(pts[i][1], t + pts[i][0]);
+    d.gain.value = depth; f.connect(d); d.connect(target); f.start(t); f.stop(t + dur + 0.05);
+  }
+
+  // The deep growl: low, long and slow, felt in the chest.
+  function growlDeep(c, out, t) {
+    var dur = 1.9, sh = shaper(c, 6), lp = c.createBiquadFilter(), rat = c.createGain(), body = c.createGain();
+    lp.type = 'lowpass'; lp.Q.value = 4;
+    lp.frequency.setValueAtTime(260, t); lp.frequency.linearRampToValueAtTime(720, t + 0.55); lp.frequency.exponentialRampToValueAtTime(190, t + dur);
+    rat.gain.value = 0.6; flutter(c, rat.gain, t, dur, [[0, 17], [0.55, 24], [dur, 10]], 0.45);
+    body.gain.setValueAtTime(0.0001, t); body.gain.exponentialRampToValueAtTime(0.55, t + 0.2);
+    body.gain.linearRampToValueAtTime(0.7, t + 0.7); body.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    [[41, 1], [61.5, 0.6], [42.4, 0.8]].forEach(function (v) {
+      voice(c, sh, 'sawtooth', [[0, v[0] * 0.9], [0.55, v[0] * 1.3], [dur, v[0] * 0.68]], v[1] * 0.34, t, dur);
+    });
+    var n = noiseSrc(c, dur), bp = c.createBiquadFilter(), ng = c.createGain();
+    bp.type = 'bandpass'; bp.frequency.value = 420; bp.Q.value = 0.7; ng.gain.value = 0.32;
+    n.connect(bp); bp.connect(ng); ng.connect(sh); n.start(t); n.stop(t + dur);
+    sh.connect(lp); lp.connect(rat); rat.connect(body); body.connect(out);
+    var sub = c.createGain(); sub.gain.value = 0.35; sub.connect(body);
+    voice(c, sub, 'sine', [[0, 36], [0.55, 46], [dur, 30]], 1, t, dur);
+  }
+
+  // The ape growl Chris picked, 2026-12-13: five quick thumps on the chest,
+  // then the deep growl.
+  function growlChest(c, out, t) {
+    [0, 0.12, 0.24, 0.36, 0.48].forEach(function (at, i) {
+      var o = c.createOscillator(), g = c.createGain(), s = t + at;
+      o.type = 'sine'; o.frequency.setValueAtTime(120, s); o.frequency.exponentialRampToValueAtTime(48, s + 0.12);
+      g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(0.9 - i * 0.04, s + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, s + 0.2);
+      o.connect(g); g.connect(out); o.start(s); o.stop(s + 0.25);
+      var n = noiseSrc(c, 0.05), lp = c.createBiquadFilter(), ng = c.createGain();
+      lp.type = 'lowpass'; lp.frequency.value = 1000; ng.gain.setValueAtTime(0.5, s); ng.gain.exponentialRampToValueAtTime(0.0001, s + 0.04);
+      n.connect(lp); lp.connect(ng); ng.connect(out); n.start(s); n.stop(s + 0.05);
+    });
+    growlDeep(c, out, t + 0.68);
+  }
+  function growlInto(c, out, t) {
+    var level = c.createGain();
+    level.gain.value = 0.8;   // the beats and the growl peak a little over full scale
+    level.connect(out);
+    growlChest(c, level, t);
+  }
+  function play(fn) { var c = ac(); if (c) { try { fn(c, c.destination, c.currentTime); } catch (e) {} } }
+  return {
+    pop: function () { play(popInto); },
+    chime: function () { play(chimeInto); },
+    growl: function () {
+      var now = Date.now();
+      if (now - lastGrowl < 3000) return;   // two big moments at once growl once
+      lastGrowl = now;
+      play(growlInto);
+    },
+    popInto: popInto, chimeInto: chimeInto, growlInto: growlInto
+  };
+})();
+function soundOn() { return readPrefs().sound !== 'off'; }
+// One beat of feedback: the buzz always, the sound when Sounds is on.
+function cheer(kind) {
+  if (window.BeastNative && BeastNative.haptic) BeastNative.haptic(kind === 'tick' ? 'light' : kind === 'bonus' ? 'medium' : 'success');
+  if (!soundOn()) return;
+  if (kind === 'tick') Sound.pop(); else if (kind === 'bonus') Sound.chime(); else Sound.growl();
+}
+// The sounds and buzzes of a tick, in order, and the perfect week's screen.
+// These run with or without motion; the floating numbers are rewardShow's.
+function rewardNow(rw) {
+  if (!rw) return;
+  cheer('tick');
+  if (rw.onTime) setTimeout(function () { cheer('bonus'); }, 380);
+  if (rw.perfect) setTimeout(function () { cheer('big'); }, 820);
+  if (rw.week) setTimeout(showPerfectWeek, rw.perfect ? 2300 : 900);
+}
+function floatText(x, y, text, cls, delay) {
+  setTimeout(function () {
+    var el = document.createElement('div');
+    el.className = 'ptfloat' + (cls ? ' ' + cls : '');
+    el.textContent = text;
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    document.body.appendChild(el);
+    setTimeout(function () { el.remove(); }, 1300);
+  }, delay || 0);
+}
+// The big moments take turns: a tick that finishes a perfect day and sets a
+// new best shows one, then the other, never one over the other.
+var bigQueue = [], bigBusy = false;
+function bigReward(big, line, small, delay) {
+  setTimeout(function () { bigQueue.push([big, line, small]); bigNext(); }, delay || 0);
+}
+function bigNext() {
+  if (bigBusy || !bigQueue.length) return;
+  var m = bigQueue.shift();
+  bigBusy = true;
+  var el = document.createElement('div');
+  el.className = 'bigreward' + (/^\+?\d/.test(m[0]) ? '' : ' word');
+  el.setAttribute('role', 'status');
+  el.innerHTML = '<b>' + esc(m[0]) + '</b><span>' + esc(m[1]) + '</span>' + (m[2] ? '<small>' + esc(m[2]) + '</small>' : '');
+  document.body.appendChild(el);
+  setTimeout(function () { el.remove(); bigBusy = false; bigNext(); }, 2200);
+}
+// The floating points, from the right of the row that earned them, clear of
+// its words (or from the ring, when the row is not on the screen).
+function rewardShow(rw, at) {
+  if (!rw || !motionOK()) return;
+  var box = (at || document.querySelector('.summary .ring') || document.body).getBoundingClientRect();
+  var x = at ? Math.max(box.left + 90, box.right - 96) : box.left + box.width / 2, y = box.top + box.height / 2;
+  var W = REWARD_WORDING;
+  if (rw.base) floatText(x, y, '+' + rw.base, '', 0);
+  if (rw.onTime) floatText(x - 14, y + 4, '+' + rw.onTime + ' ' + W.onTime, 'bonus', 420);
+  if (rw.perfect) {
+    bigReward('+' + rw.perfect, W.perfect, '', 820);
+    setTimeout(function () { confetti(80); }, 820);
+  }
+}
+function showPerfectWeek() {
+  closeRankUp();
+  var W = REWARD_WORDING;
+  var box = document.createElement('div');
+  box.id = 'rankup';
+  box.className = 'rankup dayup';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', W.weekTitle + ' ' + W.weekShout);
+  box.innerHTML =
+    '<div class="art"><img src="icons/brofessor.png" alt="The Brofessor"></div>' +
+    '<div class="eyebrow">' + esc(W.weekEyebrow) + '</div>' +
+    '<h1>' + esc(W.weekTitle) + '</h1>' +
+    '<div class="shout">' + esc(W.weekShout) + '</div>' +
+    '<button class="btn" onclick="closeRankUp()">' + esc(W.weekDone) + '</button>';
+  document.body.appendChild(box);
+  cheer('big');
+  confetti(110);
+  setTimeout(function () { if (document.getElementById('rankup')) confetti(70); }, 900);
+}
+// A new best on a lift: the numbers saved beat every earlier day's.
+function liftBestBefore(it, date) {
+  if (!it || it.kind !== 'exercise') return null;
+  return BeastCore.liftBest(BeastCore.liftHistory(state.log, it).filter(function (h) { return h.date !== date; }));
+}
+function checkNewBest(it, date, before) {
+  if (!it || it.kind !== 'exercise' || !before) return;
+  var mine = BeastCore.liftHistory(state.log, it).filter(function (h) { return h.date === date; })[0];
+  if (!mine || BeastCore.liftBest([before, mine]) !== mine) return;
+  cheer('big');
+  if (motionOK()) { bigReward(REWARD_WORDING.best, it.name, liftLine(it, mine.values), 150); setTimeout(function () { confetti(70); }, 150); }
+  else toast(REWARD_WORDING.best + ': ' + it.name + ', ' + liftLine(it, mine.values));
+}
+function streakMoment(n) {
+  var fl = document.querySelector('.hflame svg');
+  if (fl && motionOK()) { fl.classList.add('lit'); fl.addEventListener('animationend', function () { fl.classList.remove('lit'); }); }
+  toast(REWARD_WORDING.streak[n]);
+  cheer('big');
+  confetti(90);
+}
+
 function toggleItem(id, date) {
   var it = findItem(id);
   if (!it || !canTick(date)) return;
   var was = BeastCore.isDone(state.log, id, date);
+  var before = was ? null : rewardBefore(date);
   var prev = BeastCore.entryFor(state.log, id, date);
   BeastCore.markDone(state.log, it, date, !was, prev && prev.values);
   // Unticking a meal takes its planned line out of the food log with it.
@@ -3472,8 +3739,10 @@ function toggleItem(id, date) {
   else if (BeastCore.isMeal(it)) shakeFollows(it, date, !was);
   save();
   if (remindersOn()) writeMirror();
+  var rw = was ? null : rewardOf(it, date, before);
+  rewardNow(rw);
   checkMilestones();
-  motionTick = { id: id, date: date, on: !was };
+  motionTick = { id: id, date: date, on: !was, reward: rw };
   holdSectionFor(id, date, !was);
   render();
 }
@@ -3591,7 +3860,7 @@ function motionSweep(el, prop, from, to, secs) {
   el.style[prop] = to;
 }
 function motionAfter(was, tick) {
-  if (!was || !motionOK() || !state || was.view !== motionView()) return;
+  if (!was || !motionOK() || !state || was.view !== motionView()) { if (tick && tick.reward) { rewardShow(tick.reward, null); tick.reward = null; } return; }
   var rings = motionAll('.ring circle + circle');
   if (rings.length === was.rings.length) rings.forEach(function (c, i) {
     var to = c.getAttribute('stroke-dashoffset'), from = was.rings[i];
@@ -3633,7 +3902,7 @@ function motionAfter(was, tick) {
     var tap = "toggleItem('" + tick.id + "','" + tick.date + "')";
     motionAll('.irow, .fpick').forEach(function (row) {
       var t = String(row.getAttribute('onclick') || '').indexOf(tap) !== -1 && row.querySelector('.tick');
-      if (t) { t.classList.add('pop'); row.classList.add('hit'); }
+      if (t) { t.classList.add('pop'); row.classList.add('hit'); if (tick.reward) { rewardShow(tick.reward, row); tick.reward = null; } }
     });
   }
 }
@@ -3724,12 +3993,16 @@ function saveWeight(id, date) {
   state.weightLog = state.weightLog || {};
   state.weightLog[date] = lb;
   if (date === BeastCore.todayLocal()) state.profile.weight = lb;
-  if (!BeastCore.isDone(state.log, id, date)) BeastCore.markDone(state.log, it, date, true);
+  var before = BeastCore.isDone(state.log, id, date) ? null : rewardBefore(date);
+  if (before) BeastCore.markDone(state.log, it, date, true);
   openWeight[date] = false;
   save();
   if (remindersOn()) writeMirror();
+  var rw = rewardOf(it, date, before);
+  rewardNow(rw);
   checkMilestones();
   toast('Saved');
+  if (rw) motionTick = { id: id, date: date, on: true, reward: rw };
   render();
 }
 
@@ -3741,6 +4014,7 @@ function saveAsPlanned(id, date) {
   var it = findItem(id), e = BeastCore.entryFor(state.log, id, date);
   if (!it || !e) return;
   var target = (it.detail && it.detail.target) || {};
+  var best = liftBestBefore(it, date);
   e.values = {};
   BeastCore.targetFields(it.detail.metric).forEach(function (f) {
     if (target[f.key] != null) e.values[f.key] = target[f.key];
@@ -3750,6 +4024,7 @@ function saveAsPlanned(id, date) {
   save();
   toast('Logged as planned');
   render();
+  checkNewBest(it, date, best);
 }
 
 function saveValues(id, date) {
@@ -3769,12 +4044,14 @@ function saveValues(id, date) {
     if (err) err.textContent = 'Enter what you did, or tap Did it as planned.';
     return;
   }
+  var it = findItem(id), best = liftBestBefore(it, date);
   e.values = typed;
   delete e.asPlanned;
   openValues[id] = false;
   save();
   toast('Saved');
   render();
+  checkNewBest(it, date, best);
 }
 
 function dismissNudge() {
@@ -4189,6 +4466,7 @@ function showRankUp(p) {
     '<div class="next">' + (next ? Math.max(0, next.points - p.points).toLocaleString() + esc(W.to) + esc(next.rank) : esc(W.top)) + '</div>' +
     '<button class="btn" onclick="closeRankUp()">' + esc(W.done) + '</button>';
   document.body.appendChild(box);
+  cheer('big');
   confetti(110);
   setTimeout(function () { if (document.getElementById('rankup')) confetti(70); }, 900);
 }
@@ -4235,6 +4513,7 @@ function showCompleteDay() {
     '<div class="shout">' + esc(W.shout) + '</div>' +
     '<button class="btn" onclick="closeRankUp()">' + esc(W.done) + '</button>';
   document.body.appendChild(box);
+  cheer('big');
   confetti(110);
   setTimeout(function () { if (document.getElementById('rankup')) confetti(70); }, 900);
 }
@@ -4244,10 +4523,10 @@ function checkMilestones() {
   // 'rank' and not the old 'lvl': a client already past Lil Bro when this
   // screen arrived sees it once for the rank they hold.
   var marks = [
-    { id: 'rank' + p.level.level, hit: p.level.level > 1, show: function () { showRankUp(p); } },
-    { id: 'streak7', hit: p.streak >= 7, msg: '7 day streak' },
-    { id: 'streak30', hit: p.streak >= 30, msg: '30 day streak' }
-  ];
+    { id: 'rank' + p.level.level, hit: p.level.level > 1, show: function () { showRankUp(p); } }
+  ].concat(STREAK_MARKS.map(function (n) {
+    return { id: 'streak' + n, hit: p.streak >= n && p.streak < n * 2, show: function () { streakMoment(n); } };
+  }));
   marks.forEach(function (m) {
     if (m.hit && state.seen.indexOf(m.id) === -1) {
       state.seen.push(m.id);
@@ -6269,6 +6548,7 @@ function render() {
   var tick = motionTick;
   motionTick = null;
   motionAfter(before, tick);
+  if (tick && tick.reward) rewardShow(tick.reward, null);
 }
 
 function renderNow() {
@@ -7197,6 +7477,16 @@ function openScore() {
     '<button class="btn line" style="margin-top:16px" onclick="openRanks()">' + esc(S.how) + '</button>' +
     sheetExit(S.back));
 }
+// The next rank can still be reached today: what is left to earn today
+// (every item still due, on time, and the key item bonus) covers the gap.
+function rankInReach(p, next, today) {
+  if (!next) return false;
+  var gap = next.points - p.points;
+  if (gap <= 0) return false;
+  var r = BeastCore.dayResult(scored(), state.log, today), P = BeastCore.POINTS;
+  var most = r.scheduled * (P.base + P.onTime) + r.scheduledCore * P.perfectDay;
+  return gap <= most - r.points;
+}
 function goalInCard() {
   var open = state.goals.filter(function (g) { return !g.completed; });
   if (!open.length) return '';
@@ -7349,7 +7639,8 @@ function todayTab() {
       '</div>' +
       '<button class="rankline" onclick="openScore()"><div class="rankrow"><b>' + esc(p.level.rank) + '</b><span>' +
         (next ? Math.max(0, next.points - p.points).toLocaleString() + ' to ' + esc(next.rank) : 'Top rank') +
-        icon('next') + '</span></div><div class="bar"><i style="width:' + Math.max(2, Math.min(100, pct)) + '%"></i></div></button>' +
+        icon('next') + '</span></div><div class="bar"><i style="width:' + Math.max(2, Math.min(100, pct)) + '%"></i></div>' +
+        (rankInReach(p, next, today) ? '<em class="reach">' + esc(REWARD_WORDING.reach) + '</em>' : '') + '</button>' +
       goalInCard() +
     '</div>';
 
@@ -9620,7 +9911,11 @@ function profileTab() {
     '<div class="field" style="margin-bottom:0"><label>Color</label><div class="swatches">' + ACCENTS.map(function (a) {
       return '<button class="swatch' + (accent === a[0] ? ' on' : '') + '" onclick="setPref(\'accent\',\'' + a[0] + '\')">' +
         '<i style="background:' + a[2] + '"></i>' + a[1] + '</button>';
-    }).join('') + '</div></div></div>';
+    }).join('') + '</div></div>' +
+    '<div class="field" style="margin:14px 0 0"><label>' + esc(REWARD_WORDING.sounds) + '</label><div class="seg">' +
+      [['on', 'On'], ['off', 'Off']].map(function (s) {
+        return '<button class="' + ((soundOn() ? 'on' : 'off') === s[0] ? 'on' : '') + '" onclick="setPref(\'sound\',\'' + s[0] + '\')">' + s[1] + '</button>';
+      }).join('') + '</div><div class="imeta" style="margin-top:6px">' + esc(REWARD_WORDING.soundsText) + '</div></div></div>';
 
   html += '<div class="card"><h3>Start over</h3>' +
     '<p class="imeta">Erases your plan and everything you have logged on this phone.</p>' +
