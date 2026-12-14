@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.51.1: Every button springs, and the food pages' buttons
+
+- **Press:** every button shrinks under a finger and springs back when let go (Chris: "Every button should be animated when you press it"). A press that redraws the screen, like the water buttons, springs the redrawn button. A button with its own animation keeps it; reduced motion turns it off.
+- **Add food footer:** Enter it yourself and Back no longer touch; Back is yellow (Chris). Every grey Back in the food pages is now yellow, replacing the older quiet-Back rule; Which meal keeps its quiet Back.
+- **Save above Back:** Save (or Add) is outlined in yellow and Back below it is solid yellow on Enter a food, adding a food, saving a meal and saving a recipe (Chris).
+- Tests: the press, the yellow Back, the outlined Save.
 ## 2.51.0: Week folds into Today, and a Workout tab
 
 Chris, 2026-12-13: "I would like to have an exercise tab", then option 2 from the mockups (fold Week into Today, Workout in its place, four tabs), the workout kept on both, and the tab to hold today's session, this week, coming up and the lift history, "any exercise they do not just lifting although it will be lifting focused".
