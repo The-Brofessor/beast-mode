@@ -1012,11 +1012,17 @@ nav button.navpop > :first-child { animation: navpop .42s ease-out; }
 /* Every button gives under a finger and springs back when let go (Chris,
    2026-12-13: "Every button should be animated when you press it"). The
    spring is a class, not :active alone, because most presses redraw the
-   screen and the button under the finger is replaced; see pressSpring. */
-:where(button:not(:disabled)) { transition: transform .12s ease-out; -webkit-tap-highlight-color: transparent; }
-:where(button:not(:disabled)):active { transform: scale(.94); }
-@keyframes btnspring { 0% { transform: scale(.92); } 55% { transform: scale(1.05); } 100% { transform: scale(1); } }
-button.spring { animation: btnspring .32s ease-out; }
+   screen and the button under the finger is replaced; see pressSpring.
+   Everything tappable presses the same way (Chris, 2026-12-14: "They should
+   all be uniform"): buttons, and the cards that act as buttons (the macros,
+   the score ring, a meal row). How far it gives is set per press from its
+   size (pressSize), so a full-width card and a small icon move about the
+   same distance; --press and --bulge fall back to the small-button values. */
+:where(button:not(:disabled), [role="button"], a[onclick]) { transition: transform .12s ease-out; -webkit-tap-highlight-color: transparent; }
+:where(a[onclick]) { display: inline-block; }
+:where(button:not(:disabled), [role="button"], a[onclick]):active { transform: scale(var(--press, .94)); }
+@keyframes btnspring { 0% { transform: scale(var(--press, .94)); } 55% { transform: scale(var(--bulge, 1.05)); } 100% { transform: scale(1); } }
+:where(button, [role="button"], a[onclick]).spring { animation: btnspring .32s ease-out; }
 /* Rewards (2.52.0): every point earned floats up from its tick, a bonus
    bursts in the accent, and a perfect day or a new best takes the middle of
    the screen for a moment. Drawn only where motion runs (see rewardShow). */
@@ -1035,8 +1041,8 @@ button.spring { animation: btnspring .32s ease-out; }
 @keyframes reachpulse { 50% { box-shadow: 0 0 0 5px var(--acc-soft); } }
 @media (prefers-reduced-motion: reduce) {
   .rankline .reach { animation: none; }
-  :where(button:not(:disabled)):active { transform: none; }
-  button.spring,
+  :where(button:not(:disabled), [role="button"], a[onclick]):active { transform: none; }
+  :where(button, [role="button"], a[onclick]).spring,
   .irow.hit, .fpick.hit, .summary b.num.bump,
   .tick.pop, .group-label.justdone b, .group-label.justdone span.complete, #root > .wrap.tabin, nav button.navpop > :first-child,
   .macros b.bump, .water b.bump, .rankrow span.bump, .fmeal.justdone, .hflame svg, .hflame:not(.cold) svg, .hflame.warm svg, .hflame.hot svg, .hflame svg.lit { animation: none; }
@@ -1485,7 +1491,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.53.0';
+var BUILT_AGAINST = '2.53.1';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -4211,19 +4217,34 @@ var ARROW_R = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" strok
 // screen, so once the tap's own work is done this finds the button again,
 // the same one or its redrawn twin (same onclick and words), and springs it.
 // A button already running its own animation (a tick, a tab) keeps that one.
+var PRESSABLE = 'button, [role="button"], a[onclick]';
+function pressable(t) {
+  var b = t && t.closest ? t.closest(PRESSABLE) : null;
+  return b && !b.disabled ? b : null;
+}
+// How far a press gives: about 6 px off each side, whatever the size, kept
+// between 3% and 8%; the spring overshoots by half as much.
+function pressSize(el) {
+  var r = el.getBoundingClientRect(), big = Math.max(r.width, r.height) || 44;
+  var give = Math.min(0.08, Math.max(0.03, 12 / big));
+  el.style.setProperty('--press', (1 - give).toFixed(3));
+  el.style.setProperty('--bulge', (1 + give / 2).toFixed(3));
+}
+document.addEventListener('pointerdown', function (e) { var b = pressable(e.target); if (b) pressSize(b); }, true);
 function pressSpring(e) {
-  var b = e.target && e.target.closest ? e.target.closest('button') : null;
-  if (!b || b.disabled) return;
+  var b = pressable(e.target);
+  if (!b) return;
   var oc = b.getAttribute('onclick'), words = b.textContent;
   setTimeout(function () {
     var el = b.isConnected ? b : null;
     if (!el && oc) {
-      var twins = document.querySelectorAll('button[onclick]');
+      var twins = document.querySelectorAll('[onclick]');
       for (var i = 0; i < twins.length && !el; i++) if (twins[i].getAttribute('onclick') === oc && twins[i].textContent === words) el = twins[i];
     }
     if (!el) return;
     var running = getComputedStyle(el).animationName;
     if (running && running !== 'none' && running !== 'btnspring') return;
+    pressSize(el);
     el.classList.remove('spring');
     void el.offsetWidth;
     el.classList.add('spring');
@@ -8380,7 +8401,7 @@ function foodTab() {
             ? '<button class="mtick" aria-label="' + attr(label) + '" onclick="tickMeal(\'' + attr(it.id) + '\')">' + icon('check') + '</button>'
             : '<span class="mtick" aria-hidden="true">' + icon('check') + '</span>')
           : '') +
-        '<div class="mhit" onclick="' + rowAct + '">' +
+        '<div class="mhit" role="button" tabindex="0" onclick="' + rowAct + '" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();this.click();}">' +
           '<span class="mname">' + esc(it.group || it.name) + '</span>' +
           '<span class="mate">' + mateInner + '</span>' +
           (shown ? '<span class="mlogged">' + esc(W.mealLogged) + '</span>' : '') +
@@ -10023,7 +10044,7 @@ function weekParts() {
       if (d > today) return '<td><div class="cell future"></div></td>';
       var done = BeastCore.isDone(state.log, it.id, d);
       if (!canTick(d)) return '<td><div class="cell' + (done ? ' done' : '') + '">' + icon('check') + '</div></td>';
-      return '<td><div class="cell' + (done ? ' done' : '') + '" onclick="toggleItem(\'' +
+      return '<td><div class="cell' + (done ? ' done' : '') + '" role="button" onclick="toggleItem(\'' +
         attr(it.id) + '\',\'' + attr(d) + '\')">' + icon('check') + '</div></td>';
     }).join('');
     return '<tr><td class="nm">' + esc(it.name) +

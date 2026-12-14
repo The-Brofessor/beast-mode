@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.53.1: One press for everything tappable
+
+Chris, 2026-12-14: "Is every button that's clickable animated with the same level of animation? They should all be uniform ... Clicking on the macros in the today tab brings up the food tab so they should be animated."
+
+- **Everything tappable presses:** the press and spring reached only `<button>`. Cards that act as buttons (the macros card on Today, the score ring and figures, Food meal rows, the week grid's cells) now press and spring too. The meal row and grid cell say `role="button"`; the meal row takes Enter and Space.
+- **The same distance:** the give is set per press from the element's size (`pressSize`): 3% for a full-width card, up to 8% for a small icon, so they move about the same.
+- Tests: no div or span gets a tap without `role="button"`; the give by size.
 ## 2.53.0: Badges and the recap
 
 Chris, 2026-12-14: part 3 of the gamification ideas, "Badges and recap". The weekly challenge waits on his call about its points and who sets it.
