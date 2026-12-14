@@ -4349,6 +4349,34 @@ test('Workout tab: today\'s session ticks like Today, a tile a day, what\'s comi
   assert.strictEqual(A.BeastCore.isDone(A.T.saved().log, 'zz-sq', TODAY), true);
 });
 
+test('a finished section plays the power-up as it folds, and only the last tick does', async () => {
+  // Chris, 2026-12-14: "It should play a sound when the section collapses when it's completed."
+  const A = await open('mid');
+  const r = JSON.parse(A.T.run(`(function () {
+    var T = BeastCore.todayLocal(), heard = [];
+    ['zz-a', 'zz-b'].forEach(function (id) { state.items.push(BeastCore.normalizeItem({ id: id, kind: 'exercise', name: 'Test lift ' + id, freq: 'daily', detail: { metric: 'sets_reps', target: { sets: 3, reps: 8 } } })); });
+    var g = BeastCore.dayLayout(state.items, T, {}).filter(function (x) { return x.items.some(function (it) { return it.id === 'zz-a'; }); })[0];
+    var owed = g.items.filter(function (it) { return !it.optional; });
+    owed.forEach(function (it) { delete state.log[BeastCore.logKey(it.id, T)]; });
+    var keep = { pop: Sound.pop, chime: Sound.chime, growl: Sound.growl, levelUp: Sound.levelUp, motion: motionOK };
+    Sound.pop = function () { heard.push('pop'); }; Sound.chime = function () { heard.push('chime'); };
+    Sound.growl = function () { heard.push('growl'); }; Sound.levelUp = function () { heard.push('levelUp'); };
+    motionOK = function () { return false; };   // reduced motion: shuts, and sounds, at once
+    toggleItem(owed[0].id, T);
+    var first = heard.slice();
+    owed.slice(1, -1).forEach(function (it) { state.log[BeastCore.logKey(it.id, T)] = { done: true, at: Date.now() }; });
+    heard.length = 0; toggleItem(owed[owed.length - 1].id, T);
+    var last = heard.slice();
+    Sound.pop = keep.pop; Sound.chime = keep.chime; Sound.growl = keep.growl; Sound.levelUp = keep.levelUp; motionOK = keep.motion;
+    return JSON.stringify({ first: first, last: last });
+  })()`));
+  assert.ok(!r.first.includes('levelUp'), 'a tick that leaves sets to do: no power-up');
+  assert.ok(r.last.includes('levelUp'), 'the tick that finishes the section: the power-up (' + r.last.join(', ') + ')');
+  const fold = A.T.run('foldHeldSection.toString()');
+  assert.match(fold, /cheer\('section'\)/, 'with motion it plays as the section folds');
+  assert.match(A.T.run('Sound.levelUp.toString()'), /lastGrowl < 2500/, 'a perfect day\'s growl is not talked over');
+});
+
 test('Workout tab: the finished workout shuts with "Section complete", and a tap opens it', async () => {
   // Chris, 2026-12-14: "The workout should collapse when complete on the workout tab."
   const A = await open('mid');

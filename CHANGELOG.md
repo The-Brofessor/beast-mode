@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.53.3: A power-up when a section is finished
+
+Chris, 2026-12-14: "It should play a sound when the section collapses when it's completed. Like the sound when Mario gets bigger in Mario Brothers."
+
+- **Our own power-up** (`levelUpInto`, `Sound.levelUp`): a quick run up a major chord over two octaves, square over triangle, the top note held with a shimmer. Not the game's sound, which is Nintendo's.
+- **When:** the tick that finishes a section, as it folds (`foldHeldSection`), on Today and the Workout tab; at once with reduced motion. `cheer('section')` gives a medium buzz with it. Quiet when Sounds is off or the phone is on silent, and skipped within 2.5 s of a perfect day's growl.
+- Test: no power-up for a tick that leaves sets to do; the power-up for the one that finishes the section.
+
 ## 2.53.2: A buzz on every press, and the finished workout folds
 
 Chris, 2026-12-14: "There are no haptics on the water buttons. There should be haptics and animation on anything press able."

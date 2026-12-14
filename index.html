@@ -1491,7 +1491,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.53.2';
+var BUILT_AGAINST = '2.53.3';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -3583,6 +3583,19 @@ var Sound = (function () {
   }
   function popInto(c, out, t) { note(c, out, 520, 920, t, 0.09, 'sine', 0.22); }
   function chimeInto(c, out, t) { note(c, out, 880, 0, t, 0.18, 'triangle', 0.2); note(c, out, 1320, 0, t + 0.09, 0.3, 'triangle', 0.2); }
+  // A section finished (Chris, 2026-12-14: like a power-up when it folds).
+  // Our own: a quick run up a major chord over two octaves, a bright square
+  // lead with a soft triangle under it, the top note held and shimmering.
+  var LEVEL_UP = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568, 2093];
+  function levelUpInto(c, out, t) {
+    LEVEL_UP.forEach(function (f, i) {
+      var at = t + i * 0.055, last = i === LEVEL_UP.length - 1, dur = last ? 0.42 : 0.09;
+      note(c, out, f, 0, at, dur, 'square', 0.1);
+      note(c, out, f / 2, 0, at, dur, 'triangle', 0.16);
+    });
+    var top = t + (LEVEL_UP.length - 1) * 0.055;
+    note(c, out, 2093 * 1.5, 0, top + 0.06, 0.35, 'sine', 0.07);
+  }
   function shaper(c, k) {
     var s = c.createWaveShaper(), curve = new Float32Array(2048);
     for (var i = 0; i < 2048; i++) curve[i] = Math.tanh((i / 1023.5 - 1) * k);
@@ -3656,7 +3669,11 @@ var Sound = (function () {
       lastGrowl = now;
       play(growlInto);
     },
-    popInto: popInto, chimeInto: chimeInto, growlInto: growlInto
+    levelUp: function () {
+      if (Date.now() - lastGrowl < 2500) return;   // a perfect day's growl is the bigger moment
+      play(levelUpInto);
+    },
+    popInto: popInto, chimeInto: chimeInto, growlInto: growlInto, levelUpInto: levelUpInto
   };
 })();
 function soundOn() { return readPrefs().sound !== 'off'; }
@@ -3666,9 +3683,9 @@ function buzz(kind) { if (window.BeastNative && BeastNative.haptic) BeastNative.
 var pressBuzzAt = 0;
 // One beat of feedback: the buzz always, the sound when Sounds is on.
 function cheer(kind) {
-  if (!(kind === 'tick' && Date.now() - pressBuzzAt < 150)) buzz(kind === 'tick' ? 'light' : kind === 'bonus' ? 'medium' : 'success');
+  if (!(kind === 'tick' && Date.now() - pressBuzzAt < 150)) buzz(kind === 'tick' ? 'light' : kind === 'bonus' || kind === 'section' ? 'medium' : 'success');
   if (!soundOn()) return;
-  if (kind === 'tick') Sound.pop(); else if (kind === 'bonus') Sound.chime(); else Sound.growl();
+  if (kind === 'tick') Sound.pop(); else if (kind === 'bonus') Sound.chime(); else if (kind === 'section') Sound.levelUp(); else Sound.growl();
 }
 // The sounds and buzzes of a tick, in order, and the perfect week's screen.
 // These run with or without motion; the floating numbers are rewardShow's.
@@ -3808,9 +3825,11 @@ function finishedSectionOf(id, date) {
 }
 function holdSectionFor(id, date, on) {
   dropSectionHold();
-  if (!on || !motionOK()) return;
+  if (!on) return;
   var key = finishedSectionOf(id, date);
   if (key === null || openedDone[date + '|' + key]) return;
+  // With reduced motion it shuts at once, so the sound comes at once.
+  if (!motionOK()) { cheer('section'); return; }
   sectionHold = { k: date + '|' + key, t: setTimeout(foldHeldSection, SECTION_HOLD_MS) };
 }
 // Folds the held section shut in place, to what the next redraw would draw.
@@ -3818,6 +3837,7 @@ function foldHeldSection() {
   sectionHold = null;
   var head = document.querySelector('button.group-label.held');
   if (!head) return;
+  cheer('section');   // the power-up as it folds
   // The section's own "Completed on time" button (two or more late ticks)
   // sits between the header and the list, and goes with the fold. Looking
   // only at the next element found that button, so a section finished late
