@@ -1196,6 +1196,34 @@ button.group-label.complete.late b::before { background: var(--warn); }
 .scorerank .bar { background: var(--bg); }
 .scorerows { margin-top: 12px; }
 .scoreworth { font-size: 15px; color: var(--text2); margin: -2px 2px 14px; line-height: 1.45; }
+/* The badge shelf (2.53.0): earned medals lit, the rest in grey. */
+.scoreshelf { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.shelfhead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+.shelfhead span { font: 700 20px/1 var(--display); text-transform: uppercase; letter-spacing: .03em; }
+.shelfhead b { font: 700 17px/1 var(--display); color: var(--acc-ink); letter-spacing: .03em; }
+.shelf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.ach { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; padding: 12px 4px 10px; border-radius: 14px; background: var(--surface2); }
+.ach .medal { width: 56px; height: 56px; margin-bottom: 4px; opacity: .45; }
+.ach b { font-size: 14px; line-height: 1.2; font-weight: 700; color: var(--text2); }
+.ach small { font-size: 13px; color: var(--text3); }
+.ach.on { background: var(--acc-soft); box-shadow: inset 0 0 0 1px var(--acc); }
+.ach.on .medal { opacity: 1; }
+.ach.on b { color: var(--text); }
+.ach.on small { color: var(--acc-ink); font-weight: 600; }
+/* The recap when the day is sent (2.53.0). */
+.recap .macros { margin: 12px 0 6px; }
+.recap .rline { font-size: 16px; color: var(--text); margin: 12px 2px 4px; line-height: 1.45; }
+.recap .rbadges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.recap .rbadges .st { display: inline-flex; align-items: center; gap: 8px; padding: 4px 14px 4px 4px; border-radius: 999px; background: var(--acc-soft); border: 1px solid var(--acc); font-weight: 600; font-size: 15px; }
+.recap .rbadges .medal { width: 30px; height: 30px; }
+.rankup .recap { width: 100%; max-width: 320px; margin-top: 22px; color: var(--band-text); }
+.rankup .recap .nutrow { color: var(--band-text); border-color: rgba(255,255,255,.14); }
+.rankup .recap + .btn { margin-top: 26px; }
+.rankup.withrecap { justify-content: safe center; overflow-y: auto; }
+.rankup.withrecap .art { width: 128px; height: 128px; margin-bottom: 20px; flex: none; }
+.rankup.withrecap h1 { font-size: 56px; }
+.rankup .recap .macros > div { background: rgba(255,255,255,.07); }
+.rankup .recap .macros span, .rankup .recap .macros small { color: #A7AFBA; }
 .summary .toward { grid-column: 1 / -1; margin: 0; padding: 14px 0 0; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
 .summary .toward .i { width: 15px; height: 15px; flex: none; color: var(--acc-ink); stroke-width: 2.6; }
 .prompt .txt b { font: 700 20px/1.1 var(--display); letter-spacing: .01em; margin-bottom: 4px; }
@@ -1457,7 +1485,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.52.0';
+var BUILT_AGAINST = '2.53.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -4499,18 +4527,74 @@ function maybeCompleteDay() {
   save();
   showCompleteDay();
 }
+/* The recap when the day is sent (Chris, 2026-12-14: "Badges and recap"):
+   the day's points split the way the rules page tells them, the streak, any
+   badge earned today, and what tomorrow holds. On every send, not only a
+   complete day; a short day gets a warm line, never a scolding. DRAFT. */
+var RECAP_WORDING = {
+  pointsToday: 'Points today', streak: 'Day streak', done: 'Items done', of: 'of ',
+  base: 'Items ticked', onTime: 'On-time bonus', perfect: 'Perfect-day bonus', pts: ' points',
+  badges: 'Badges earned today',
+  good: 'YO!! Every item done. Solid day, bro.',
+  short: 'Hey bro, every tick counts. Run it back tomorrow.',
+  tomorrow: function (n, lift, lifter) {
+    return 'Tomorrow: ' + n + (n === 1 ? ' item' : ' items') +
+      (lift ? ', with a workout.' : lifter ? ', no workout.' : '.');
+  }
+};
+function recapFacts(date) {
+  var items = scored(), P = BeastCore.POINTS;
+  var r = BeastCore.dayResult(items, state.log, date), onTime = 0;
+  items.forEach(function (it) {
+    if (!BeastCore.isAvailable(it, date)) return;
+    var e = BeastCore.entryFor(state.log, it.id, date);
+    if (e && e.done && BeastCore.isOnTime(it, e, date)) onTime++;
+  });
+  var next = BeastCore.addDays(date, 1);
+  var due = BeastCore.scheduledOn(state.items, next);
+  var kept = state.badges || {};
+  return {
+    r: r, base: r.completed * P.base, onTime: onTime * P.onTime, perfect: r.perfectBonus,
+    // The streak joins today once today is complete, as it will read tomorrow.
+    streak: progress().streak + (r.gate === 'closed' ? 1 : 0),
+    badges: BADGE_ORDER.filter(function (id) { return kept[id] === date; }),
+    tomorrow: due.length,
+    lift: due.some(function (it) { return it.kind === 'exercise'; }),
+    lifter: state.items.some(function (it) { return it.kind === 'exercise'; })
+  };
+}
+function recapHtml(date, quiet) {
+  var W = RECAP_WORDING, f = recapFacts(date);
+  var n = function (v) { return Number(v || 0).toLocaleString(); };
+  var sq = function (big, label, small) { return '<div><b>' + big + '</b><span>' + esc(label) + '</span>' + (small ? '<small>' + esc(small) + '</small>' : '') + '</div>'; };
+  var row = function (label, v) { return '<div class="nutrow"><span>' + esc(label) + '</span><b>+' + n(v) + esc(W.pts) + '</b></div>'; };
+  var good = f.r.completed >= f.r.scheduled;
+  return '<div class="recap">' +
+    '<div class="macros scoresq">' + sq(n(f.r.points), W.pointsToday) + sq(n(f.streak), W.streak) +
+      sq(n(f.r.completed), W.done, f.r.scheduled ? W.of + n(f.r.scheduled) : '') + '</div>' +
+    (f.r.points ? '<div class="scorerows">' + row(W.base, f.base) + (f.onTime ? row(W.onTime, f.onTime) : '') +
+      (f.perfect ? row(W.perfect, f.perfect) : '') + '</div>' : '') +
+    (f.badges.length ? '<div class="rbadges" aria-label="' + attr(W.badges) + '">' + f.badges.map(function (id) {
+      return '<span class="st">' + badgeMedal(id, true) + esc(BADGE_WORDING.list[id].title) + '</span>';
+    }).join('') + '</div>' : '') +
+    (quiet ? '' : '<p class="rline">' + esc(good ? W.good : W.short) + '</p>') +
+    (f.tomorrow ? '<p class="rline">' + esc(W.tomorrow(f.tomorrow, f.lift, f.lifter)) + '</p>' : '') +
+    '</div>';
+}
+
 function showCompleteDay() {
   closeRankUp();
   var W = COMPLETE_WORDING;
   var box = document.createElement('div');
   box.id = 'rankup';
-  box.className = 'rankup dayup';
+  box.className = 'rankup dayup withrecap';
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-label', W.title + ' ' + W.shout);
   box.innerHTML =
     '<div class="art"><img src="icons/brofessor.png" alt="The Brofessor"></div>' +
     '<h1>' + esc(W.title) + '</h1>' +
     '<div class="shout">' + esc(W.shout) + '</div>' +
+    recapHtml(BeastCore.todayLocal(), true) +
     '<button class="btn" onclick="closeRankUp()">' + esc(W.done) + '</button>';
   document.body.appendChild(box);
   cheer('big');
@@ -4536,6 +4620,135 @@ function checkMilestones() {
       confetti();
     }
   });
+  checkBadges();
+}
+
+/* ── badges ────────────────────────────────────────────────────────────────
+   Things to chase (Chris, 2026-12-14: "Badges and recap"). Worth no points,
+   so ranks and the dashboard's totals stay as they are. Each is worked out
+   from the log, and kept once earned (state.badges: { id: date }), so a
+   badge never goes away and food days dropped after 35 days still count.
+   A phone that first sees badges gets the ones its history already earned
+   quietly; only a badge earned from then on is celebrated. DRAFT wording. */
+var BADGE_WORDING = {
+  heading: 'Badges', earned: 'Badge earned', locked: 'Not yet', of: ' of ',
+  list: {
+    perfect1:   { title: 'First perfect day', text: 'Every key item ticked in one day' },
+    ontime1:    { title: 'On time all day',   text: 'Every item ticked on time in one day' },
+    workouts10: { title: '10 workouts',       text: 'A workout ticked on 10 days' },
+    workouts50: { title: '50 workouts',       text: 'A workout ticked on 50 days' },
+    workouts100:{ title: '100 workouts',      text: 'A workout ticked on 100 days' },
+    weighins30: { title: '30 weigh-ins',      text: 'Your weight saved on 30 days' },
+    food7:      { title: 'Food week',         text: 'Food logged 7 days in a row' },
+    best1:      { title: 'First new best',    text: 'Beat your best on a lift' },
+    week1:      { title: 'Perfect week',      text: '7 perfect days in one week' }
+  }
+};
+var BADGE_ORDER = ['perfect1', 'ontime1', 'best1', 'workouts10', 'workouts50', 'workouts100', 'weighins30', 'food7', 'week1'];
+
+// Every badge the log has earned, with the day each was first earned:
+// { id: 'YYYY-MM-DD' }. Days run from the plan's start to today.
+function badgesEarned() {
+  var items = scored(), today = BeastCore.todayLocal(), out = {};
+  var start = BeastCore.programStart(items);
+  var put = function (id, d) { if (!out[id] || d < out[id]) out[id] = d; };
+  if (start) {
+    var workouts = 0, P = BeastCore.POINTS;
+    var lifts = items.filter(function (it) { return it.kind === 'exercise'; });
+    for (var d = start; d <= today; d = BeastCore.addDays(d, 1)) {
+      var r = BeastCore.dayResult(items, state.log, d);
+      if (r.gate === 'closed') put('perfect1', d);
+      // On time all day: everything due was ticked, every tick on time, on a
+      // day where at least one item had a time to beat.
+      var due = BeastCore.scheduledOn(items, d);
+      if (due.some(function (it) { return it.dueBy; }) && due.every(function (it) {
+        var e = BeastCore.entryFor(state.log, it.id, d);
+        return e && e.done && BeastCore.isOnTime(it, e, d);
+      })) put('ontime1', d);
+      if (lifts.some(function (it) { var e = BeastCore.entryFor(state.log, it.id, d); return e && e.done; })) {
+        workouts++;
+        if (workouts === 10) put('workouts10', d);
+        if (workouts === 50) put('workouts50', d);
+        if (workouts === 100) put('workouts100', d);
+      }
+      // A perfect week is judged on its Sunday.
+      var wk = BeastCore.getWeekDates(d);
+      if (d === wk[6] && perfectDaysInWeek(d) === 7) put('week1', d);
+    }
+    // A new best: a lift that beat every earlier day of the same lift.
+    lifts.forEach(function (it) {
+      var h = BeastCore.liftHistory(state.log, it).slice().reverse();   // oldest first
+      for (var i = 1; i < h.length; i++) {
+        var before = BeastCore.liftBest(h.slice(0, i));
+        if (before && BeastCore.liftBest([before, h[i]]) === h[i] && JSON.stringify(before.values) !== JSON.stringify(h[i].values)) { put('best1', h[i].date); break; }
+      }
+    });
+  }
+  var weighs = Object.keys(state.weightLog || {}).filter(function (k) {
+    return k <= today && BeastCore.validWeight(state.weightLog[k]) !== null;
+  }).sort();
+  if (weighs.length >= 30) put('weighins30', weighs[29]);
+  var fed = Object.keys(state.foodLog || {}).filter(function (k) {
+    return k <= today && BeastCore.dayFoods(state.foodLog, k).length;
+  }).sort(), run = 0;
+  for (var i = 0; i < fed.length; i++) {
+    run = i && fed[i] === BeastCore.addDays(fed[i - 1], 1) ? run + 1 : 1;
+    if (run === 7) { put('food7', fed[i]); break; }
+  }
+  return out;
+}
+
+// Keeps what is earned, and celebrates a badge earned since the phone first
+// had badges. Returns the ids just earned.
+function checkBadges() {
+  if (!state || state.waiting || !state.items) return [];
+  var got = badgesEarned(), kept = state.badges || {}, fresh = [];
+  var first = !state.badgesSince;
+  Object.keys(got).forEach(function (id) {
+    if (kept[id]) return;
+    kept[id] = got[id];
+    if (!first) fresh.push(id);
+  });
+  if (first) state.badgesSince = BeastCore.todayLocal();
+  if (first || fresh.length) { state.badges = kept; save(); }
+  fresh.forEach(function (id, i) { celebrateBadge(id, i * 400); });
+  return fresh;
+}
+function celebrateBadge(id, delay) {
+  var b = BADGE_WORDING.list[id];
+  if (!b) return;
+  setTimeout(function () { cheer('big'); }, delay || 0);
+  if (motionOK()) { bigReward(BADGE_WORDING.earned, b.title, b.text, delay); setTimeout(function () { confetti(70); }, delay || 0); }
+  else setTimeout(function () { toast(BADGE_WORDING.earned + ': ' + b.title); }, delay || 0);
+}
+
+// The badge's picture: the medal's family, with a mark of its own. A badge
+// not yet earned is the same medal in grey.
+function badgeMedal(id, on) {
+  var B = BADGE, c = on ? B.ember : B.grey, ring = on ? B.volt : B.grey;
+  var num = { workouts10: '10', workouts50: '50', workouts100: '100', weighins30: '30', food7: '7', week1: '7' }[id];
+  var mark = num
+    ? '<text x="32" y="' + (num.length > 2 ? 39 : 41) + '" text-anchor="middle" font-family="Barlow Condensed, Inter, sans-serif" font-weight="700" font-size="' + (num.length > 2 ? 21 : 26) + '" fill="' + c + '">' + num + '</text>'
+    : id === 'perfect1'
+    ? '<path d="M32 19.5l3.8 7.8 8.6 1.2-6.2 6 1.5 8.5L32 39l-7.7 4 1.5-8.5-6.2-6 8.6-1.2Z" fill="' + c + '"/>'
+    : id === 'ontime1'
+    ? '<circle cx="32" cy="32" r="11" fill="none" stroke="' + c + '" stroke-width="3"/><path d="M32 25.5V32l4.5 3" fill="none" stroke="' + c + '" stroke-width="3" stroke-linecap="round"/>'
+    : '<path d="M32 21v22M23.5 29.5 32 21l8.5 8.5" fill="none" stroke="' + c + '" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>';
+  return '<svg class="medal" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="' + B.dark + '" stroke="' + ring + '" stroke-width="3"/>' +
+    '<circle cx="32" cy="32" r="22" fill="none" stroke="' + ring + '" stroke-width="1.2" stroke-dasharray="2 3"/>' + mark + '</svg>';
+}
+
+// The shelf: every badge, earned ones lit with the day, the rest in grey.
+function badgeShelf() {
+  var kept = (state && state.badges) || {}, W = BADGE_WORDING;
+  var short = function (d) { return BeastCore.localToDate(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+  var n = BADGE_ORDER.filter(function (id) { return kept[id]; }).length;
+  return '<div class="shelfhead"><span>' + esc(W.heading) + '</span><b>' + n + esc(W.of) + BADGE_ORDER.length + '</b></div>' +
+    '<div class="shelf">' + BADGE_ORDER.map(function (id) {
+      var b = W.list[id], on = !!kept[id];
+      return '<div class="ach' + (on ? ' on' : '') + '" title="' + attr(b.text) + '">' + badgeMedal(id, on) +
+        '<b>' + esc(b.title) + '</b><small>' + esc(on ? short(kept[id]) : W.locked) + '</small></div>';
+    }).join('') + '</div>';
 }
 
 /* ── send my day ───────────────────────────────────────────────────────── */
@@ -4611,6 +4824,7 @@ function sendDay() {
   showSheet(
     '<h2 style="font-size:20px;margin-bottom:4px">Ready to send</h2>' +
     '<p class="imeta">Tap one of these and it goes straight to your coach.</p>' +
+    recapHtml(today) +
     '<button class="btn" onclick="location.href=' +
       jsq('sms:?&body=' + encodeURIComponent(msg)) + '">Text it</button>' +
     '<button class="btn sec" onclick="shareDay(' + jsq(msg) + ')">Share</button>' +
@@ -4659,6 +4873,7 @@ async function postDay(report, code) {
     showSheet(
       '<h2 style="font-size:20px;margin-bottom:4px">' + W.sentTitle + '</h2>' +
       '<p class="imeta">' + W.sentText + '</p>' +
+      recapHtml(report.date) +
       sheetExit('Done'));
     return;
   }
@@ -7474,6 +7689,7 @@ function openScore() {
       (f.avg !== null ? row(S.avg, n(f.avg) + ' ' + S.pts) : '') +
       (f.lastWeek !== null ? row(S.lastWeek, n(f.lastWeek) + ' ' + S.pts) : '') +
     '</div>' +
+    '<div class="scoreshelf">' + badgeShelf() + '</div>' +
     '<button class="btn line" style="margin-top:16px" onclick="openRanks()">' + esc(S.how) + '</button>' +
     sheetExit(S.back));
 }
@@ -9866,7 +10082,8 @@ function profileTab() {
   var stRow = startsRow(currentStarts());
   var html = '<div class="shead phead"><button class="back" aria-label="Back" onclick="go(profileFrom)">' + icon('prev') + '</button>' +
     '<div class="stitle">Profile</div></div>' +
-    (stRow ? '<div class="card"><h3>' + esc(BeastCore.STARTS_WORDING.heading) + '</h3>' + stRow.replace('class="starts"', 'class="starts" style="justify-content:flex-start"') + '</div>' : '') +
+    '<div class="card">' + badgeShelf() +
+      (stRow ? stRow.replace('class="starts"', 'class="starts" style="justify-content:flex-start;margin-top:14px"') : '') + '</div>' +
     '<div class="card"><h3>How your plan works</h3>' +
       '<p class="imeta" style="margin-bottom:10px">What to do each day, how your plan changes, and how you’ll know it’s working.</p>' +
       '<button class="btn sec" onclick="howOpen()">Show me</button></div>' +
