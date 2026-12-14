@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.53.2: A buzz on every press, and the finished workout folds
+
+Chris, 2026-12-14: "There are no haptics on the water buttons. There should be haptics and animation on anything press able."
+
+- **Every press buzzes:** the buzz came only from ticks and big moments (`cheer`). Now every press of anything tappable (`pressSpring`) gives a light buzz first: water, tabs, sheets, cards, everything.
+- **Never twice:** a tick made by a press skips its own light buzz, so it is still one. A bonus or a badge from the same press still buzzes after it. A disabled button gives nothing.
+- Test: water, tick, big moment, tick without a press, disabled.
+- **The finished workout folds on the Workout tab** (Chris, 2026-12-14: "The workout should collapse when complete on the workout tab."): today's session is now drawn as the same section Today uses (`sectionHtml`, split out of `itemList`): its name on the header, "N of M" while sets are left, then held open a moment and shut with "Section complete". A tap opens it. Opening or shutting it on one tab does the same on the other.
+- Test: the workout shuts once every set is ticked, and a tap opens it.
+
 ## 2.53.1: One press for everything tappable
 
 Chris, 2026-12-14: "Is every button that's clickable animated with the same level of animation? They should all be uniform ... Clicking on the macros in the today tab brings up the food tab so they should be animated."

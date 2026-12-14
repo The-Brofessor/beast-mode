@@ -1491,7 +1491,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.53.1';
+var BUILT_AGAINST = '2.53.2';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -3660,9 +3660,13 @@ var Sound = (function () {
   };
 })();
 function soundOn() { return readPrefs().sound !== 'off'; }
+function buzz(kind) { if (window.BeastNative && BeastNative.haptic) BeastNative.haptic(kind); }
+// When a press last buzzed (see pressSpring), so the tick that same press
+// makes does not buzz a second time on top of it.
+var pressBuzzAt = 0;
 // One beat of feedback: the buzz always, the sound when Sounds is on.
 function cheer(kind) {
-  if (window.BeastNative && BeastNative.haptic) BeastNative.haptic(kind === 'tick' ? 'light' : kind === 'bonus' ? 'medium' : 'success');
+  if (!(kind === 'tick' && Date.now() - pressBuzzAt < 150)) buzz(kind === 'tick' ? 'light' : kind === 'bonus' ? 'medium' : 'success');
   if (!soundOn()) return;
   if (kind === 'tick') Sound.pop(); else if (kind === 'bonus') Sound.chime(); else Sound.growl();
 }
@@ -4234,6 +4238,11 @@ document.addEventListener('pointerdown', function (e) { var b = pressable(e.targ
 function pressSpring(e) {
   var b = pressable(e.target);
   if (!b) return;
+  // Every press buzzes lightly (Chris, 2026-12-14: "haptics and animation on
+  // anything pressable"). This runs before the tap's own work, so a tick's
+  // buzz is skipped and a bigger one (a bonus, a badge) still comes after.
+  pressBuzzAt = Date.now();
+  buzz('light');
   var oc = b.getAttribute('onclick'), words = b.textContent;
   setTimeout(function () {
     var el = b.isConnected ? b : null;
@@ -7942,9 +7951,20 @@ function itemList(date) {
   var shut = shutSections();
   return groups.map(function (g) {
     // A meal with a shake is one row, the shake's. Both are ticked together.
-    g = { name: g.name, kind: g.kind, items: g.items.filter(function (it) {
+    return sectionHtml({ name: g.name, kind: g.kind, items: g.items.filter(function (it) {
       return !(BeastCore.isMeal(it) && BeastCore.mealPartner(state.items, it, date));
-    }) };
+    }) }, date, shut);
+  }).join('') +
+  (anyKey ? '<button class="legend" onclick="openRanks()"><span class="key"></span>Key item: keeps your streak alive.' +
+    '<u>How scoring works' + icon('next') + '</u></button>' : '');
+}
+
+// One section of the day: its header (tap to open or shut; "Section
+// complete" once everything is ticked, and then shut by itself) and its rows.
+// Today draws every section with it, and the Workout tab draws the workout
+// with it (Chris, 2026-12-14: "The workout should collapse when complete on
+// the workout tab"), so the two fold the same way and open and shut together.
+function sectionHtml(g, date, shut) {
     if (!g.items.length) return '';
     // An optional item is not counted (2.27.0): the section is complete without it.
     var owed = g.items.filter(function (it) { return !it.optional; });
@@ -7977,9 +7997,6 @@ function itemList(date) {
       (g.name && !isShut && lateTicks(g.items, date).length > 1
         ? '<button class="logbtn sectionfix" onclick="claimSectionOnTime(\'' + attr(key) + '\',\'' + attr(date) + '\')">' + esc(LATE_WORDING.claimAll) + '</button>' : '') +
       (isShut ? '' : '<div class="list">' + g.items.map(function (it) { return itemCard(it, date, g.kind); }).join('') + '</div>');
-  }).join('') +
-  (anyKey ? '<button class="legend" onclick="openRanks()"><span class="key"></span>Key item: keeps your streak alive.' +
-    '<u>How scoring works' + icon('next') + '</u></button>' : '');
 }
 
 // What a client reads under an item. The wording lives in BeastCore; the
@@ -9957,9 +9974,11 @@ function workoutTab() {
   // Today's session: the rows Today has, ticked the same way.
   var due = mine.filter(function (it) { return BeastCore.isAvailable(it, today); });
   var ahead = BeastCore.trainingAhead(scored(), today, 3, 28);
-  html += '<h2 class="wsec">' + esc(WORKOUT_WORDING.today) + (workoutName(today) && due.length ? '<span>' + esc(workoutName(today)) + '</span>' : '') + '</h2>';
+  html += '<h2 class="wsec">' + esc(WORKOUT_WORDING.today) + '</h2>';
   if (due.length) {
-    html += '<div class="list">' + due.map(function (it) { return itemCard(it, today, 'workout'); }).join('') + '</div>';
+    // The workout's own section, as on Today: its name on the header, and
+    // shut with "Section complete" once every set is ticked.
+    html += sectionHtml({ name: workoutName(today) || WORKOUT_WORDING.title, kind: 'workout', items: due }, today, shutSections());
   } else {
     html += '<div class="card wrest"><b>' + esc(WORKOUT_WORDING.rest) + '</b>' +
       (ahead.length ? '<span class="imeta">' + esc(WORKOUT_WORDING.restNext(shortDate(ahead[0].date), ahead[0].name)) + '</span>' : '') + '</div>';

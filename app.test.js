@@ -4349,6 +4349,25 @@ test('Workout tab: today\'s session ticks like Today, a tile a day, what\'s comi
   assert.strictEqual(A.BeastCore.isDone(A.T.saved().log, 'zz-sq', TODAY), true);
 });
 
+test('Workout tab: the finished workout shuts with "Section complete", and a tap opens it', async () => {
+  // Chris, 2026-12-14: "The workout should collapse when complete on the workout tab."
+  const A = await open('mid');
+  A.go('workout');
+  const due = JSON.parse(A.T.run(`JSON.stringify(trainingItems().filter(function (it) { return BeastCore.isAvailable(it, BeastCore.todayLocal()); }).map(function (it) { return it.id; }))`));
+  assert.ok(due.length > 0, 'the seed trains today');
+  assert.match(A.T.html(), /class="group-label[^"]*" aria-expanded="true"/, 'open while sets are left');
+  A.T.run(`trainingItems().forEach(function (it) { if (BeastCore.isAvailable(it, BeastCore.todayLocal())) state.log[BeastCore.logKey(it.id, BeastCore.todayLocal())] = { done: true, at: Date.now() }; }); save(); render();`);
+  let html = A.T.html();
+  assert.match(html, /class="group-label shut complete[^"]*" aria-expanded="false"/, 'shut once every set is ticked');
+  assert.match(text(html), /Section complete/);
+  for (const id of due) assert.ok(!html.includes("toggleItem('" + id + "','" + TODAY + "')"), id + ' is folded away');
+  assert.match(text(html), /This week/, 'the rest of the tab is still there');
+  const head = onclicks(html).find(h => /^toggleSection\(/.test(h));
+  assert.strictEqual(await press(A, head), null);
+  html = A.T.html();
+  assert.ok(html.includes("toggleItem('" + due[0] + "','" + TODAY + "')"), 'a tap opens it again');
+});
+
 test('Today\'s day strip: another day shows that day\'s list and a way back; This week opens; the tab reopens on today', async () => {
   const A = await open('mid');
   A.go('today');
@@ -4629,4 +4648,30 @@ test('a press gives about the same distance on a small button and a full-width c
     const px = w * (1 - Number(p[0])) / 2;
     assert.ok(px >= 1.7 && px <= 6.1, w + ' px wide gives ' + px.toFixed(1) + ' px a side');
   }
+});
+test('every press buzzes once, and a tick from that press does not buzz again', async () => {
+  // Chris, 2026-12-14: the water buttons sprang but did not buzz.
+  const A = await open('mid');
+  const r = JSON.parse(A.T.run(`(function () {
+    var got = [];
+    window.BeastNative = { haptic: function (k) { got.push(k); } };
+    var el = { disabled: false, isConnected: false, textContent: '+ 8 oz', getAttribute: function () { return null; } };
+    var tap = function () { pressSpring({ target: { closest: function () { return el; } } }); };
+    tap();                          // a water button: one light buzz
+    var water = got.slice();
+    tap(); cheer('tick');           // a tick row: still one
+    var tick = got.slice(water.length);
+    tap(); cheer('big');            // a press that earns a badge: the press, then the big one
+    var big = got.slice(water.length + tick.length);
+    pressBuzzAt = 0; got.length = 0; cheer('tick');   // a tick with no press (a swipe): its own buzz
+    var alone = got.slice();
+    el.disabled = true; got.length = 0; tap();          // a greyed-out button: nothing
+    delete window.BeastNative;
+    return JSON.stringify({ water: water, tick: tick, big: big, alone: alone, off: got.slice() });
+  })()`));
+  assert.deepStrictEqual(r.water, ['light'], 'a water button buzzes');
+  assert.deepStrictEqual(r.tick, ['light'], 'a tick buzzes once, not twice');
+  assert.deepStrictEqual(r.big, ['light', 'success'], 'a big moment still buzzes after the press');
+  assert.deepStrictEqual(r.alone, ['light'], 'a tick with no press still buzzes');
+  assert.deepStrictEqual(r.off, [], 'a disabled button does not buzz');
 });
