@@ -1167,6 +1167,20 @@ button.group-label.complete.late b::before { background: var(--warn); }
 /* Today's smaller pieces: the goal line and the prompts. */
 .toward .lbl { font: 700 17px/1 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--acc-ink); }
 .toward .g { font-weight: 600; }
+.tapscore { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.scoresq { grid-template-columns: repeat(3, 1fr); margin: 14px 0 12px; }
+.scoresq b { font-size: 26px; }
+.scorerank { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; background: var(--surface2); border-radius: 14px; padding: 12px 14px; }
+.scorerank .badge { width: 72px; height: 72px; flex: none; }
+.scorerank > div { flex: 1; min-width: 0; }
+.scorerank .lbl { display: block; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); }
+.scorerank b { display: block; font: 700 24px/1.1 var(--display); text-transform: uppercase; margin: 2px 0; }
+.scorerank p { font-size: 15px; color: var(--text2); margin: 0 0 8px; }
+.scorerank .bar { background: var(--bg); }
+.scorerows { margin-top: 12px; }
+.scoreworth { font-size: 15px; color: var(--text2); margin: -2px 2px 14px; line-height: 1.45; }
+.summary .toward { grid-column: 1 / -1; margin: 0; padding: 14px 0 0; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+.summary .toward .i { width: 15px; height: 15px; flex: none; color: var(--acc-ink); stroke-width: 2.6; }
 .prompt .txt b { font: 700 20px/1.1 var(--display); letter-spacing: .01em; margin-bottom: 4px; }
 .prompt > svg { width: 22px; height: 22px; }
 /* The score card in two short rows beside a smaller ring, so the checklist
@@ -1426,7 +1440,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.51.1';
+var BUILT_AGAINST = '2.51.2';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -3779,6 +3793,11 @@ function openRanks() {
   var P = BeastCore.POINTS;
   var tiers = BeastCore.levelThresholds(state.perfectWeek);
   var weeks = BeastCore.LEVELS.map(function (l) { return l.multiple; });
+  // What setup and goal steps are worth, from the perfect week (BeastCore
+  // startPoints and stepValue): a seventh of it, and a tenth for a month.
+  var pw = p.perfectWeek || 0;
+  var startEach = BeastCore.startPoints({ intake: 'x' }, pw);
+  var stepWeek = BeastCore.stepValue('w', pw), stepMonth = BeastCore.stepValue('m', pw);
   var rule = function (title, body) {
     return '<div class="rule"><b>' + title + '</b><p>' + body + '</p></div>';
   };
@@ -3794,7 +3813,8 @@ function openRanks() {
     }).join('') + '</div>' +
     '<div class="rules">' +
       rule('Points', P.base + ' for every item you tick off. ' + P.onTime + ' more if it is on time: ' +
-        'by its due time, or any time that day if it has none.') +
+        'within ' + BeastCore.ON_TIME_GRACE + ' minutes of its due time, or any time that day if it has none. ' +
+        'The most a day can give is ' + (P.base + P.onTime) + ' for each item due, plus the key item bonus.') +
       rule('<span class="key"></span> Key items', 'Items with a dot are the ones your coach picked as most important. ' +
         'Tick off every key item on the day and it is a perfect day, worth ' + P.perfectDay +
         ' bonus points for each key item.') +
@@ -3806,6 +3826,11 @@ function openRanks() {
       rule('Ranks', 'Your points add up to your rank. ' + tiers[1].rank + ' takes about ' + weeks[1] +
         ' perfect week, and ' + tiers[tiers.length - 1].rank + ' about ' + weeks[weeks.length - 1] +
         '. Once you reach a rank, you keep it.') +
+      // DRAFT wording (Chris, 2026-12-13: explain every way to earn points).
+      (startEach ? rule('Getting started', startEach + ' points each for sending your questionnaire, turning on reminders, ' +
+        'and your first message to The Brofessor.') : '') +
+      (startEach ? rule('Goal steps', 'Hit a step on one of your goals and it earns points: a weekly step is worth ' +
+        stepWeek + ' points, a monthly step ' + stepMonth + ' points.') : '') +
     '</div>' +
     sheetExit('Close'));
 }
@@ -7093,6 +7118,92 @@ function sizeTap() {
 
 // Seven dots, Monday first: a day closed, a day missed, today as a ring,
 // days to come and days before the plan started left dim.
+// The top of Today (Chris, 2026-12-13): the header's dots are off here, since
+// the day strip shows the same week; the ring needs no word on the Today tab;
+// the points are today's, since the rank line already turns the total into
+// how far the next rank is; and the goal is a line in this card, not a card.
+var TODAY_CARD = { pointsToday: 'points today', goal: 'Goal' };   // DRAFT wording
+/* The score page (Chris, 2026-12-13: "When you click on the score it needs to
+   give your weekly and all-time total and how much until you get to your next
+   rank"). Everything is counted on the phone from the log, the same way the
+   card and the ranks are. DRAFT wording. */
+var SCORE_WORDING = {
+  open: 'Your score', title: 'Your score',
+  today: 'Today', week: 'This week', all: 'All time',
+  pts: 'points', nextOf: ' to ', top: 'You are at the top rank.',
+  rankNow: 'Your rank', streak: 'Streak', best: 'Best streak', days: 'days', day: 'day',
+  bestDay: 'Best day', avg: 'Daily average', lastWeek: 'Last week',
+  fullDays: 'Full days this week', items: 'Ticked today', of: 'of ',
+  // "Each item is worth 10 points, 20 on time. Tick every key item for a 30-point bonus."
+  worth: function (base, onTime, bonus) {
+    return 'Each item is worth ' + base + ' points, ' + (base + onTime) + ' on time.' +
+      (bonus ? ' Tick every key item for a ' + bonus + '-point bonus.' : '');
+  },
+  how: 'Ranks and how points work', back: 'Back'
+};
+function scoreFacts() {
+  var p = progress(), today = BeastCore.todayLocal(), items = scored();
+  var week = BeastCore.getWeekDates(today);
+  var wk = BeastCore.weekProgress(items, state.log, week, today);
+  var lastWeek = BeastCore.getWeekDates(BeastCore.addDays(week[0], -7));
+  var start = BeastCore.programStart(items);
+  var best = null, sum = 0, n = 0;
+  for (var d = start; d && d <= today; d = BeastCore.addDays(d, 1)) {
+    var r = BeastCore.dayResult(items, state.log, d);
+    if (d < today) { sum += r.points; n++; }
+    if (!best || r.points > best.points) best = { date: d, points: r.points };
+  }
+  var tiers = BeastCore.levelThresholds(state.perfectWeek);
+  var next = tiers.filter(function (x) { return x.level === p.level.level + 1; })[0] || null;
+  var here = tiers.filter(function (x) { return x.level === p.level.level; })[0] || { points: 0 };
+  var tr = BeastCore.dayResult(items, state.log, today);
+  // The most today can give: every item due, ticked on time, and every key
+  // item, for the perfect-day bonus. Never shown below what is already earned.
+  var P = BeastCore.POINTS;
+  var bonus = tr.scheduledCore * P.perfectDay;
+  var most = Math.max(tr.points, tr.scheduled * (P.base + P.onTime) + bonus);
+  return {
+    p: p, today: tr, week: wk, most: most, bonus: bonus,
+    lastWeek: start && lastWeek[6] >= start ? BeastCore.weekProgress(items, state.log, lastWeek, lastWeek[6]).points : null,
+    best: best && best.points > 0 ? best : null,
+    avg: n ? Math.round(sum / n) : null,
+    next: next, toNext: next ? Math.max(0, next.points - p.points) : 0,
+    pct: next ? Math.round(100 * (p.points - here.points) / Math.max(1, next.points - here.points)) : 100
+  };
+}
+function openScore() {
+  var S = SCORE_WORDING, f = scoreFacts(), p = f.p;
+  var n = function (v) { return Number(v || 0).toLocaleString(); };
+  var sq = function (big, label, small) { return '<div><b>' + big + '</b><span>' + esc(label) + '</span>' + (small ? '<small>' + esc(small) + '</small>' : '') + '</div>'; };
+  var days = function (v) { return n(v) + ' ' + (v === 1 ? S.day : S.days); };
+  var row = function (label, value) { return '<div class="nutrow"><span>' + esc(label) + '</span><b>' + esc(value) + '</b></div>'; };
+  var short = function (d) { return BeastCore.localToDate(d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); };
+  showSheet('<h2>' + esc(S.title) + '</h2>' +
+    '<div class="macros scoresq">' + sq(n(f.today.points), S.today, f.most ? S.of + n(f.most) : S.pts) + sq(n(f.week.points), S.week, S.pts) + sq(n(p.points), S.all, S.pts) + '</div>' +
+    (f.today.scheduled ? '<p class="scoreworth">' + esc(S.worth(BeastCore.POINTS.base, BeastCore.POINTS.onTime, f.bonus)) + '</p>' : '') +
+    '<button class="scorerank" onclick="openRanks()">' + badge(p.level.level) +
+      '<div><span class="lbl">' + esc(S.rankNow) + '</span><b>' + esc(p.level.rank) + '</b>' +
+      '<p>' + (f.next ? n(f.toNext) + ' ' + esc(S.pts + S.nextOf + f.next.rank) : esc(S.top)) + '</p>' +
+      '<div class="bar"><i style="width:' + Math.max(2, Math.min(100, f.pct)) + '%"></i></div></div></button>' +
+    '<div class="scorerows">' +
+      row(S.items, f.today.completed + ' of ' + f.today.scheduled) +
+      row(S.fullDays, f.week.completeDays + ' of 7') +
+      row(S.streak, days(p.streak)) +
+      row(S.best, days(p.bestStreak)) +
+      (f.best ? row(S.bestDay, n(f.best.points) + ' ' + S.pts + ', ' + short(f.best.date)) : '') +
+      (f.avg !== null ? row(S.avg, n(f.avg) + ' ' + S.pts) : '') +
+      (f.lastWeek !== null ? row(S.lastWeek, n(f.lastWeek) + ' ' + S.pts) : '') +
+    '</div>' +
+    '<button class="btn line" style="margin-top:16px" onclick="openRanks()">' + esc(S.how) + '</button>' +
+    sheetExit(S.back));
+}
+function goalInCard() {
+  var open = state.goals.filter(function (g) { return !g.completed; });
+  if (!open.length) return '';
+  return '<button class="toward" onclick="go(\'profile\')"><span class="lbl">' + esc(TODAY_CARD.goal) + '</span>' +
+    '<span class="g">' + esc(open[0].text) + '</span>' +
+    (open.length > 1 ? '<span class="more">+' + (open.length - 1) + '</span>' : '') + icon('next') + '</button>';
+}
 function weekDots(today) {
   var start = state.profile.startDate || today;
   var words = [];
@@ -7161,7 +7272,7 @@ function header() {
   return '<header' + (dayIsComplete(today) ? ' class="dayup"' : '') + '><div class="wrap"><div class="hrow">' +
     '<button class="hrank" onclick="openRanks()" aria-label="' + attr('Your rank: ' + progress().level.rank) + '">' + badge(progress().level.level) + '</button>' +
     '<div class="hwho"><div class="hsub"><span onclick="sizeTap()">' + esc(when) + ' · Day ' + day + '</span>' + profileGear() + '</div>' +
-    '<button class="hname" onclick="go(\'profile\')">' + esc(p.name || 'Beast Mode') + '</button>' + weekDots(today) + '</div>' +
+    '<button class="hname" onclick="go(\'profile\')">' + esc(p.name || 'Beast Mode') + '</button>' + (tab === 'today' ? '' : weekDots(today)) + '</div>' +
     streakFlame() +
     '</div></div></header>';
 }
@@ -7226,27 +7337,21 @@ function todayTab() {
   }
   var html = appNotices() + installCard() + w.strip + w.past +
     '<div class="summary' + up + '">' +
-      '<div class="ring"><svg viewBox="0 0 84 84">' +
+      '<div class="ring tapscore" role="button" tabindex="0" aria-label="' + attr(SCORE_WORDING.open) + '" onclick="openScore()"><svg viewBox="0 0 84 84">' +
         '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--track)" stroke-width="8"/>' +
         '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--acc)" stroke-width="8" stroke-linecap="round" ' +
           'stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - dp / 100)).toFixed(1) + '"' +
           (dp ? '' : ' opacity="0"') + '/></svg>' +
-        '<div class="pct"><div><b class="num' + (dp >= 100 ? ' full' : '') + '">' + dp + '<i>%</i></b><span>Today</span></div></div></div>' +
-      '<div class="figs">' +
-        '<div class="fig"><b class="num">' + p.points.toLocaleString() + '</b><span>points</span></div>' +
+        '<div class="pct"><div><b class="num' + (dp >= 100 ? ' full' : '') + '">' + dp + '<i>%</i></b></div></div></div>' +
+      '<div class="figs tapscore" role="button" tabindex="0" aria-label="' + attr(SCORE_WORDING.open) + '" onclick="openScore()">' +
+        '<div class="fig"><b class="num">' + BeastCore.dayResult(scored(), state.log, today).points.toLocaleString() + '</b><span>' + esc(TODAY_CARD.pointsToday) + '</span></div>' +
         '<div class="fig"><b class="num">' + blockWeek() + '<small class="of">of 4</small></b><span>week</span></div>' +
       '</div>' +
-      '<button class="rankline" onclick="openRanks()"><div class="rankrow"><b>' + esc(p.level.rank) + '</b><span>' +
+      '<button class="rankline" onclick="openScore()"><div class="rankrow"><b>' + esc(p.level.rank) + '</b><span>' +
         (next ? Math.max(0, next.points - p.points).toLocaleString() + ' to ' + esc(next.rank) : 'Top rank') +
         icon('next') + '</span></div><div class="bar"><i style="width:' + Math.max(2, Math.min(100, pct)) + '%"></i></div></button>' +
+      goalInCard() +
     '</div>';
-
-  var open = state.goals.filter(function (g) { return !g.completed; });
-  if (open.length) {
-    html += '<button class="toward' + up + '" onclick="go(\'profile\')"><span class="lbl">Goal</span>' +
-      '<span class="g">' + esc(open[0].text) + '</span>' +
-      (open.length > 1 ? '<span class="more">+' + (open.length - 1) + '</span>' : '') + '</button>';
-  }
 
   html += mealBar(today, up);
   html += reminderNudge();

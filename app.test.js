@@ -1996,8 +1996,11 @@ test('a dot in the band opens that day on Today’s day strip', async () => {
   const A = await open('mid');
   const C = A.BeastCore;
   const wk = C.getWeekDates(TODAY);
-  A.go('today');
+  A.go('food');
   for (const d of wk) assert.ok(A.T.html().includes('<button onclick="openDay(\'' + d + '\')"'), d + ' has a dot to press');
+  // Today has the day strip, so its header has no dots (Chris, 2026-12-13).
+  A.go('today');
+  assert.doesNotMatch(A.T.html(), /class="hdots"/, 'no dots over the strip');
   A.openDay(wk[0]);
   assert.strictEqual(A.T.run('tab'), 'today');
   assert.ok(A.T.html().includes(' sel" onclick="pickDay(\'' + wk[0] + '\')"'), 'that day is the one picked');
@@ -4383,4 +4386,50 @@ test('every button gives under a finger and springs back, even when the press re
   const fn = HTML.slice(HTML.indexOf('function pressSpring(e)'), HTML.indexOf("document.addEventListener('click', pressSpring, true);"));
   assert.match(fn, /getAttribute\('onclick'\) === oc && twins\[i\]\.textContent === words/, 'a redrawn button (water, say) is found again by its onclick and words');
   assert.match(HTML, /document\.addEventListener\('click', pressSpring, true\);/, 'listens before the tap redraws the screen');
+});
+// Chris, 2026-12-13: "When you click on the score it needs to give your weekly
+// and all-time total and how much until you get to your next rank."
+test('the score page: today, this week and all time, the next rank, and more', async () => {
+  const A = await open('mid');
+  A.go('today');
+  const h = A.T.html();
+  assert.match(h, /class="ring tapscore"[^>]*onclick="openScore\(\)"/, 'the ring opens it');
+  assert.match(h, /class="figs tapscore"[^>]*onclick="openScore\(\)"/, 'the numbers open it');
+  assert.match(h, /class="rankline" onclick="openScore\(\)"/, 'the rank line opens it');
+  assert.doesNotMatch(h, /<span>Today<\/span><\/div><\/div><\/div>/, 'the ring carries no word');
+  A.openScore();
+  const p = A.T.run('progress()');
+  const f = A.T.run('scoreFacts()');
+  const s = text(A.T.sheet());
+  assert.ok(s.includes(p.points.toLocaleString() + ' All time'), 'the all-time total');
+  assert.ok(s.includes(Number(f.week.points).toLocaleString() + ' This week'), 'the week');
+  assert.ok(s.includes(Number(f.today.points).toLocaleString() + ' Today'), 'today');
+  assert.ok(f.next ? s.includes(f.toNext.toLocaleString() + ' points to ' + f.next.rank) : s.includes('top rank'), 'how far the next rank is');
+  for (const w of ['Streak', 'Best streak', 'Full days this week', 'Ticked today']) assert.ok(s.includes(w), w);
+  assert.match(A.T.sheet(), /<button class="scorerank" onclick="openRanks\(\)">/, 'the rank opens the ladder');
+  assert.match(A.T.sheet(), /<div class="sheetexit"><button class="btn" onclick="closeSheet\(\)">Back<\/button>/, 'a yellow Back');
+  assert.doesNotMatch(s, /NaN|undefined|null/);
+});
+// Chris, 2026-12-13: say how many points a day can give and what on time earns.
+test('the score page says the most today can give, and the rules page every way to earn', async () => {
+  const A = await open('mid');
+  A.go('today');
+  A.openScore();
+  const f = A.T.run('scoreFacts()');
+  const P = A.BeastCore.POINTS;
+  assert.strictEqual(f.most, Math.max(f.today.points, f.today.scheduled * (P.base + P.onTime) + f.today.scheduledCore * P.perfectDay));
+  const s = text(A.T.sheet());
+  assert.ok(s.includes(f.today.points.toLocaleString() + ' Today of ' + f.most.toLocaleString()), 'today out of the most');
+  assert.ok(s.includes('Each item is worth 10 points, 20 on time.'), 'what an item is worth');
+  if (f.bonus) assert.ok(s.includes('Tick every key item for a ' + f.bonus + '-point bonus.'));
+  A.openRanks();
+  const r = text(A.T.sheet());
+  assert.ok(r.includes('within ' + A.BeastCore.ON_TIME_GRACE + ' minutes of its due time'), 'the grace is told');
+  assert.ok(r.includes('The most a day can give is 20 for each item due'), 'the most a day gives');
+  const pw = A.T.run('progress()').perfectWeek;
+  if (pw > 0) {
+    assert.ok(r.includes('Getting started') && r.includes(A.BeastCore.startPoints({ intake: 'x' }, pw) + ' points each'), 'setup points');
+    assert.ok(r.includes('a weekly step is worth ' + A.BeastCore.stepValue('w', pw) + ' points, a monthly step ' + A.BeastCore.stepValue('m', pw) + ' points.'), 'goal step points, each with its unit');
+  }
+  assert.doesNotMatch(s + r, /NaN|undefined/);
 });
