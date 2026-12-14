@@ -4052,8 +4052,14 @@ test('rule: thin accent lines use the line colour, Back is quiet beside an actio
   assert.match(css, /\.shead \.back \{[^}]*color: var\(--acc-line\)/);
   assert.match(css, /\.plus \{[^}]*border: 1\.5px solid var\(--acc-line\)[^}]*color: var\(--acc-line\)/);
   assert.match(css, /\.foodquick svg\.i \{[^}]*color: var\(--acc-line\)/);
-  assert.ok(src.includes('\'<button class="btn sec" onclick="foodDone()">\' + esc(W.back)'), 'Back on the add sheet is quiet');
-  assert.doesNotMatch(src, /<button class="btn" (style="margin-top:16px" )?onclick="(' \+ reopenFood\(\) \+ '|openRecipe\(\))">' \+ esc\(W\.back\)/, 'Back is quiet beside Look up and in a recipe');
+  // Chris, 2026-12-13: "The back button needs to be yellow as well." Back in
+  // the food pages is the accent, and no grey Back is left there.
+  assert.ok(src.includes('\'<button class="btn" onclick="foodDone()">\' + esc(W.back)'), 'Back on the add sheet is yellow');
+  assert.doesNotMatch(src, /class="btn sec"[^>]*>' \+ esc\(W\.back\)/, 'no grey Back in the food pages');
+  assert.match(css, /\.sheetfoot \.btn\.sec:first-child \{ margin-top: 0; \}/, 'the footer buttons keep their gap');
+  // Save above Back is outlined, Back is solid (Chris, 2026-12-13).
+  assert.match(css, /\.btn\.line \{[^}]*background: transparent;[^}]*var\(--acc-line\)/);
+  for (const fn of ['saveOwnFood()', 'saveMealDraft()', 'saveRecipe()', 'saveFood()']) assert.match(src, new RegExp('class="btn line"[^>]*onclick="' + fn.replace(/[()]/g, '\\$&')), fn + ' is outlined');
 
   const A = await open('day1');
   A.go('week');
@@ -4366,4 +4372,15 @@ test('Today\'s day strip: another day shows that day\'s list and a way back; Thi
   // An old way in to the Week tab lands on Today.
   A.go('week');
   assert.strictEqual(A.T.run('tab'), 'today');
+});
+
+test('every button gives under a finger and springs back, even when the press redraws it', () => {
+  const css = HTML.slice(0, HTML.indexOf('</style>'));
+  assert.match(css, /:where\(button:not\(:disabled\)\):active \{ transform: scale\(\.94\); \}/, 'held down, any button shrinks');
+  assert.match(css, /button\.spring \{ animation: btnspring/, 'let go, it springs');
+  const calm = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+  assert.match(calm, /button\.spring,/, 'reduced motion turns the spring off');
+  const fn = HTML.slice(HTML.indexOf('function pressSpring(e)'), HTML.indexOf("document.addEventListener('click', pressSpring, true);"));
+  assert.match(fn, /getAttribute\('onclick'\) === oc && twins\[i\]\.textContent === words/, 'a redrawn button (water, say) is found again by its onclick and words');
+  assert.match(HTML, /document\.addEventListener\('click', pressSpring, true\);/, 'listens before the tap redraws the screen');
 });

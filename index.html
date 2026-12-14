@@ -419,7 +419,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .sheetlist .lhead + .fitem { border-top: 0; }
 .sheetfoot { margin-top: 18px; }
 .sheetfoot .btn { height: 52px; padding: 0 14px; margin-top: 10px; text-transform: uppercase; letter-spacing: .05em; font: 700 21px/1 var(--display); }
-.sheetfoot .btn.sec { margin-top: 0; }
+.sheetfoot .btn.sec:first-child { margin-top: 0; }
 .sheetlist .lhead { font-size: 14px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin: 0 2px 2px; display: flex; justify-content: space-between; gap: 8px; }
 .sheetlist .lhead em { font-style: normal; letter-spacing: .02em; font-weight: 600; text-transform: none; }
 .modal.foodsheet { overflow: hidden; padding: 0; background: var(--bg); }
@@ -555,6 +555,9 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .btn { background: var(--acc); color: var(--on-acc); padding: 14px; width: 100%; font-weight: 600; border-radius: 12px; margin-top: 12px; }
 .btn.sec, .btn.quiet { background: var(--surface2); color: var(--text); }
 .btn.danger { background: var(--bad-soft); color: var(--bad); }
+/* Save above a solid Back (Chris, 2026-12-13): outlined in yellow, so the two
+   never read as one colour block. */
+.btn.line { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--acc-line); }
 .btn:disabled { opacity: .5; }
 /* Say it instead: the button under a step's title, and the note after a fill. */
 .btn.say { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 4px 0 14px; }
@@ -1006,7 +1009,17 @@ nav button.navpop > :first-child { animation: navpop .42s ease-out; }
 .hflame.warm svg { animation: flickerwarm 1.4s ease-in-out infinite; }
 .hflame.hot svg { animation: flickerhot .9s ease-in-out infinite; filter: drop-shadow(0 0 6px var(--acc)); }
 .hflame svg.lit, .hflame.warm svg.lit, .hflame.hot svg.lit { animation: flare .9s ease-out; }
+/* Every button gives under a finger and springs back when let go (Chris,
+   2026-12-13: "Every button should be animated when you press it"). The
+   spring is a class, not :active alone, because most presses redraw the
+   screen and the button under the finger is replaced; see pressSpring. */
+:where(button:not(:disabled)) { transition: transform .12s ease-out; -webkit-tap-highlight-color: transparent; }
+:where(button:not(:disabled)):active { transform: scale(.94); }
+@keyframes btnspring { 0% { transform: scale(.92); } 55% { transform: scale(1.05); } 100% { transform: scale(1); } }
+button.spring { animation: btnspring .32s ease-out; }
 @media (prefers-reduced-motion: reduce) {
+  :where(button:not(:disabled)):active { transform: none; }
+  button.spring,
   .irow.hit, .fpick.hit, .summary b.num.bump,
   .tick.pop, .group-label.justdone b, .group-label.justdone span.complete, #root > .wrap.tabin, nav button.navpop > :first-child,
   .macros b.bump, .water b.bump, .rankrow span.bump, .fmeal.justdone, .hflame svg, .hflame:not(.cold) svg, .hflame.warm svg, .hflame.hot svg, .hflame svg.lit { animation: none; }
@@ -1413,7 +1426,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.51.0';
+var BUILT_AGAINST = '2.51.1';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -3863,6 +3876,34 @@ function thisWeek() { weekAt = null; pickedDay = null; render(); }
 
 var ARROW_L = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
 var ARROW_R = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+
+// The spring after a press (see button.spring). A press usually redraws the
+// screen, so once the tap's own work is done this finds the button again,
+// the same one or its redrawn twin (same onclick and words), and springs it.
+// A button already running its own animation (a tick, a tab) keeps that one.
+function pressSpring(e) {
+  var b = e.target && e.target.closest ? e.target.closest('button') : null;
+  if (!b || b.disabled) return;
+  var oc = b.getAttribute('onclick'), words = b.textContent;
+  setTimeout(function () {
+    var el = b.isConnected ? b : null;
+    if (!el && oc) {
+      var twins = document.querySelectorAll('button[onclick]');
+      for (var i = 0; i < twins.length && !el; i++) if (twins[i].getAttribute('onclick') === oc && twins[i].textContent === words) el = twins[i];
+    }
+    if (!el) return;
+    var running = getComputedStyle(el).animationName;
+    if (running && running !== 'none' && running !== 'btnspring') return;
+    el.classList.remove('spring');
+    void el.offsetWidth;
+    el.classList.add('spring');
+    setTimeout(function () { el.classList.remove('spring'); }, 400);
+  }, 0);
+}
+document.addEventListener('click', pressSpring, true);
+// iOS draws :active only when the page listens for touches; the swipes below
+// do, and this keeps it so if they ever go.
+document.addEventListener('touchstart', function () {}, { passive: true });
 
 // A sideways swipe on the questionnaire moves a step (Chris, 2026-12-13):
 // left for the next, right for the one before. Same rules as the week's
@@ -8017,7 +8058,7 @@ function foodFootHtml() {
   var W = FOOD_WORDING, n = foodPicks.length;
   return '<button class="btn sec" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
     (n ? '<button class="btn" onclick="logPicks()">' + esc(W.addPicked + n + W.addPickedTo + foodDestName()) + '</button>'
-       : '<button class="btn sec" onclick="foodDone()">' + esc(W.back) + '</button>');
+       : '<button class="btn" onclick="foodDone()">' + esc(W.back) + '</button>');
 }
 function logPicks() {
   var n = 0;
@@ -8156,7 +8197,7 @@ function openFoodAdd(mealId, keepTab) {
       '<div class="foodpick" id="food-results">' + (q.length >= 2 ? foodPickList('r', W.found) : (q.length ? foodSearchHintHtml() : '')) + '</div>' +
       '<div class="foodpick">' + foodPickList('m', W.recent) + '</div>' +
       '<button class="btn sec" style="margin-top:16px" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
-      '<button class="btn sec" onclick="openRecipe()">' + esc(W.back) + '</button>');
+      '<button class="btn" onclick="openRecipe()">' + esc(W.back) + '</button>');
     return;
   }
   var title = it ? (it.group || it.name) : W.extras;
@@ -8266,7 +8307,7 @@ function openFoodScan() {
     '<div class="foodsearch" id="scan-row"><input id="scan-code" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="' + attr(W.scanPh) +
       '" onkeydown="if(event.key===\'Enter\')typedBarcode()"><button onclick="typedBarcode()">' + esc(W.lookUp) + '</button></div>' +
     '<div id="scan-out"></div>' +
-    '<button class="btn sec" style="margin-top:16px" onclick="' + reopenFood() + '">' + esc(W.back) + '</button>');
+    '<button class="btn" style="margin-top:16px" onclick="' + reopenFood() + '">' + esc(W.back) + '</button>');
   if (cam) startFoodScan();
 }
 function scanCameraOff() {
@@ -8414,8 +8455,8 @@ function openFoodAmount(food, qty, unit, pick) {
     '<p class="amtmacros" id="food-macros">' + esc(preview.macroLine) + '</p>' +
     '<p class="amtnote" id="food-more">' + esc(preview.more ? moreLine(preview.more) : '') + '</p>' +
     '<div class="amtfoot">' +
-      '<button class="btn" onclick="saveFood()">' + esc(addLabel) + '</button>' +
-      '<button class="btn sec" onclick="' + (foodCtx.edit ? 'openDayMeals()' : reopenFood()) + '">' + esc(W.back) + '</button>' +
+      '<button class="btn line" onclick="saveFood()">' + esc(addLabel) + '</button>' +
+      '<button class="btn" onclick="' + (foodCtx.edit ? 'openDayMeals()' : reopenFood()) + '">' + esc(W.back) + '</button>' +
     '</div>');
 }
 function paintFoodAmount() {
@@ -8602,8 +8643,8 @@ function openMealSave(mealId) {
     '<p class="imeta" style="margin-top:8px">' + esc(BeastCore.macroLine(savedMealTotal(mealDraft))) + '</p>' +
     '<div class="field" style="margin-top:12px"><label for="meal-name">' + esc(W.mealName) + '</label><input id="meal-name" maxlength="40" autocomplete="off" placeholder="' +
       attr(W.mealNamePh) + '" onkeydown="if(event.key===\'Enter\')saveMealDraft()"></div>' +
-    '<button class="btn" style="margin-top:4px" onclick="saveMealDraft()">' + esc(W.save) + '</button>' +
-    '<button class="btn sec" onclick="openDayMeals()">' + esc(W.back) + '</button>');
+    '<button class="btn line" style="margin-top:4px" onclick="saveMealDraft()">' + esc(W.save) + '</button>' +
+    '<button class="btn" onclick="openDayMeals()">' + esc(W.back) + '</button>');
 }
 function saveMealDraft() {
   var el = document.getElementById('meal-name'), name = el ? el.value.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
@@ -8809,8 +8850,8 @@ function openRecipe(fresh) {
     '<button class="addfood" style="margin-bottom:12px" onclick="recipeAddItem()">' + esc(W.recipeAdd) + '</button>' +
     '<div class="field"><label for="recipe-servings">' + esc(W.recipeMakes) + '</label><input id="recipe-servings" type="number" inputmode="decimal" min="0" step="any" value="' + attr(recipeDraft.servings) + '" oninput="recipeLive()"></div>' +
     '<p class="imeta" id="recipe-live" style="margin-bottom:10px;line-height:1.5"></p>' +
-    '<button class="btn" onclick="saveRecipe()">' + esc(W.save) + '</button>' +
-    '<button class="btn sec" onclick="recipeDraft=null;' + reopenFood() + '">' + esc(W.back) + '</button>');
+    '<button class="btn line" onclick="saveRecipe()">' + esc(W.save) + '</button>' +
+    '<button class="btn" onclick="recipeDraft=null;' + reopenFood() + '">' + esc(W.back) + '</button>');
   recipeLive();
 }
 function recipeAddItem() { recipeRead(); recipeMode = true; openFoodAdd(foodCtx.meal); }
@@ -8901,8 +8942,8 @@ function openFoodOwn() {
     (BeastCore.MORE_NUTRIENTS ? '<details class="morefields"><summary>' + esc(W.ownMore) + '</summary><div class="fgrid">' +
       num('own-fiber', W.fiberF) + num('own-sugar', W.sugarF) + num('own-sodium', W.sodiumF) + '</div></details>' : '') +
     '<div class="field"><label for="own-n">' + esc(W.count) + '</label><input id="own-n" type="number" inputmode="decimal" min="0" step="any" value="1"></div>' +
-    '<button class="btn" style="margin-top:4px" onclick="saveOwnFood()">' + esc(W.save) + '</button>' +
-    '<button class="btn sec" onclick="' + reopenFood() + '">' + esc(W.back) + '</button>');
+    '<button class="btn line" style="margin-top:4px" onclick="saveOwnFood()">' + esc(W.save) + '</button>' +
+    '<button class="btn" onclick="' + reopenFood() + '">' + esc(W.back) + '</button>');
 }
 function saveOwnFood() {
   var v = function (id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; };
