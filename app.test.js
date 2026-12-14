@@ -4433,3 +4433,90 @@ test('the score page says the most today can give, and the rules page every way 
   }
   assert.doesNotMatch(s + r, /NaN|undefined/);
 });
+// Chris, 2026-12-13: "tally the regular points and do an extra bonus animation
+// for anything ticked that earns bonus points so they know", then "Build 1 and
+// 2 and 4. I've been wanting to do an ape growl."
+test('a tick shows what it earned: the item, the on-time bonus and the perfect day, adding up to the day', async () => {
+  const A = await open('mid');
+  const C = A.BeastCore;
+  const S = () => A.T.state();
+  for (const it of C.scheduledOn(A.T.run('scored()'), TODAY)) if (done(A, it.id, TODAY)) A.toggleItem(it.id, TODAY);
+  const day = () => C.dayResult(A.T.run('scored()'), S().log, TODAY);
+  const all = C.scheduledOn(A.T.run('scored()'), TODAY);
+  const keys = all.filter(i => i.core), plain = all.filter(i => !i.core);
+  A.T.run('window.__rw = []; var __rn = rewardNow; rewardNow = function (r) { __rw.push(r); __rn(r); }');
+  let seen = 0;
+  for (const it of plain.concat(keys)) {
+    const before = day().points;
+    A.toggleItem(it.id, TODAY);
+    const rw = A.T.run('__rw[__rw.length - 1]');
+    assert.ok(rw, 'a reward for ' + it.name);
+    assert.strictEqual(rw.base + rw.onTime + rw.perfect, day().points - before, 'the floats add up to the day for ' + it.name);
+    assert.strictEqual(rw.onTime > 0, C.isOnTime(it, C.entryFor(S().log, it.id, TODAY), TODAY));
+    if (rw.perfect) seen++;
+  }
+  assert.strictEqual(seen, 1, 'the perfect day shows once, on the last key item');
+  assert.strictEqual(day().perfectBonus > 0, true);
+  // Taking a tick back earns nothing.
+  A.toggleItem(keys[0].id, TODAY);
+  assert.ok(!A.T.run('__rw[__rw.length - 1]'));
+});
+test('a new best on a lift is called out, and a matching or lighter day is not', async () => {
+  // An earlier day 10 lb under, at or over today's planned weight.
+  for (const [diff, best] of [[-10, true], [0, false], [10, false]]) {
+    const A = await open('mid');
+    const C = A.BeastCore, log = A.state.log;
+    const it = A.state.items.find(i => i.kind === 'exercise' && C.isScheduled(i, TODAY) && i.detail && i.detail.target && i.detail.target.weight);
+    assert.ok(it, 'a lift with a weight today');
+    for (const k of Object.keys(log)) if (k.indexOf(it.id + '|') === 0) delete log[k];
+    const tg = it.detail.target, d = C.addDays(TODAY, -2);
+    C.markDone(log, it, d, true);
+    C.entryFor(log, it.id, d).values = { sets: tg.sets, reps: tg.reps, weight: tg.weight + diff };
+    A.T.run("window.__said = []; bigReward = function (a, b, c) { __said.push([a, b, c].join(' | ')); }; toast = function (m) { __said.push(m); }");
+    if (!done(A, it.id, TODAY)) A.toggleItem(it.id, TODAY);
+    A.saveAsPlanned(it.id, TODAY);
+    const said = A.T.run('__said.join(" ; ")');
+    assert.strictEqual(/New best/.test(said), best, diff + ' lb: ' + said);
+    if (best) assert.match(said, new RegExp(tg.weight + ' lb'), 'the best carries its unit');
+  }
+  // The first time a lift is logged there is nothing to beat.
+  const A = await open('mid');
+  assert.strictEqual(A.T.run('liftBestBefore(null, BeastCore.todayLocal())'), null);
+});
+test('streaks call out at 3, 7, 14, 30 and 100 days, each in a bro voice', async () => {
+  const A = await open('mid');
+  assert.strictEqual(JSON.stringify(A.T.run('STREAK_MARKS')), '[3,7,14,30,100]');
+  const W = A.T.run('REWARD_WORDING');
+  for (const n of [3, 7, 14, 30, 100]) {
+    assert.ok(W.streak[n], 'a line for ' + n);
+    assert.doesNotMatch(W.streak[n], /\u2014/, 'no em dash');
+  }
+  // The ids for 7 and 30 days are the ones already seen by every client.
+  assert.match(A.T.run('checkMilestones.toString()'), /'streak' \+ n/);
+});
+test('the next rank shows "in reach today" only when today can still earn it', async () => {
+  const A = await open('mid');
+  const p = A.T.run('progress()');
+  const r = A.BeastCore.dayResult(A.T.run('scored()'), A.T.state().log, TODAY), P = A.BeastCore.POINTS;
+  const left = r.scheduled * (P.base + P.onTime) + r.scheduledCore * P.perfectDay - r.points;
+  const reach = gap => A.T.run('rankInReach(progress(), { points: progress().points + ' + gap + ' }, BeastCore.todayLocal())');
+  if (left > 0) assert.strictEqual(reach(left), true);
+  assert.strictEqual(reach(left + 1), false);
+  assert.strictEqual(A.T.run('rankInReach(progress(), null, BeastCore.todayLocal())'), false, 'no next rank, nothing in reach');
+  assert.ok(p.points >= 0);
+});
+test('Profile has a Sounds switch that turns the growl and the pops off', async () => {
+  const A = await open('mid');
+  A.go('profile');
+  const h = A.T.html();
+  assert.match(h, /<label>Sounds<\/label>/);
+  assert.match(h, /onclick="setPref\('sound','off'\)">Off</);
+  assert.strictEqual(A.T.run('soundOn()'), true, 'on to start');
+  A.T.run("setPref('sound','off')");
+  assert.strictEqual(A.T.run('soundOn()'), false);
+  // The sounds and the buzz never break a tick, with or without them.
+  const it = A.T.state().items.find(i => A.BeastCore.isScheduled(i, TODAY));
+  const was = done(A, it.id, TODAY);
+  A.toggleItem(it.id, TODAY);
+  assert.strictEqual(done(A, it.id, TODAY), !was);
+});

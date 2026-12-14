@@ -169,7 +169,24 @@
     return reminderQueue;
   }
 
-  var api = { isNative: isNative, ready: ready, onLink: onLink, enablePush: enablePush, setReminders: setReminders,
+  /* 4. Haptics (2.52.0, Chris: "Build 1 and 2 and 4"). A light tap for a
+     tick, a firmer one for a bonus, the success buzz for a big moment. In the
+     app it is the Taptic Engine; on the web, a phone that can vibrate does a
+     short one, and an iPhone in Safari does nothing. A shell built before the
+     plugin was added has no Haptics, and falls back the same way. */
+  var Haptics = plugin('Haptics');
+  var IMPACT = { light: 'LIGHT', medium: 'MEDIUM', heavy: 'HEAVY' };
+  var BUZZ = { light: 12, medium: 25, heavy: [30, 40, 60], success: [20, 60, 40] };
+  function haptic(kind) {
+    kind = BUZZ[kind] ? kind : 'light';
+    try {
+      if (Haptics && kind === 'success' && Haptics.notification) { Haptics.notification({ type: 'SUCCESS' }).catch(function () {}); return; }
+      if (Haptics && Haptics.impact) { Haptics.impact({ style: IMPACT[kind] || 'HEAVY' }).catch(function () {}); return; }
+      if (navigator.vibrate) navigator.vibrate(BUZZ[kind]);
+    } catch (e) { /* no haptics on this phone */ }
+  }
+
+  var api = { isNative: isNative, ready: ready, onLink: onLink, enablePush: enablePush, setReminders: setReminders, haptic: haptic,
     // The app's own build number (hardening item 40), sent with the daily
     // status so the server knows which build a phone runs. '' on the web,
     // and until iOS has answered.

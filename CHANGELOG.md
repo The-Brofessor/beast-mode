@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.52.0: Points you can see, big moments, buzz and the ape growl
+
+Chris, 2026-12-13: "We need to gamify the app as much as possible... tally the regular points and do an extra bonus animation for anything ticked that earns bonus points so they know", then "Build 1 and 2 and 4. I've been wanting to do an ape growl." He picked the chest beats growl.
+
+- **Points as they're earned:** a tick floats "+10" from its row; an on-time tick then bursts a yellow "+10 ON TIME"; the last key item shows "+30 PERFECT DAY" in the middle with confetti. The floats add up to exactly what the day gained. No scoring change.
+- **Big moments:** a new best on a lift ("New best", the lift and its numbers) when it beats every earlier day; streak call-outs at 3, 7, 14, 30 and 100 days (7 and 30 keep their old ids, so nobody sees them twice); "In reach today" under the rank bar when today's remaining points can reach the next rank; a perfect week screen once a 7-for-7 week is done. Big banners take turns.
+- **Sound:** made on the phone, no files: a pop on a tick, a chime on a bonus, and five chest beats then a growl for the big moments, at most one growl every 3 seconds. A Sounds switch in Profile, on to start. A phone on silent stays silent.
+- **Buzz:** the iPhone app gets the Capacitor Haptics plugin: light on a tick, medium on a bonus, success on a big moment. Needs a Codemagic build; the web does nothing.
+- Wording is a draft for Chris.
+- Tests: the floats add up to the day, the new best (lighter, matching, heavier), the streak marks, rank in reach, the Sounds switch.
 ## 2.51.2: The top of Today, a score page, and how points work
 
 Chris, 2026-12-13, from a screenshot of Today: the week and the dots repeat, the points total says nothing, the ring's word runs into it, and the goal is a small line.
