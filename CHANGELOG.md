@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.53.4: A yellow ring on "Enter it yourself"
+
+Chris, 2026-12-14: "The enter it yourself button should have a yellow border."
+
+- **`.btn.sec.own`**: a 1.5px ring in `--acc-line`, like the other food pills, on every "Enter it yourself" button: the food sheet's foot, the recipe ingredient sheet and the barcode sheet.
+- The food search itself got steadier in the coach worker the same day (one retry, half an answer kept). See brofessor-coach's changelog.
+- Test: every enter-it-yourself button has the ring.
+
 ## 2.53.3: A power-up when a section is finished
 
 Chris, 2026-12-14: "It should play a sound when the section collapses when it's completed. Like the sound when Mario gets bigger in Mario Brothers."
