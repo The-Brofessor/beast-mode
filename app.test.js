@@ -4349,6 +4349,50 @@ test('Workout tab: today\'s session ticks like Today, a tile a day, what\'s comi
   assert.strictEqual(A.BeastCore.isDone(A.T.saved().log, 'zz-sq', TODAY), true);
 });
 
+test('search results sit under a big yellow "Search results", and the history list keeps its small grey head', async () => {
+  // Chris, 2026-12-15: "The word "found" is hard to see. Let's change it to "search results" and make it bigger in yellow."
+  const A = await open('mid');
+  const r = JSON.parse(A.T.run(`(function () {
+    foodChoices.r = [{ food: BeastCore.cleanFood({ key: 'usda:7', name: 'Cereal, crunch', brand: '', src: 'usda', per100: { calories: 398, protein: 4, carbs: 82, fat: 6 } }) }];
+    return JSON.stringify([foodPickList('r', FOOD_WORDING.found), foodChoices.m.length ? foodPickList('m', FOOD_WORDING.recent) : '<h3>none</h3>']);
+  })()`));
+  assert.match(r[0], /^<h3 class="found">Search results<\/h3>/);
+  assert.match(r[1], /^<h3>/);
+  assert.match(HTML, /\.foodpick h3\.found \{ font: 700 22px\/1\.1 var\(--display\); [^}]*color: var\(--acc-ink\)/);
+});
+
+test('typing a search hides the tabs and lists, and the x brings them back', async () => {
+  // Chris, 2026-12-15: "When you search for food the tabs should be hidden. Only show the new Search Results. Keep the search button and still have the results show up in real time."
+  const A = await open('mid');
+  A.openFoodAdd();
+  assert.match(A.T.sheet(), /<div id="food-tabs">/);
+  assert.match(A.T.sheet(), /<button class="go"/, 'the search button stays');
+  A.T.el('food-q').value = 'Cereal';
+  A.queueFoodSearch();
+  assert.strictEqual(A.T.el('food-tabs').hidden, true);
+  assert.strictEqual(A.T.el('food-tabbody').hidden, true);
+  assert.strictEqual(A.T.el('food-clear').hidden, false);
+  A.stopFoodSearchTimer();
+  // A redraw with the words still in the box (a tab switch, a pick) stays in search mode.
+  A.openFoodAdd(undefined, true);
+  assert.match(A.T.sheet(), /<div id="food-tabs" hidden>/);
+  assert.match(A.T.sheet(), /<div id="food-tabbody" hidden>/);
+  A.T.el('food-q').value = 'Cereal';
+  A.clearFoodSearch();
+  assert.strictEqual(A.T.el('food-q').value, '');
+  assert.strictEqual(A.T.el('food-tabs').hidden, false);
+  assert.strictEqual(A.T.el('food-tabbody').hidden, false);
+  assert.strictEqual(A.T.el('food-clear').hidden, true);
+});
+
+test('Scan a barcode is a big button ringed in yellow', () => {
+  // Chris, 2026-12-15: "The scan a barcode button should be bigger and outlined in yellow."
+  const rule = (HTML.match(/\n\.scanbar \{[^}]*\}/) || [''])[0];
+  assert.match(rule, /height: 56px/);
+  assert.match(rule, /border: 1\.5px solid var\(--acc-line\)/);
+  assert.match(rule, /font-size: 19px/);
+});
+
 test('every "Enter it yourself" button has the yellow ring', async () => {
   // Chris, 2026-12-14: "The enter it yourself button should have a yellow border."
   const A = await open('mid');
