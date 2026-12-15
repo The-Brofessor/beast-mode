@@ -554,6 +554,9 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 
 .btn { background: var(--acc); color: var(--on-acc); padding: 14px; width: 100%; font-weight: 600; border-radius: 12px; margin-top: 12px; }
 .btn.sec, .btn.quiet { background: var(--surface2); color: var(--text); }
+/* "Enter it yourself": the way out when search has no answer, so it is ringed
+   like the other food pills (Chris, 2026-12-14). */
+.btn.sec.own { border: 1.5px solid var(--acc-line); }
 .btn.danger { background: var(--bad-soft); color: var(--bad); }
 /* Save above a solid Back (Chris, 2026-12-13): outlined in yellow, so the two
    never read as one colour block. */
@@ -1491,7 +1494,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.53.3';
+var BUILT_AGAINST = '2.53.4';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -8726,7 +8729,7 @@ function togglePick(key, btn) {
 }
 function foodFootHtml() {
   var W = FOOD_WORDING, n = foodPicks.length;
-  return '<button class="btn sec" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
+  return '<button class="btn sec own" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
     (n ? '<button class="btn" onclick="logPicks()">' + esc(W.addPicked + n + W.addPickedTo + foodDestName()) + '</button>'
        : '<button class="btn" onclick="foodDone()">' + esc(W.back) + '</button>');
 }
@@ -8866,7 +8869,7 @@ function openFoodAdd(mealId, keepTab) {
       (window.BeastBarcode ? '<button class="btn sec" style="margin-top:8px" onclick="openFoodScan()">' + esc(W.scan) + '</button>' : '') +
       '<div class="foodpick" id="food-results">' + (q.length >= 2 ? foodPickList('r', W.found) : (q.length ? foodSearchHintHtml() : '')) + '</div>' +
       '<div class="foodpick">' + foodPickList('m', W.recent) + '</div>' +
-      '<button class="btn sec" style="margin-top:16px" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
+      '<button class="btn sec own" style="margin-top:16px" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
       '<button class="btn" onclick="openRecipe()">' + esc(W.back) + '</button>');
     return;
   }
@@ -9041,7 +9044,7 @@ async function lookupBarcode(code) {
   var stuck = function (msg) {
     out('<p class="imeta" style="margin-top:10px">' + esc(msg) + '</p>' +
       '<button class="btn sec" style="margin-top:12px" onclick="openFoodScan()">' + esc(W.scanAgain) + '</button>' +
-      '<button class="btn sec" onclick="openFoodOwn()">' + esc(W.own) + '</button>');
+      '<button class="btn sec own" onclick="openFoodOwn()">' + esc(W.own) + '</button>');
   };
   if (!canSendToCoach()) { stuck(W.noLinkScan); return; }
   out('<p class="imeta" style="margin-top:10px">' + esc(W.looking) + '</p>');

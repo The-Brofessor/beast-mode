@@ -4349,6 +4349,16 @@ test('Workout tab: today\'s session ticks like Today, a tile a day, what\'s comi
   assert.strictEqual(A.BeastCore.isDone(A.T.saved().log, 'zz-sq', TODAY), true);
 });
 
+test('every "Enter it yourself" button has the yellow ring', async () => {
+  // Chris, 2026-12-14: "The enter it yourself button should have a yellow border."
+  const A = await open('mid');
+  assert.match(A.T.run('foodFootHtml()'), /class="btn sec own"/);
+  assert.match(HTML, /\.btn\.sec\.own \{ border: 1\.5px solid var\(--acc-line\); \}/);
+  const plain = HTML.match(/<button class="btn sec"[^>]*onclick="openFoodOwn\(\)"/g) || [];
+  assert.deepStrictEqual(plain, [], 'no enter-it-yourself button without the ring');
+  assert.strictEqual((HTML.match(/class="btn sec own"[^>]*onclick="openFoodOwn\(\)"/g) || []).length, 3);
+});
+
 test('a finished section plays the power-up as it folds, and only the last tick does', async () => {
   // Chris, 2026-12-14: "It should play a sound when the section collapses when it's completed."
   const A = await open('mid');
