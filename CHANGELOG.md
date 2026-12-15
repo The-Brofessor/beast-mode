@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.53.5: Search shows only its results, and a bigger Scan a barcode
+
+Chris, 2026-12-15: "The word "found" is hard to see. Let's change it to "search results" and make it bigger in yellow." Then: "When you search for food the tabs should be hidden. Only show the new Search Results. Keep the search button and still have the results show up in real time." Then: "The scan a barcode button should be bigger and outlined in yellow."
+
+- **Search results** (`FOOD_WORDING.found`): the head over search results, 22px display type in `--acc-ink` (`.foodpick h3.found`). The logged list keeps its small grey head.
+- **Search mode** (`showFoodSearchMode`): any text in the box hides the tabs and the tab's list (`#food-tabs`, `#food-tabbody`; `#food-recent` on the recipe sheet). Results still come as you type; the Search button stays. An x in the box (`clearFoodSearch`, "Clear the search") empties it and brings the tabs back. `queueFoodSearch` keeps the words at once, so a redraw while the search waits stays in search mode.
+- **Scan a barcode** (`.scanbar`): 56px tall, 19px words, a 23px icon, ringed in `--acc-line`.
+- Tests: the head, search mode and the x, the scan button.
+
 ## 2.53.4: A yellow ring on "Enter it yourself"
 
 Chris, 2026-12-14: "The enter it yourself button should have a yellow border."

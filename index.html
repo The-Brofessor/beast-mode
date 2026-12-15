@@ -402,9 +402,15 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .searchrow .foodsearch svg.i { width: 19px; height: 19px; }
 .searchrow .foodsearch input { flex: 1; min-width: 0; height: 46px; padding: 0; border: 0; border-radius: 0; background: transparent; }
 .searchrow .foodsearch input:focus { border-color: transparent; }
+/* While the box holds a search, the sheet shows only its results (Chris,
+   2026-12-15: "When you search for food the tabs should be hidden"). The x
+   empties the box and brings the tabs back. */
+#food-tabs[hidden], #food-tabbody[hidden], #food-recent[hidden], #food-clear[hidden] { display: none; }
+.searchrow .foodsearch .clr { flex: 0 0 auto; width: 40px; height: 40px; margin-right: -8px; padding: 0; border-radius: 50%; background: transparent; color: var(--text3); font-size: 26px; line-height: 1; display: grid; place-items: center; }
 .searchrow .go { flex: 0 0 auto; height: 48px; padding: 0 18px; border-radius: 12px; background: var(--acc); color: var(--on-acc); font: 700 20px/1 var(--display); letter-spacing: .05em; text-transform: uppercase; }
-.scanbar { margin-top: 8px; width: 100%; height: 48px; border-radius: 12px; background: var(--surface2); display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; font-weight: 600; color: var(--text); }
-.scanbar svg.i { width: 19px; height: 19px; color: var(--acc-line); }
+/* Bigger and ringed in yellow (Chris, 2026-12-15: "The scan a barcode button should be bigger and outlined in yellow."). */
+.scanbar { margin-top: 10px; width: 100%; height: 56px; border-radius: 14px; background: var(--surface2); border: 1.5px solid var(--acc-line); display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 19px; font-weight: 700; color: var(--text); }
+.scanbar svg.i { width: 23px; height: 23px; color: var(--acc-line); }
 .sheettabs { display: flex; margin-top: 4px; border-bottom: 1px solid var(--line); }
 .sheetab { flex: 1 1 auto; min-width: 0; text-align: center; padding: 14px 2px 13px; font: 700 19px/1 var(--display); text-transform: uppercase; letter-spacing: .01em; color: var(--text3); position: relative; white-space: nowrap; }
 .sheetab.on { color: var(--text); }
@@ -489,6 +495,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .foodsearch input { flex: 1; min-width: 0; }
 .foodsearch button { flex: 0 0 auto; padding: 0 16px; border-radius: 12px; background: var(--acc); color: var(--on-acc); font-weight: 600; }
 .foodpick h3 { font-size: 14px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); margin: 16px 0 2px; }
+.foodpick h3.found { font: 700 22px/1.1 var(--display); letter-spacing: .03em; color: var(--acc-ink); margin-top: 18px; }
 .foodpick button { display: block; width: 100%; text-align: left; padding: 11px 0; border-top: 1px solid var(--line); }
 .foodpick button:first-of-type { border-top: 0; }
 .foodpick button b { display: block; font-size: 17px; font-weight: 600; color: var(--text); }
@@ -1494,7 +1501,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.53.4';
+var BUILT_AGAINST = '2.53.5';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -8490,7 +8497,7 @@ var FOOD_WORDING = {
   none: 'Nothing found. Try other words, or enter it yourself.',
   noLink: 'Food search needs your coach link set up on this phone. You can still enter a food yourself.',
   failed: 'Food search is not answering right now. Try again, or enter the food yourself.',
-  found: 'Found', recent: 'Foods you have logged', own: 'Enter it yourself', back: 'Back',
+  found: 'Search results', clearSearch: 'Clear the search', recent: 'Foods you have logged', own: 'Enter it yourself', back: 'Back',
   source: 'Food data from USDA FoodData Central.',
   sourceOffCredit: 'Open Food Facts (ODbL)',
   whichMeal: 'Which meal?', whichMealText: 'This goes with that meal.',
@@ -8584,7 +8591,7 @@ function foodSourceCredit(src) {
 function foodPickList(kind, title) {
   var list = foodChoices[kind];
   if (!list.length) return '';
-  return '<h3>' + esc(title) + '</h3>' + list.map(function (c, i) {
+  return '<h3' + (kind === 'r' ? ' class="found"' : '') + '>' + esc(title) + '</h3>' + list.map(function (c, i) {
     var f = c.food, m = f.per100 || f.own;
     // A food with a serving reads in that serving ("Per 4 oz"), which is
     // how the client eats it; 100 g only when there is none (UI review R1).
@@ -8868,7 +8875,7 @@ function openFoodAdd(mealId, keepTab) {
         '" oninput="queueFoodSearch()" onkeydown="if(event.key===\'Enter\')runFoodSearch()"><button onclick="runFoodSearch()">' + esc(W.search) + '</button></div>' +
       (window.BeastBarcode ? '<button class="btn sec" style="margin-top:8px" onclick="openFoodScan()">' + esc(W.scan) + '</button>' : '') +
       '<div class="foodpick" id="food-results">' + (q.length >= 2 ? foodPickList('r', W.found) : (q.length ? foodSearchHintHtml() : '')) + '</div>' +
-      '<div class="foodpick">' + foodPickList('m', W.recent) + '</div>' +
+      '<div class="foodpick" id="food-recent"' + (q ? ' hidden' : '') + '>' + foodPickList('m', W.recent) + '</div>' +
       '<button class="btn sec own" style="margin-top:16px" onclick="openFoodOwn()">' + esc(W.own) + '</button>' +
       '<button class="btn" onclick="openRecipe()">' + esc(W.back) + '</button>');
     return;
@@ -8877,16 +8884,35 @@ function openFoodAdd(mealId, keepTab) {
   showSheet('<div class="shead"><button class="back" aria-label="' + attr(W.back) + '" onclick="foodDone()">' + icon('prev') + '</button>' +
     '<div class="stitle" id="food-sheet-title">' + esc(title) + '</div></div>' +
     '<div class="searchrow"><div class="foodsearch">' + icon('search') + '<input id="food-q" maxlength="60" enterkeyhint="search" autocomplete="off" placeholder="' + attr(W.searchPh) + '" value="' + attr(foodQuery) +
-      '" oninput="queueFoodSearch()" onkeydown="if(event.key===\'Enter\')runFoodSearch()"></div>' +
+      '" oninput="queueFoodSearch()" onkeydown="if(event.key===\'Enter\')runFoodSearch()">' +
+      '<button class="clr" id="food-clear" aria-label="' + attr(W.clearSearch) + '" onclick="clearFoodSearch()"' + (q ? '' : ' hidden') + '>\u00D7</button></div>' +
       '<button class="go" onclick="runFoodSearch()">' + esc(W.search) + '</button></div>' +
     (window.BeastBarcode ? '<button class="scanbar" onclick="openFoodScan()">' + icon('scan') + esc(W.scan) + '</button>' : '') +
-    sheetTabRow() +
+    '<div id="food-tabs"' + (q ? ' hidden' : '') + '>' + sheetTabRow() + '</div>' +
     '<div class="sheetscroll"><div class="foodpick" id="food-results">' + (q.length >= 2 ? foodPickList('r', W.found) : (q.length ? foodSearchHintHtml() : '')) + '</div>' +
-    sheetTabBody() + '</div>' +
+    '<div id="food-tabbody"' + (q ? ' hidden' : '') + '>' + sheetTabBody() + '</div></div>' +
     '<div class="sheetfoot" id="food-foot">' + foodFootHtml() + '</div>', true);
 }
 function stopFoodSearchTimer() {
   if (foodSearchTimer) { clearTimeout(foodSearchTimer); foodSearchTimer = null; }
+}
+// Search shown, or the tabs: whichever the box says. Any text is a search.
+function showFoodSearchMode(q) {
+  var on = !!(q && q.length);
+  ['food-tabs', 'food-tabbody', 'food-recent'].forEach(function (id) { var el = document.getElementById(id); if (el) el.hidden = on; });
+  var x = document.getElementById('food-clear');
+  if (x) x.hidden = !on;
+}
+function clearFoodSearch() {
+  stopFoodSearchTimer();
+  foodSearchSeq++;
+  foodQuery = '';
+  foodChoices.r = [];
+  var input = document.getElementById('food-q');
+  if (input) { input.value = ''; if (input.focus) input.focus(); }
+  var el = document.getElementById('food-results');
+  if (el) el.innerHTML = '';
+  showFoodSearchMode('');
 }
 function foodQueryNow() {
   var input = document.getElementById('food-q');
@@ -8897,6 +8923,9 @@ function foodQueryNow() {
 function queueFoodSearch() {
   stopFoodSearchTimer();
   var q = foodQueryNow();
+  showFoodSearchMode(q);
+  // Kept at once, so a redraw while the search waits keeps the words and the mode.
+  foodQuery = q;
   if (q.length < 2) {
     foodSearchSeq++;
     foodQuery = q;
@@ -8911,6 +8940,7 @@ async function runFoodSearch() {
   var W = FOOD_WORDING, out = document.getElementById('food-results');
   var q = foodQueryNow();
   if (!out) return;
+  showFoodSearchMode(q);
   var say = function (msg) { var el = document.getElementById('food-results'); if (el) el.innerHTML = '<p class="imeta" style="margin-top:10px">' + esc(msg) + '</p>'; };
   if (q.length < 2) { foodSearchSeq++; foodQuery = q; say(W.searchHint); return; }
   var seq = ++foodSearchSeq;
