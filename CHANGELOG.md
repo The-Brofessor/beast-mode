@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.53.6: Yellow rings on Search, Scan and Photo, a yellow Back on Which meal, and More from the label presses
+
+Chris, 2026-12-15: "The back button should be yellow in the search button on the food tab." Then: "The search scan and photo buttons should have yellow borders or something to make them more clear." Then, asked whether every Food tab button animates and buzzes like the rest of the app: "Fix it and ship it".
+
+- **Search, Scan, Photo** (`.foodquick button`): a 1.5px `--acc-line` ring.
+- **Which meal?** (`openFoodMealPick`): Back is the yellow primary button, `sheetExit(W.back)`, over the quiet Back of UI review F5.
+- **More from the label** (the `summary` on Enter it yourself): `summary` joins `PRESSABLE` and the press, spring and reduced-motion rules, so it shrinks, springs back and buzzes like every button. A browser check of 138 tappable things on the Food tab and the 9 pages it opens found this the only one that did not.
+- Tests: the ring, the yellow Back, summary in the pressable list.
+
 ## 2.53.5: Search shows only its results, and a bigger Scan a barcode
 
 Chris, 2026-12-15: "The word "found" is hard to see. Let's change it to "search results" and make it bigger in yellow." Then: "When you search for food the tabs should be hidden. Only show the new Search Results. Keep the search button and still have the results show up in real time." Then: "The scan a barcode button should be bigger and outlined in yellow."

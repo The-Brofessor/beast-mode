@@ -4087,7 +4087,7 @@ test('rule: the light theme keeps the electric orange, and bars and rings fill i
   assert.strictEqual((src.match(/stroke="var\(--acc\)" stroke-width="8"/g) || []).length, 2, 'both rings');
 });
 
-test('rule: the intake send screen keeps Send in reach and reads times and dates in words; Back is quiet on Which meal; a food with a serving reads in it', () => {
+test('rule: the intake send screen keeps Send in reach and reads times and dates in words; Back is yellow on Which meal; a food with a serving reads in it', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'index.html'), 'utf8');
   const css = src.slice(0, src.indexOf('</style>'));
   // V1: Send is pinned.
@@ -4099,8 +4099,11 @@ test('rule: the intake send screen keeps Send in reach and reads times and dates
   assert.ok(src.includes("if (f.type === 'time' && BeastCore.clockWords) v = BeastCore.clockWords(v);"));
   assert.ok(src.includes("if (f.type === 'date') v = answerDate(v);"));
   assert.strictEqual(require('./beast-core.js').clockWords('06:30'), '6:30am');
-  // F5: the meal picker's Back is the quiet button.
-  assert.ok(src.includes('sheetExit(W.back, true));'));
+  // The meal picker's Back is the yellow button (Chris, 2026-12-15, over F5),
+  // and Search, Scan and Photo wear the yellow ring.
+  assert.ok(src.includes('sheetExit(W.back));'));
+  assert.ok(!src.includes('sheetExit(W.back, true));'));
+  assert.match(css, /\.foodquick button \{[^}]*border: 1\.5px solid var\(--acc-line\)/);
   assert.ok(src.includes("'<div class=\"sheetexit\"><button class=\"btn' + (quiet ? ' sec' : '') + '\""));
   // R1: the serving, when there is one.
   assert.ok(src.includes("sv ? FOOD_WORDING.per + sv.label + ': '"));
@@ -4480,15 +4483,18 @@ test('Today\'s day strip: another day shows that day\'s list and a way back; Thi
 
 test('every button gives under a finger and springs back, even when the press redraws it', () => {
   const css = HTML.slice(0, HTML.indexOf('</style>'));
-  const SEL = 'button:not(:disabled), [role="button"], a[onclick]';
+  const SEL = 'button:not(:disabled), [role="button"], a[onclick], summary';
   assert.ok(css.includes(':where(' + SEL + '):active { transform: scale(var(--press, .94)); }'), 'held down, anything tappable shrinks');
-  assert.ok(css.includes(':where(button, [role="button"], a[onclick]).spring { animation: btnspring'), 'let go, it springs');
+  assert.ok(css.includes(':where(button, [role="button"], a[onclick], summary).spring { animation: btnspring'), 'let go, it springs');
   const calm = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
-  assert.ok(calm.includes(':where(button, [role="button"], a[onclick]).spring,'), 'reduced motion turns the spring off');
+  assert.ok(calm.includes(':where(button, [role="button"], a[onclick], summary).spring,'), 'reduced motion turns the spring off');
   assert.ok(calm.includes(':where(' + SEL + '):active { transform: none; }'), 'and the press');
   const fn = HTML.slice(HTML.indexOf('function pressSpring(e)'), HTML.indexOf("document.addEventListener('click', pressSpring, true);"));
   assert.match(fn, /getAttribute\('onclick'\) === oc && twins\[i\]\.textContent === words/, 'a redrawn button (water, say) is found again by its onclick and words');
   assert.match(HTML, /document\.addEventListener\('click', pressSpring, true\);/, 'listens before the tap redraws the screen');
+  // "More from the label" is a summary; it presses and buzzes like a button.
+  assert.ok(HTML.includes("var PRESSABLE = 'button, [role=\"button\"], a[onclick], summary';"));
+  assert.ok(HTML.includes('<details class="morefields"><summary>'));
 });
 // Chris, 2026-12-13: "When you click on the score it needs to give your weekly
 // and all-time total and how much until you get to your next rank."

@@ -299,7 +299,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .foodtab { margin-top: 14px; }
 .foodtab .daynav b { flex: 1; min-width: 0; text-align: center; font: 700 20px/1.1 var(--display); text-transform: uppercase; color: var(--text); }
 .foodquick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 10px; }
-.foodquick button { min-height: 46px; border-radius: 14px; background: var(--surface2); color: var(--text); font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 7px; }
+.foodquick button { min-height: 46px; border-radius: 14px; background: var(--surface2); border: 1.5px solid var(--acc-line); color: var(--text); font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 7px; }
 .foodquick svg.i { width: 17px; height: 17px; color: var(--acc-line); }
 /* Slim meal rows (2.37.0). Closed by default so a full day fits above the tab bar. */
 .mrow { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; margin: 0 0 6px; }
@@ -1027,12 +1027,14 @@ nav button.navpop > :first-child { animation: navpop .42s ease-out; }
    all be uniform"): buttons, and the cards that act as buttons (the macros,
    the score ring, a meal row). How far it gives is set per press from its
    size (pressSize), so a full-width card and a small icon move about the
-   same distance; --press and --bulge fall back to the small-button values. */
-:where(button:not(:disabled), [role="button"], a[onclick]) { transition: transform .12s ease-out; -webkit-tap-highlight-color: transparent; }
+   same distance; --press and --bulge fall back to the small-button values.
+   A summary (the "More from the label" opener) presses too (Chris,
+   2026-12-15: every Food tab button the same as the rest of the app). */
+:where(button:not(:disabled), [role="button"], a[onclick], summary) { transition: transform .12s ease-out; -webkit-tap-highlight-color: transparent; }
 :where(a[onclick]) { display: inline-block; }
-:where(button:not(:disabled), [role="button"], a[onclick]):active { transform: scale(var(--press, .94)); }
+:where(button:not(:disabled), [role="button"], a[onclick], summary):active { transform: scale(var(--press, .94)); }
 @keyframes btnspring { 0% { transform: scale(var(--press, .94)); } 55% { transform: scale(var(--bulge, 1.05)); } 100% { transform: scale(1); } }
-:where(button, [role="button"], a[onclick]).spring { animation: btnspring .32s ease-out; }
+:where(button, [role="button"], a[onclick], summary).spring { animation: btnspring .32s ease-out; }
 /* Rewards (2.52.0): every point earned floats up from its tick, a bonus
    bursts in the accent, and a perfect day or a new best takes the middle of
    the screen for a moment. Drawn only where motion runs (see rewardShow). */
@@ -1051,8 +1053,8 @@ nav button.navpop > :first-child { animation: navpop .42s ease-out; }
 @keyframes reachpulse { 50% { box-shadow: 0 0 0 5px var(--acc-soft); } }
 @media (prefers-reduced-motion: reduce) {
   .rankline .reach { animation: none; }
-  :where(button:not(:disabled), [role="button"], a[onclick]):active { transform: none; }
-  :where(button, [role="button"], a[onclick]).spring,
+  :where(button:not(:disabled), [role="button"], a[onclick], summary):active { transform: none; }
+  :where(button, [role="button"], a[onclick], summary).spring,
   .irow.hit, .fpick.hit, .summary b.num.bump,
   .tick.pop, .group-label.justdone b, .group-label.justdone span.complete, #root > .wrap.tabin, nav button.navpop > :first-child,
   .macros b.bump, .water b.bump, .rankrow span.bump, .fmeal.justdone, .hflame svg, .hflame:not(.cold) svg, .hflame.warm svg, .hflame.hot svg, .hflame svg.lit { animation: none; }
@@ -1501,7 +1503,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.53.5';
+var BUILT_AGAINST = '2.53.6';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -4251,7 +4253,7 @@ var ARROW_R = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" strok
 // screen, so once the tap's own work is done this finds the button again,
 // the same one or its redrawn twin (same onclick and words), and springs it.
 // A button already running its own animation (a tick, a tab) keeps that one.
-var PRESSABLE = 'button, [role="button"], a[onclick]';
+var PRESSABLE = 'button, [role="button"], a[onclick], summary';
 function pressable(t) {
   var b = t && t.closest ? t.closest(PRESSABLE) : null;
   return b && !b.disabled ? b : null;
@@ -8174,8 +8176,9 @@ function openFoodMealPick(after) {
     '<button class="btn sec" style="margin-top:8px" onclick="chooseFoodMeal(\'\')">' + esc(W.extras) + '</button>';
   showSheet('<h2 style="font-size:20px;margin-bottom:4px">' + esc(W.whichMeal) + '</h2>' +
     '<p class="imeta" style="margin-bottom:4px">' + esc(W.whichMealText) + '</p>' + rows +
-    // The meals are the action here, so Back is quiet (UI review F5).
-    sheetExit(W.back, true));
+    // Back is yellow like every other page's way out (Chris, 2026-12-15),
+    // replacing the quiet Back from UI review F5.
+    sheetExit(W.back));
 }
 function chooseFoodMeal(id) {
   var after = foodAfterMeal;
