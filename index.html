@@ -1503,7 +1503,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.53.6';
+var BUILT_AGAINST = '2.53.7';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -9457,6 +9457,13 @@ function copyFoodsFrom(mealId) {
   foodLogged();
   openDayMeals(true);
 }
+// The same, from a meal's card on Today, for the day that card is on.
+function copyFoodsOn(mealId, date) {
+  if (!canLogFoodOn(date)) return;
+  mealsDay = date === BeastCore.todayLocal() ? '' : date;
+  copyFoodsFrom(mealId);
+  render();
+}
 /* Water (2.31.0). A count of ounces for the day, kept on the phone and told
    to the coach as one line. No goal: a plan that sets one does it as a habit.
    The cap and the five-week trim live in BeastCore.addWaterOz, which a water
@@ -9900,8 +9907,14 @@ function itemCard(it, date, section) {
   // Food is logged from the meal's own card (Chris, 2026-12-07), for today
   // or any day the food log reaches back to.
   if (meal && BeastCore.foodEntry && canLogFoodOn(date)) {
-    values += '<button class="logbtn" onclick="openFoodFor(\'' + attr(it.id) + '\',\'' + attr(date) + '\')">' +
-      esc(ate.length ? FOOD_WORDING.more : FOOD_WORDING.cardAdd) + '</button>';
+    // Same as yesterday sits beside it, as on the Food tab, when the day
+    // before had food logged for this meal (Chris, 2026-12-15).
+    var dayBefore = BeastCore.mealFoods ? BeastCore.mealFoods(state.foodLog, BeastCore.addDays(date, -1), it.id) : [];
+    values += '<div class="logrow"><button class="logbtn" onclick="openFoodFor(\'' + attr(it.id) + '\',\'' + attr(date) + '\')">' +
+      esc(ate.length ? FOOD_WORDING.more : FOOD_WORDING.cardAdd) + '</button>' +
+      (dayBefore.length ? '<button class="logbtn" onclick="copyFoodsOn(\'' + attr(it.id) + '\',\'' + attr(date) + '\')">' +
+        esc(date === BeastCore.todayLocal() ? FOOD_WORDING.copyYesterday : FOOD_WORDING.copyBefore) + '</button>' : '') +
+      '</div>';
   }
   // Planned meals off (Chris, 2026-12-09): Today shows the meal the way the
   // Food tab does. The plan's dish, numbers, notes and swaps are hidden, and

@@ -1262,6 +1262,28 @@ test('tier 3: a tick logs the planned meal, untick removes it, and other foods a
   assert.ok(A.T.saved().foodLog[TODAY].some(f => f.name === 'Rolled oats' && f.meal === meal));
 });
 
+test('tier 3: Same as yesterday on a meal card on Today (Chris, 2026-12-15)', async () => {
+  const A = await open('day1Token');
+  const meal = idOf(A, 'Breakfast');
+  const y = A.BeastCore.addDays(TODAY, -1);
+  A.findItem(meal).addedAt = y;
+  A.go('today');
+  assert.ok(!A.T.html().includes('copyFoodsOn'), 'hidden when yesterday had nothing for this meal');
+  const oats = food(A, FOODS.oats);
+  A.state.foodLog = A.state.foodLog || {};
+  A.state.foodLog[y] = [A.BeastCore.foodEntry(oats, 1, 'serving', { meal: meal, id: 'y1' })];
+  A.save();
+  A.render();
+  assert.match(A.T.html(), new RegExp("copyFoodsOn\\('" + meal + "','" + TODAY + "'\\)"));
+  assert.match(A.T.html(), /<div class="logrow"><button class="logbtn" onclick="openFoodFor\(/, 'beside Log what you ate');
+  assert.match(text(A.T.html()), /Same as yesterday/);
+  await tap(A, "copyFoodsOn('" + meal + "','" + TODAY + "')");
+  const copied = A.T.saved().foodLog[TODAY].filter(f => f.name === 'Rolled oats' && f.meal === meal);
+  assert.strictEqual(copied.length, 1, 'yesterday\'s food is logged under the same meal today');
+  assert.strictEqual(done(A, meal, TODAY), true, 'and the meal is ticked, as any logged food ticks it');
+  assert.strictEqual(A.tab, 'today', 'Today stays open');
+});
+
 test('tier 3: the add sheet tabs, saved foods, and plus buttons stay on the meal that was opened', async () => {
   const A = await open('day1Token');
   const meal = idOf(A, 'Breakfast');

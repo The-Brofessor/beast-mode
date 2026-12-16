@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.53.7: Same as yesterday on Today's meal cards
+
+Chris, 2026-12-15, asked where the "same thing as yesterday" button went (it was only ever on the Food tab), then: "Yes, add it".
+
+- **Today's meal card**: "Log what you ate" and a new "Same as yesterday" sit in one `.logrow`. The second shows only when the day before had food logged for that meal, as on the Food tab, and reads "Same as the day before" on a past day.
+- **`copyFoodsOn(mealId, date)`** sets the food day to the card's day, then runs the Food tab's `copyFoodsFrom`, so a tap logs the same food under the same meal and ticks it. Today stays open.
+- Test: hidden with nothing the day before; shown beside Log what you ate; a tap copies the food and ticks the meal.
+
 ## 2.53.6: Yellow rings on Search, Scan and Photo, a yellow Back on Which meal, and More from the label presses
 
 Chris, 2026-12-15: "The back button should be yellow in the search button on the food tab." Then: "The search scan and photo buttons should have yellow borders or something to make them more clear." Then, asked whether every Food tab button animates and buzzes like the rest of the app: "Fix it and ship it".
