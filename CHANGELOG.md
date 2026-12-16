@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.53.8: The goal in its own card, and a Your Goals page
+
+Chris, 2026-12-15: "The goals section needs to be bigger or removed", then "When you press the goal it should bring up something relevant to the goals."
+
+- **Today**: the first open goal left the foot of the score card for a card of its own under it (`goalCard`), built like Today's Meals: GOAL and "+N more" on top, the goal in 30px display capitals below.
+- **Your Goals page** (`openGoals`): Start, Now and Goal weight in stat squares (first weigh-in, latest weigh-in, the intake's goal weight), a progress bar that works for gaining or losing, "N lbs to go" or "Goal weight reached", then every goal under Next 4 weeks and 6 to 12 months with its tick. A tick (`toggleGoalIn`) saves and keeps the page open. No goal weight leaves the weight part out; no weigh-in asks for one.
+- Wording is DRAFT in `GOALS_WORDING` and `TODAY_CARD.more`.
+- Test: the card opens the page; start, now, goal, pounds to go and the bar width; goals by term; a tick saves and shows.
+
 ## 2.53.7: Same as yesterday on Today's meal cards
 
 Chris, 2026-12-15, asked where the "same thing as yesterday" button went (it was only ever on the Food tab), then: "Yes, add it".
