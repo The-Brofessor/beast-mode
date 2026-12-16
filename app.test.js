@@ -1284,6 +1284,30 @@ test('tier 3: Same as yesterday on a meal card on Today (Chris, 2026-12-15)', as
   assert.strictEqual(A.tab, 'today', 'Today stays open');
 });
 
+test('tier 3: the goal card on Today is its own card and opens the goals page (Chris, 2026-12-15)', async () => {
+  const A = await open('day1Token');
+  A.state.goals = [{ id: 'g1', text: '210 lbs, lean', term: 'short', completed: false },
+    { id: 'g2', text: 'Bench 275 lbs', term: 'long', completed: false }];
+  A.state.profile.goalWeight = 210;
+  A.state.weightLog = { [A.BeastCore.addDays(TODAY, -20)]: 200, [A.BeastCore.addDays(TODAY, -1)]: 204 };
+  A.go('today');
+  const html = A.T.html();
+  assert.match(html, /<button class="toward goalcard[^"]*" onclick="openGoals\(\)">/, 'a card of its own that opens the goals page');
+  assert.match(text(html), /\+1 more/, 'the count of other goals carries its word');
+  await tap(A, 'openGoals()');
+  const page = text(A.T.sheet());
+  assert.match(page, /Your goals/);
+  assert.match(page, /200 lbs\s*Start/, 'the first weigh-in is the start');
+  assert.match(page, /204 lbs\s*Now/, 'the latest weigh-in is now');
+  assert.match(page, /210 lbs\s*Goal/);
+  assert.match(page, /6 lbs to go/);
+  assert.match(A.T.sheet(), /width:40%/, 'four of the ten pounds gained');
+  assert.match(page, /Next 4 weeks[\s\S]*210 lbs, lean[\s\S]*6 to 12 months[\s\S]*Bench 275 lbs/);
+  await tap(A, "toggleGoalIn('g1')");
+  assert.strictEqual(A.T.saved().goals.find(g => g.id === 'g1').completed, true, 'a tick saves');
+  assert.match(A.T.sheet(), /class="goal done"[^>]*toggleGoalIn\('g1'\)/, 'and the page stays open with the tick shown');
+});
+
 test('tier 3: the add sheet tabs, saved foods, and plus buttons stay on the meal that was opened', async () => {
   const A = await open('day1Token');
   const meal = idOf(A, 'Breakfast');

@@ -243,6 +243,16 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .swaps div { font-size: 16px; color: var(--text2); line-height: 1.4; margin-bottom: 8px; }
 .swaps .pick { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc-line); color: var(--text); font-size: 15px; font-weight: 600; }
 .swaps .on b { color: var(--acc-ink); }
+.toward.goalcard { flex-wrap: wrap; row-gap: 8px; cursor: pointer; padding: 14px 14px 16px; }
+.toward.goalcard .lbl { flex: 1; padding-left: 2px; }
+.toward.goalcard .i { width: 15px; height: 15px; flex: none; color: var(--acc-ink); stroke-width: 2.6; }
+.toward.goalcard .g { flex: 0 0 100%; padding-left: 2px; font: 700 30px/1.1 var(--display); text-transform: uppercase; letter-spacing: .01em; white-space: normal; overflow-wrap: anywhere; }
+.macros.goalsq { grid-template-columns: repeat(3, 1fr); margin: 14px 0 12px; }
+.macros.goalsq b { font-size: 26px; }
+.goalbar .bar { height: 8px; border-radius: 4px; }
+.goalnote { font-size: 15px; color: var(--text2); margin: 8px 2px 4px; }
+.goallist { margin-top: 10px; }
+.goallist .goal { padding: 10px 0; font-size: 17px; }
 .toward.mealbar { flex-wrap: wrap; row-gap: 6px; }
 .toward.mealbar .lbl { flex: 1; }
 .toward.mealbar { cursor: pointer; padding: 14px 12px 12px; }
@@ -1503,7 +1513,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.53.7';
+var BUILT_AGAINST = '2.53.8';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -7679,7 +7689,7 @@ function sizeTap() {
 // the day strip shows the same week; the ring needs no word on the Today tab;
 // the points are today's, since the rank line already turns the total into
 // how far the next rank is; and the goal is a line in this card, not a card.
-var TODAY_CARD = { pointsToday: 'points today', goal: 'Goal' };   // DRAFT wording
+var TODAY_CARD = { pointsToday: 'points today', goal: 'Goal', more: ' more' };   // DRAFT wording
 /* The score page (Chris, 2026-12-13: "When you click on the score it needs to
    give your weekly and all-time total and how much until you get to your next
    rank"). Everything is counted on the phone from the log, the same way the
@@ -7765,12 +7775,65 @@ function rankInReach(p, next, today) {
   var most = r.scheduled * (P.base + P.onTime) + r.scheduledCore * P.perfectDay;
   return gap <= most - r.points;
 }
-function goalInCard() {
+// The first open goal in its own card under the score card, in large type
+// (Chris, 2026-12-15: "needs to be bigger or removed"). It was a small line
+// at the foot of the score card.
+// The goals page the goal card opens (Chris, 2026-12-15: "it should bring
+// up something relevant to the goals"): the weight against the goal weight,
+// then every goal, ticked or not, by when it is for.
+var GOALS_WORDING = {   // DRAFT wording
+  title: 'Your goals', start: 'Start', now: 'Now', goal: 'Goal',
+  toGo: function (n) { return n + ' lbs to go'; }, reached: 'Goal weight reached',
+  noWeigh: 'Log a weigh-in to see how far you have come.',
+  short: 'Next 4 weeks', long: '6 to 12 months', close: 'Close'
+};
+// Start, now and goal in pounds, and how far along. Null without a goal
+// weight. Start is the first weigh-in, or the weight given at sign-up.
+function goalWeightFacts() {
+  var goal = BeastCore.validWeight(state.profile.goalWeight);
+  if (goal === null) return null;
+  var wl = state.weightLog || {}, today = BeastCore.todayLocal();
+  var days = Object.keys(wl).filter(function (d) { return d <= today && BeastCore.validWeight(wl[d]) !== null; }).sort();
+  var start = days.length ? BeastCore.validWeight(wl[days[0]]) : BeastCore.validWeight(state.profile.weight);
+  var now = days.length ? BeastCore.validWeight(wl[days[days.length - 1]]) : start;
+  if (start === null) return { goal: goal, start: null, now: null };
+  var span = goal - start, moved = now - start;
+  var pct = span === 0 ? 100 : Math.max(0, Math.min(100, Math.round(moved / span * 100)));
+  return { goal: goal, start: start, now: now, pct: pct, left: Math.round(Math.abs(goal - now) * 10) / 10 };
+}
+function openGoals() {
+  var W = GOALS_WORDING, f = goalWeightFacts();
+  var lbs = function (v) { return v === null ? '-' : v.toLocaleString() + '<i> lbs</i>'; };
+  var sq = function (big, label) { return '<div><b>' + big + '</b><span>' + esc(label) + '</span></div>'; };
+  var html = '<h2>' + esc(W.title) + '</h2>';
+  if (f) {
+    html += '<div class="macros goalsq">' + sq(lbs(f.start), W.start) + sq(lbs(f.now), W.now) + sq(lbs(f.goal), W.goal) + '</div>';
+    html += f.start === null ? '<p class="goalnote">' + esc(W.noWeigh) + '</p>'
+      : '<div class="goalbar"><div class="bar"><i style="width:' + Math.max(2, f.pct) + '%"></i></div>' +
+        '<p class="goalnote">' + esc(f.left === 0 || f.pct >= 100 ? W.reached : W.toGo(f.left)) + '</p></div>';
+  }
+  var row = function (g) {
+    return '<button class="goal' + (g.completed ? ' done' : '') + '" onclick="toggleGoalIn(\'' + attr(g.id) + '\')">' +
+      '<span class="tick">' + icon('check') + '</span><span class="gtext">' + esc(g.text) + '</span></button>';
+  };
+  var group = function (gs, label) { return gs.length ? (label ? '<div class="term">' + esc(label) + '</div>' : '') + gs.map(row).join('') : ''; };
+  var of = function (term) { return state.goals.filter(function (g) { return g.term === term; }); };
+  html += '<div class="goallist">' +
+    group(state.goals.filter(function (g) { return g.term !== 'short' && g.term !== 'long'; }), '') +
+    group(of('short'), W.short) + group(of('long'), W.long) + '</div>';
+  showSheet(html + sheetExit(W.close));
+}
+// A tick on the goals page keeps the page open, with the tick shown.
+function toggleGoalIn(id) {
+  toggleGoal(id);
+  openGoals();
+}
+function goalCard(up) {
   var open = state.goals.filter(function (g) { return !g.completed; });
   if (!open.length) return '';
-  return '<button class="toward" onclick="go(\'profile\')"><span class="lbl">' + esc(TODAY_CARD.goal) + '</span>' +
-    '<span class="g">' + esc(open[0].text) + '</span>' +
-    (open.length > 1 ? '<span class="more">+' + (open.length - 1) + '</span>' : '') + icon('next') + '</button>';
+  return '<button class="toward goalcard' + (up || '') + '" onclick="openGoals()"><span class="lbl">' + esc(TODAY_CARD.goal) + '</span>' +
+    (open.length > 1 ? '<span class="more">+' + (open.length - 1) + esc(TODAY_CARD.more) + '</span>' : '') + icon('next') +
+    '<b class="g">' + esc(open[0].text) + '</b></button>';
 }
 function weekDots(today) {
   var start = state.profile.startDate || today;
@@ -7919,9 +7982,9 @@ function todayTab() {
         (next ? Math.max(0, next.points - p.points).toLocaleString() + ' to ' + esc(next.rank) : 'Top rank') +
         icon('next') + '</span></div><div class="bar"><i style="width:' + Math.max(2, Math.min(100, pct)) + '%"></i></div>' +
         (rankInReach(p, next, today) ? '<em class="reach">' + esc(REWARD_WORDING.reach) + '</em>' : '') + '</button>' +
-      goalInCard() +
     '</div>';
 
+  html += goalCard(up);
   html += mealBar(today, up);
   html += reminderNudge();
   html += itemList(today);
