@@ -1494,7 +1494,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.54.0';
+var BUILT_AGAINST = '2.54.1';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -3546,8 +3546,11 @@ function perfectDaysInWeek(date) {
   });
   return keyed ? n : 0;
 }
+function doneIds(date) {
+  return scored().filter(function (it) { return BeastCore.isDone(state.log, it.id, date); }).map(function (it) { return it.id; });
+}
 function rewardBefore(date) {
-  return { r: BeastCore.dayResult(scored(), state.log, date), week: perfectDaysInWeek(date) };
+  return { r: BeastCore.dayResult(scored(), state.log, date), week: perfectDaysInWeek(date), done: doneIds(date) };
 }
 // What a tick just earned, split the way the rules page tells it: the item,
 // its on-time bonus, and the perfect-day bonus if it was the last key item.
@@ -3559,7 +3562,7 @@ function rewardOf(it, date, before) {
   if (gained <= 0) return null;
   var perfect = Math.max(0, after.perfectBonus - before.r.perfectBonus);
   var onTime = BeastCore.isOnTime(it, e, date) ? Math.min(BeastCore.POINTS.onTime, gained - perfect) : 0;
-  return { base: Math.max(0, gained - perfect - onTime), onTime: Math.max(0, onTime), perfect: perfect,
+  return { id: it.id, base: Math.max(0, gained - perfect - onTime), onTime: Math.max(0, onTime), perfect: perfect,
     date: date, week: before.week < 7 && perfectDaysInWeek(date) === 7 };
 }
 // What a day gained when no one item was tapped (food that ticks its meal
@@ -3568,7 +3571,8 @@ function rewardSince(date, before) {
   var after = BeastCore.dayResult(scored(), state.log, date), gained = after.points - before.r.points;
   if (gained <= 0) return null;
   var perfect = Math.max(0, after.perfectBonus - before.r.perfectBonus);
-  return { base: gained - perfect, onTime: 0, perfect: perfect, date: date, week: before.week < 7 && perfectDaysInWeek(date) === 7 };
+  var id = doneIds(date).filter(function (x) { return before.done.indexOf(x) < 0; })[0] || '';
+  return { id: id, base: gained - perfect, onTime: 0, perfect: perfect, date: date, week: before.week < 7 && perfectDaysInWeek(date) === 7 };
 }
 
 /* Sound, made on the phone (no sound files): a pop for a tick, a two-note
@@ -3600,29 +3604,36 @@ var Sound = (function () {
   // Our own: a quick run up a major chord over two octaves, a bright square
   // lead with a soft triangle under it, the top note held and shimmering.
   var LEVEL_UP = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568, 2093];
-  function levelUpInto(c, out, t) {
-    LEVEL_UP.forEach(function (f, i) {
+  function levelUpInto(c, out, t, key) {
+    var up = Math.pow(2, (key || 0) / 12);
+    LEVEL_UP.forEach(function (n, i) {
+      var f = n * up;
       var at = t + i * 0.055, last = i === LEVEL_UP.length - 1, dur = last ? 0.42 : 0.09;
       note(c, out, f, 0, at, dur, 'square', 0.1);
       note(c, out, f / 2, 0, at, dur, 'triangle', 0.16);
     });
     var top = t + (LEVEL_UP.length - 1) * 0.055;
-    note(c, out, 2093 * 1.5, 0, top + 0.06, 0.35, 'sine', 0.07);
+    note(c, out, 2093 * 1.5 * up, 0, top + 0.06, 0.35, 'sine', 0.07);
   }
   /* The slot machine (Chris, 2026-12-18: "I want the count to go up by 1 and
      sound like a slot machine"). Our own, not a casino's: a bright bell run
-     round and round a C chord over the click of the reels, for as long as the
-     count takes, then two bells and a spill of coins when it lands. In C, as
-     the section power-up is, so the two can overlap. */
-  var SLOT_RUN = [1046.5, 1318.5, 1568, 2093, 1568, 1318.5], SLOT_STEP = 0.075;
+     round and round a chord over the click of the reels, for as long as the
+     count takes, then two bells and a spill of coins when it lands.
+     The tone (slotTone) moves it: key is in semitones from C, one for each
+     section of the day, and run picks the tune, a new one for each tick in a
+     section. The section power-up plays in the same key, so the two can
+     overlap. */
+  var SLOT_CHORD = [1046.5, 1318.5, 1568, 2093], SLOT_STEP = 0.075;
+  var SLOT_RUNS = [[0, 1, 2, 3, 2, 1], [0, 2, 1, 3], [3, 2, 1, 0], [0, 3, 1, 3, 2, 3]];
   function bell(c, out, f, at, dur, vol) { note(c, out, f, 0, at, dur, 'triangle', vol); note(c, out, f * 2.76, 0, at, dur * 0.5, 'sine', vol * 0.35); }
-  function slotInto(c, out, t, dur) {
-    for (var i = 0; i * SLOT_STEP < dur; i++) bell(c, out, SLOT_RUN[i % SLOT_RUN.length], t + i * SLOT_STEP, 0.13, 0.11);
+  function slotInto(c, out, t, dur, tone) {
+    var key = (tone && tone.key) || 0, up = Math.pow(2, key / 12), run = SLOT_RUNS[((tone && tone.run) || 0) % SLOT_RUNS.length];
+    for (var i = 0; i * SLOT_STEP < dur; i++) bell(c, out, SLOT_CHORD[run[i % run.length]] * up, t + i * SLOT_STEP, 0.13, 0.11);
     for (var k = 0; k * 0.05 < dur; k++) note(c, out, 2600, 900, t + k * 0.05, 0.014, 'square', 0.035);
     var end = t + dur;
-    bell(c, out, 2093, end, 0.5, 0.2);
-    bell(c, out, 2637, end + 0.11, 0.8, 0.2);
-    [3136, 4186, 3520, 4699, 3951, 5274, 3136, 4699].forEach(function (f, n) { note(c, out, f, 0, end + 0.2 + n * 0.055, 0.12, 'sine', 0.07); });
+    bell(c, out, 2093 * up, end, 0.5, 0.2);
+    bell(c, out, 2637 * up, end + 0.11, 0.8, 0.2);
+    [3136, 4186, 3520, 4699, 3951, 5274, 3136, 4699].forEach(function (f, n) { note(c, out, f * up, 0, end + 0.2 + n * 0.055, 0.12, 'sine', 0.07); });
   }
   // One machine at a time: more points while it rolls start it again for the
   // longer count, and the old run fades in a blink.
@@ -3706,12 +3717,12 @@ var Sound = (function () {
       lastGrowl = now;
       play(growlInto);
     },
-    levelUp: function () {
+    levelUp: function (key) {
       if (Date.now() - lastGrowl < 2500) return;   // a perfect day's growl is the bigger moment
-      play(levelUpInto);
+      play(function (c, out, t) { levelUpInto(c, out, t, key); });
     },
-    slot: function (ms) {
-      play(function (c, out, t) { slotQuiet(c); slotBus = c.createGain(); slotBus.connect(out); slotInto(c, slotBus, t + 0.02, ms / 1000); });
+    slot: function (ms, tone) {
+      play(function (c, out, t) { slotQuiet(c); slotBus = c.createGain(); slotBus.connect(out); slotInto(c, slotBus, t + 0.02, ms / 1000, tone); });
     },
     slotStop: function () { if (ctx && slotBus) { try { slotQuiet(ctx); } catch (e) {} } },
     slotInto: slotInto, popInto: popInto, chimeInto: chimeInto, growlInto: growlInto, levelUpInto: levelUpInto
@@ -3726,12 +3737,13 @@ var pressBuzzAt = 0;
 function cheer(kind) {
   if (!(kind === 'tick' && Date.now() - pressBuzzAt < 150)) buzz(kind === 'tick' ? 'light' : kind === 'bonus' || kind === 'section' ? 'medium' : 'success');
   if (!soundOn()) return;
-  if (kind === 'tick') Sound.pop(); else if (kind === 'bonus') Sound.chime(); else if (kind === 'section') Sound.levelUp(); else Sound.growl();
+  if (kind === 'tick') Sound.pop(); else if (kind === 'bonus') Sound.chime(); else if (kind === 'section') Sound.levelUp(pointRoll.tone.key); else Sound.growl();
 }
 // The sounds and buzzes of a tick, in order, and the perfect week's screen.
 // These run with or without motion; the floating numbers are rewardShow's.
 function rewardNow(rw) {
   if (!rw) return;
+  pointRoll.tone = slotTone(rw.id, rw.date);
   rollPoints(rw.base + rw.onTime + rw.perfect, rw.date);
   cheer('tick');
   if (rw.onTime) setTimeout(function () { cheer('bonus'); }, 380);
@@ -3784,7 +3796,7 @@ function rollUp(el, n, words) {
 /* The day's total. What is still to come is held back from the numbers the
    page has already drawn, so a redraw in the middle (a section folding shut)
    changes nothing, and a second tick only adds to what is left. */
-var pointRoll = { left: 0, total: null, date: '', meter: null,
+var pointRoll = { left: 0, total: null, date: '', meter: null, tone: { key: 0, run: 0 },
   draw: function () { drawPoints(); },
   done: function () {
     motionAll('[data-roll="day"]').forEach(function (el) { el.classList.add('bump'); });
@@ -3796,15 +3808,30 @@ var pointRoll = { left: 0, total: null, date: '', meter: null,
     setTimeout(function () { m.classList.add('out'); }, 1100);
     setTimeout(function () { m.remove(); }, 1400);
   } };
+// Chris, 2026-12-18: "change the tone as you go down the different tabs. I
+// like the slot machine noise but it gets repetitive." The first section of the
+// day is the lowest and the last the highest, spread over ten keys; each tick
+// in a section plays the next of the machine's tunes.
+var SLOT_KEYS = [-10, -8, -7, -5, -3, 0, 2, 4, 5, 7];
+function slotTone(id, date) {
+  var groups = BeastCore.dayLayout(scored(), date, { supplements: (state.intakeAnswers || {}).supplementsWhen });
+  for (var i = 0; i < groups.length; i++) {
+    var items = groups[i].items;
+    if (!items.some(function (it) { return it.id === id; })) continue;
+    var done = items.filter(function (it) { return BeastCore.isDone(state.log, it.id, date); }).length;
+    return { key: SLOT_KEYS[groups.length < 2 ? 5 : Math.round(i * (SLOT_KEYS.length - 1) / (groups.length - 1))], run: Math.max(0, done - 1) };
+  }
+  return { key: 0, run: 0 };
+}
 function rollPoints(n, date) {
   if (!(n > 0)) return;
-  if (!motionOK()) { if (soundOn()) Sound.slot(500); return; }
+  if (!motionOK()) { if (soundOn()) Sound.slot(500, pointRoll.tone); return; }
   var r = pointRoll, today = BeastCore.todayLocal();
   if (r.date !== date) r.left = 0;
   r.date = date;
   r.left += n;
   r.total = date === today ? BeastCore.dayResult(scored(), state.log, today).points : null;
-  if (soundOn()) Sound.slot(rollMs(r.left));
+  if (soundOn()) Sound.slot(rollMs(r.left), r.tone);
   startRoller(r);
 }
 // A tick taken back stops the machine where the new numbers are.
@@ -4156,16 +4183,16 @@ function claimSectionOnTime(key, date) {
   lateTicks(g && g.items, date).forEach(function (it) { if (BeastCore.claimOnTime(state.log, it, date)) n++; });
   if (!n) return;
   save();
-  claimReward(null, date, before);
+  claimReward(null, date, before, g.items[0].id);
   checkMilestones();
   render();
 }
 
 // The on-time points a claim earns are shown and heard like any others.
-function claimReward(id, date, before) {
+function claimReward(id, date, before, heard) {
   var gained = BeastCore.dayResult(scored(), state.log, date).points - before.r.points;
   if (gained <= 0) return;
-  var rw = { base: 0, onTime: gained, perfect: 0, date: date, week: false };
+  var rw = { id: id || heard, base: 0, onTime: gained, perfect: 0, date: date, week: false };
   rewardNow(rw);
   motionTick = { id: id, date: date, on: !!id, reward: rw };
 }

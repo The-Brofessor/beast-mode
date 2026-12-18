@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.54.1: The slot machine changes tone down the day
+
+Chris, 2026-12-18: "I want to change the tone as you go down the different tabs. I like the slot machine noise but it gets repetitive."
+
+- Each section of the day has its own key, lowest at the top and highest at the bottom (`slotTone`).
+- Each tick in a section plays the next of four tunes.
+- The section power-up, "Completed on time" and a meal ticked on the Food tab use the section's key.
+
 ## 2.54.0: Points times ten, counted up by a slot machine
 
 Chris, 2026-12-18: "I want to multiply all the points by 10. So what earned you 10 earns you 100 etc. when points are earned I want the same effects as now but I want the count to go up by 1 and sound like a slot machine. Really gamify it."
