@@ -4679,6 +4679,35 @@ test('rule: points count up one at a time, with the slot machine for as long as 
   assert.strictEqual(two.rung, 2, 'the machine starts for each tick, never for an untick');
   assert.ok(two.asLong, 'the sound lasts as long as the count');
 });
+// Chris, 2026-12-18: "I want to change the tone as you go down the different
+// tabs. I like the slot machine noise but it gets repetitive."
+test('the slot machine climbs a key for each section down the day, and changes its tune for each tick in one', async () => {
+  const A = await open('mid');
+  const r = JSON.parse(A.T.run(`(function () {
+    var today = BeastCore.todayLocal(), rung = [], folds = [];
+    Sound.slot = function (ms, tone) { rung.push(tone); };
+    Sound.levelUp = function (key) { folds.push(key); };
+    motionOK = function () { return false; };   // the fold sounds at once
+    scored().forEach(function (i) { delete state.log[BeastCore.logKey(i.id, today)]; });
+    var out = BeastCore.dayLayout(scored(), today, { supplements: (state.intakeAnswers || {}).supplementsWhen }).map(function (g) {
+      rung = []; folds = [];
+      g.items.forEach(function (i) { if (!BeastCore.isDone(state.log, i.id, today)) toggleItem(i.id, today); });
+      return { name: g.name, rung: rung, folds: folds };
+    }).filter(function (g) { return g.rung.length; });
+    var meal = BeastCore.scheduledOn(scored(), today).filter(BeastCore.isMeal)[0], tick = slotTone(meal.id, today).key;
+    toggleItem(meal.id, today); rung = [];
+    go('food'); tickMeal(meal.id);
+    return JSON.stringify({ out: out, meal: [tick, rung[0] && rung[0].key] });
+  })()`));
+  assert.ok(r.out.length >= 3, 'a day of several sections');
+  r.out.forEach((g, n) => {
+    for (const t of g.rung) assert.strictEqual(t.key, g.rung[0].key, g.name + ' keeps one key');
+    for (const k of g.folds) assert.strictEqual(k, g.rung[0].key, g.name + ': the power-up is in the same key');
+    if (n && r.out.length <= 10) assert.ok(g.rung[0].key > r.out[n - 1].rung[0].key, g.name + ' is higher than ' + r.out[n - 1].name);
+    for (let i = 1; i < g.rung.length; i++) assert.notStrictEqual(g.rung[i].run % 4, g.rung[i - 1].run % 4, g.name + ': a new tune each tick');
+  });
+  assert.strictEqual(r.meal[1], r.meal[0], 'a meal ticked on the Food tab sounds as it does on Today');
+});
 test('a plan saved before points were multiplied keeps its rank, and is converted once', async () => {
   const A = await open('mid');
   const before = A.T.run('JSON.stringify([progress().level.level, state.perfectWeek])');
