@@ -239,7 +239,7 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .ifood { font-size: 16px; color: var(--text2); margin-top: 5px; line-height: 1.4; }
 .iate { font-size: 16px; line-height: 1.35; color: var(--text); margin-top: 6px; }
 .iate small { display: block; color: var(--text2); font-size: 14.5px; margin-top: 1px; }
-.swaps { margin: -4px 0 12px 54px; padding: 0 12px 0 0; }
+.swaps { margin: -4px 0 12px 58px; padding: 0 12px 0 0; }
 .swaps div { font-size: 16px; color: var(--text2); line-height: 1.4; margin-bottom: 8px; }
 .swaps .pick { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc-line); color: var(--text); font-size: 15px; font-weight: 600; }
 .swaps .on b { color: var(--acc-ink); }
@@ -655,15 +655,15 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .iright.stamp { font-size: 14px; color: var(--acc-ink); margin-top: 4px; }
 .iright.late { font-size: 14px; color: var(--warn); margin-top: 4px; }
 /* Tap targets are at least 44px tall, the size a thumb can hit reliably. */
-.logbtn + .logbtn { margin-left: 8px; }
 /* Row actions are outlined pills, as on the Food tab. They were bare green
    text and read as links (UI review A4, 2026-12-11). */
-.logbtn { font-size: 15px; font-weight: 600; color: var(--text); margin: -6px 0 10px 54px; min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center; border: 1.5px solid var(--acc-line); border-radius: 999px; }
-.logrow { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 10px 54px; }
+.logbtn { font-size: 15px; font-weight: 600; color: var(--text); margin: -6px 0 10px 58px; min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center; border: 1.5px solid var(--acc-line); border-radius: 999px; }
+/* A row's buttons, lined up with its name: 14 + the 30px tick + 14. */
+.logrow { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 14px 14px 58px; }
 .logrow .logbtn { margin: 0; }
 /* A second action that takes its own line, under the first. */
 .logbtn.sectionfix { display: inline-flex; margin: 0 0 10px 2px; }
-.values { padding: 0 14px 16px 54px; }
+.values { padding: 0 14px 16px 58px; }
 .values .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 8px; }
 .values label { font-size: 13px; font-weight: 600; color: var(--text3); letter-spacing: .04em; text-transform: uppercase; }
 .values input {
@@ -1513,7 +1513,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.53.8';
+var BUILT_AGAINST = '2.53.9';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -9895,13 +9895,16 @@ function itemCard(it, date, section) {
   // (canLogFoodOn; Chris, 2026-12-07). A weight cannot.
   var locked = date < BeastCore.todayLocal() && !canTick(date);
   if (locked) lateFix = '';
-  var values = '';
+  // Every button on the row goes in one wrapping group (pills), so a button
+  // that drops to a second line keeps the row's indent (Chris, 2026-12-17).
+  // What a button opens (values) sits under the group.
+  var values = '', pills = lateFix;
   if (done && fields.length && !locked) {
     var logged = e.values && Object.keys(e.values).length;
     var planLine = BeastCore.formatTarget(it.detail, true);
     var args = '\'' + attr(it.id) + '\',\'' + attr(date) + '\'';
     if (!openValues[it.id]) {
-      values = '<button class="logbtn" onclick="toggleValues(\'' + attr(it.id) + '\')">' +
+      pills += '<button class="logbtn" onclick="toggleValues(\'' + attr(it.id) + '\')">' +
         (e.asPlanned ? 'Did it as planned. Change' : logged ? 'Edit what you did' : 'Log what you did') +
         '</button>';
     } else {
@@ -9932,12 +9935,13 @@ function itemCard(it, date, section) {
   // The weigh-in asks for the number: a box until one is saved, then the
   // number with a way to change it. A prior week shows it and no more.
   if (BeastCore.isWeighIn(it) && date <= BeastCore.todayLocal()) {
+    pills = lateFix;   // the weight box stands in for "Log what you did"
     var lbv = BeastCore.validWeight((state.weightLog || {})[date]);
     var wargs = '\'' + attr(it.id) + '\',\'' + attr(date) + '\'';
     if (date < BeastCore.todayLocal()) {
-      if (lbv !== null) values = '<div class="imeta" style="margin:-8px 0 12px 54px">' + lbv + ' lb</div>';
+      if (lbv !== null) values = '<div class="imeta" style="margin:-8px 0 12px 58px">' + lbv + ' lb</div>';
     } else if (lbv !== null && !openWeight[date]) {
-      values = '<button class="logbtn" onclick="editWeight(\'' + attr(date) + '\')">' + lbv + ' lb. ' + esc(WEIGH_WORDING.change) + '</button>';
+      pills += '<button class="logbtn" onclick="editWeight(\'' + attr(date) + '\')">' + lbv + ' lb. ' + esc(WEIGH_WORDING.change) + '</button>';
     } else {
       values = '<div class="values weigh"><div class="fields"><label>' + esc(WEIGH_WORDING.label) +
         '<input type="number" inputmode="decimal" step="0.1" id="w-' + attr(date) + '" value="' + attr(lbv === null ? '' : lbv) + '"></label></div>' +
@@ -9973,11 +9977,10 @@ function itemCard(it, date, section) {
     // Same as yesterday sits beside it, as on the Food tab, when the day
     // before had food logged for this meal (Chris, 2026-12-15).
     var dayBefore = BeastCore.mealFoods ? BeastCore.mealFoods(state.foodLog, BeastCore.addDays(date, -1), it.id) : [];
-    values += '<div class="logrow"><button class="logbtn" onclick="openFoodFor(\'' + attr(it.id) + '\',\'' + attr(date) + '\')">' +
+    pills += '<button class="logbtn" onclick="openFoodFor(\'' + attr(it.id) + '\',\'' + attr(date) + '\')">' +
       esc(ate.length ? FOOD_WORDING.more : FOOD_WORDING.cardAdd) + '</button>' +
       (dayBefore.length ? '<button class="logbtn" onclick="copyFoodsOn(\'' + attr(it.id) + '\',\'' + attr(date) + '\')">' +
-        esc(date === BeastCore.todayLocal() ? FOOD_WORDING.copyYesterday : FOOD_WORDING.copyBefore) + '</button>' : '') +
-      '</div>';
+        esc(date === BeastCore.todayLocal() ? FOOD_WORDING.copyYesterday : FOOD_WORDING.copyBefore) + '</button>' : '');
   }
   // Planned meals off (Chris, 2026-12-09): Today shows the meal the way the
   // Food tab does. The plan's dish, numbers, notes and swaps are hidden, and
@@ -9994,7 +9997,7 @@ function itemCard(it, date, section) {
   }
   var swapList = meal && !plansOff ? BeastCore.mealSwaps(it) : [];
   if (swapList.length) {
-    values += '<button class="logbtn" aria-expanded="' + (openSwaps[it.id] ? 'true' : 'false') + '" onclick="toggleSwaps(\'' + attr(it.id) + '\')">' +
+    pills += '<button class="logbtn" aria-expanded="' + (openSwaps[it.id] ? 'true' : 'false') + '" onclick="toggleSwaps(\'' + attr(it.id) + '\')">' +
       esc(openSwaps[it.id] ? MEAL_WORDING.hide : MEAL_WORDING.show) + '</button>';
     if (openSwaps[it.id]) {
       // The plan's food and each swap; the one in force says so, the others
@@ -10024,7 +10027,7 @@ function itemCard(it, date, section) {
   // A shake due later in the day sits outside breakfast (the client agreed
   // the time). Its food is logged from its own row, under no meal.
   if (BeastCore.isShake(it) && !shakeMeal && canLogFoodOn(date)) {
-    values += '<button class="logbtn" onclick="openFoodFor(\'\',\'' + attr(date) + '\')">' + esc(FOOD_WORDING.cardAdd) + '</button>';
+    pills += '<button class="logbtn" onclick="openFoodFor(\'\',\'' + attr(date) + '\')">' + esc(FOOD_WORDING.cardAdd) + '</button>';
   }
   if (shakeMeal) {
     var sr = shakeRecipe(), sf = sr && BeastCore.cleanFood(sr.food);
@@ -10039,10 +10042,10 @@ function itemCard(it, date, section) {
     } else if (sAte.length) foodHtml = foodList(sAte);
     else if (sf) meta = SHAKE_WORDING.yours + sf.name + ' · ' + Math.round(sf.own.calories) + ' calories, ' + Math.round(sf.own.protein) + ' g protein';
     if (canLogFoodOn(date)) {
-      values += '<div class="logrow"><button class="logbtn" onclick="openFoodFor(\'' + attr(shakeMeal.id) + '\',\'' + attr(date) + '\')">' +
+      pills += '<button class="logbtn" onclick="openFoodFor(\'' + attr(shakeMeal.id) + '\',\'' + attr(date) + '\')">' +
         esc(sAte.length ? FOOD_WORDING.more : FOOD_WORDING.cardAdd) + '</button>' +
         '<button class="logbtn" onclick="openShakePick(\'' + attr(shakeMeal.id) + '\',\'' + attr(date) + '\')">' +
-        esc(sf ? SHAKE_WORDING.change : SHAKE_WORDING.set) + '</button></div>';
+        esc(sf ? SHAKE_WORDING.change : SHAKE_WORDING.set) + '</button>';
     }
   }
 
@@ -10057,7 +10060,7 @@ function itemCard(it, date, section) {
         (notes ? '<div class="inotes">' + esc(notes) + '</div>' : '') +
         (song ? '<div class="inotes">' + esc(song.replace(/\s+-\s+/, ' \u2013 ')) + '</div>' : '') +
       '</span>' + right + '</button>' +
-      (acts ? '<div class="iacts">' + acts + '</div>' : '') + lateFix + values + '</div>';
+      (acts ? '<div class="iacts">' + acts + '</div>' : '') + (pills ? '<div class="logrow">' + pills + '</div>' : '') + values + '</div>';
 }
 
 function dayPickClass(d, today, log) {
