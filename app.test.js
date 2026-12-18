@@ -1284,6 +1284,19 @@ test('tier 3: Same as yesterday on a meal card on Today (Chris, 2026-12-15)', as
   assert.strictEqual(A.tab, 'today', 'Today stays open');
 });
 
+test('tier 3: a late lift keeps its buttons in one group under its name (Chris, 2026-12-17)', async () => {
+  const A = await open('day1Token');
+  const lift = A.BeastCore.normalizeItem({ id: 'late-lift', kind: 'exercise', name: 'Leg press', freq: 'daily', dueBy: '00:01',
+    detail: { metric: 'sets_reps', target: { sets: 2, reps: 10 } } });
+  A.state.items.push(lift);
+  A.state.log[A.BeastCore.logKey('late-lift', TODAY)] = { done: true, completedAt: new Date(TODAY + 'T12:00:00').toISOString() };
+  const row = () => A.itemCard(A.findItem('late-lift'), TODAY);
+  assert.match(row(), /<div class="logrow"><button class="logbtn" onclick="claimOnTime\([^>]*>Completed on time<\/button><button class="logbtn" onclick="toggleValues\([^>]*>Log what you did<\/button><\/div>/);
+  assert.ok(!/Log what you ate/.test(row()), 'a lift never offers food');
+  A.toggleValues('late-lift');
+  assert.match(row(), /<div class="logrow"><button[^>]*>Completed on time<\/button><\/div><div class="values">/, 'the boxes open under the group');
+});
+
 test('tier 3: the goal card on Today is its own card and opens the goals page (Chris, 2026-12-15)', async () => {
   const A = await open('day1Token');
   A.state.goals = [{ id: 'g1', text: '210 lbs, lean', term: 'short', completed: false },

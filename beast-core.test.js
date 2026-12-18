@@ -3995,7 +3995,8 @@ test('trainingAhead: the next training days, with the day\'s workout name, skipp
     { id: 'squat', kind: 'exercise', name: 'Back squat', group: 'Lower A', freq: 'weekly', days: [0, 3], detail: { metric: 'sets_reps', target: { sets: 3, reps: 5 } } },
     { id: 'z2', kind: 'habit', name: 'Zone 2', freq: 'weekly', days: [2] },
     { id: 'steps', kind: 'habit', name: '10,000 steps', freq: 'daily' }
-  ].map(C.normalizeItem);
+    // Added before the week under test, or the items start on the day the test runs.
+  ].map(x => C.normalizeItem(Object.assign({ addedAt: '2026-12-01' }, x)));
   const from = '2026-12-14';   // a Monday
   const a = C.trainingAhead(items, from, 3, 28);
   assert.deepStrictEqual(a.map(x => x.date), ['2026-12-16', '2026-12-17', '2026-12-21']);

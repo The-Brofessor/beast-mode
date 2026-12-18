@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.53.9: Today's row buttons line up under the item's name
+
+Chris, 2026-12-17, with a screenshot: "The formatting is off on the today tab in the workout section."
+
+- A late lift shows "Completed on time" and "Log what you did". They did not fit side by side, and the second one's 8px margin put it at the card's left edge, under the tick, when it wrapped.
+- `itemCard` now puts every button on a row in one wrapping `.logrow`, 58px in, level with the name. What a button opens (the set boxes, the swaps) sits under the group at the same indent.
+- Tests: a late lift keeps its buttons in one group and never offers food. The `trainingAhead` core test pins `addedAt`; without it the sample items counted as added today and the test failed from 2026-12-17 on.
+
 ## 2.53.8: The goal in its own card, and a Your Goals page
 
 Chris, 2026-12-15: "The goals section needs to be bigger or removed", then "When you press the goal it should bring up something relevant to the goals."
