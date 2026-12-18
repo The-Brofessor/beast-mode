@@ -1017,17 +1017,31 @@ nav button.navpop > :first-child { animation: navpop .42s ease-out; }
 /* Rewards (2.52.0): every point earned floats up from its tick, a bonus
    bursts in the accent, and a perfect day or a new best takes the middle of
    the screen for a moment. Drawn only where motion runs (see rewardShow). */
-.ptfloat { position: fixed; z-index: 85; pointer-events: none; transform: translate(-50%, -50%); font: 700 22px/1 var(--display); color: var(--text); letter-spacing: .03em; white-space: nowrap; padding: 7px 12px 6px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.35); animation: ptrise 1.2s cubic-bezier(.2,.8,.2,1) forwards; }
+.ptfloat { position: fixed; z-index: 85; pointer-events: none; transform: translate(-50%, -50%); font: 700 22px/1 var(--display); color: var(--text); letter-spacing: .03em; white-space: nowrap; padding: 7px 12px 6px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.35); font-variant-numeric: tabular-nums; animation: ptin .22s ease-out both, ptrise .45s ease-in var(--hold, .8s) forwards; }
 .ptfloat.bonus { font-size: 24px; background: var(--acc); color: var(--on-acc); border-color: var(--acc); text-transform: uppercase; }
 .ptfloat.bonus::after { content: ""; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; box-shadow: 0 0 0 2px var(--acc); animation: ptburst .6s ease-out forwards; }
-@keyframes ptrise { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 16% { opacity: 1; transform: translate(-50%, -70%) scale(1.15); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -230%) scale(1); } }
+@keyframes ptin { 0% { opacity: 0; transform: translate(-50%, -10%) scale(.6); } 70% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); } 100% { transform: translate(-50%, -50%) scale(1); } }
+@keyframes ptrise { to { opacity: 0; transform: translate(-50%, -230%) scale(1); } }
+/* The slot machine (2.54.0): the running total on reels, dropped in from the
+   top while points roll and the card that shows them is off the screen. */
+.slotmeter { position: fixed; z-index: 84; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); pointer-events: none; text-align: center; background: var(--band); color: var(--band-text); border: 2px solid var(--acc); border-radius: 18px; padding: 10px 12px 8px; box-shadow: 0 0 0 5px var(--acc-soft), 0 10px 34px rgba(0,0,0,.5); animation: meterin .28s cubic-bezier(.2,1.3,.4,1) both; }
+.slotmeter .reels { display: flex; gap: 4px; justify-content: center; }
+.slotmeter .reels i { width: 32px; height: 44px; border-radius: 7px; font: 700 36px/44px var(--display); font-style: normal; font-variant-numeric: tabular-nums; color: var(--acc); background: linear-gradient(#000, #23282F 50%, #000); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.slotmeter .reels i.off { opacity: .35; }
+.slotmeter span { display: block; margin-top: 6px; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.slotmeter.win .reels i { background: var(--acc); color: var(--on-acc); animation: reelwin .3s ease-out 2; }
+.slotmeter.out { animation: meterout .25s ease-in forwards; }
+@keyframes meterin { from { opacity: 0; transform: translate(-50%, -120%); } }
+@keyframes meterout { to { opacity: 0; transform: translate(-50%, -120%); } }
+@keyframes reelwin { 50% { transform: translateY(-4px) scale(1.06); } }
 @keyframes ptburst { to { transform: scale(7); opacity: 0; } }
-.bigreward { position: fixed; z-index: 86; left: 50%; top: 42%; transform: translate(-50%, -50%); pointer-events: none; text-align: center; min-width: 240px; background: var(--band); color: var(--band-text); border: 2px solid var(--acc); border-radius: 22px; padding: 20px 28px 18px; box-shadow: 0 0 0 6px var(--acc-soft), 0 12px 50px rgba(0,0,0,.5); animation: bigin 2.1s cubic-bezier(.2,1.3,.4,1) forwards; }
+.bigreward { position: fixed; z-index: 86; left: 50%; top: 42%; transform: translate(-50%, -50%); pointer-events: none; text-align: center; min-width: 240px; background: var(--band); color: var(--band-text); border: 2px solid var(--acc); border-radius: 22px; padding: 20px 28px 18px; box-shadow: 0 0 0 6px var(--acc-soft), 0 12px 50px rgba(0,0,0,.5); font-variant-numeric: tabular-nums; animation: bigin .6s cubic-bezier(.2,1.3,.4,1) both, bigout .35s ease-in var(--hold, 1.75s) forwards; }
 .bigreward b { display: block; font: 700 58px/1 var(--display); color: var(--acc); }
 .bigreward.word b { font-size: 40px; white-space: nowrap; }
 .bigreward span { display: block; font: 700 26px/1.1 var(--display); text-transform: uppercase; letter-spacing: .06em; margin-top: 6px; }
 .bigreward small { display: block; font-size: 16px; font-weight: 600; margin-top: 6px; color: #C9D1DB; }
-@keyframes bigin { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4) rotate(-6deg); } 16% { opacity: 1; transform: translate(-50%, -50%) scale(1.1) rotate(1deg); } 28% { transform: translate(-50%, -50%) scale(1) rotate(0); } 84% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -60%) scale(.96); } }
+@keyframes bigin { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4) rotate(-6deg); } 57% { opacity: 1; transform: translate(-50%, -50%) scale(1.1) rotate(1deg); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0); } }
+@keyframes bigout { to { opacity: 0; transform: translate(-50%, -60%) scale(.96); } }
 .rankline .reach { display: inline-block; margin-top: 10px; padding: 3px 8px; border-radius: 999px; background: var(--acc); color: var(--on-acc); font: 700 13px/1 var(--display); letter-spacing: .06em; text-transform: uppercase; font-style: normal; animation: reachpulse 1.6s ease-in-out infinite; }
 @keyframes reachpulse { 50% { box-shadow: 0 0 0 5px var(--acc-soft); } }
 @media (prefers-reduced-motion: reduce) {
@@ -1480,7 +1494,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.53.10';
+var BUILT_AGAINST = '2.54.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -1629,6 +1643,7 @@ function load() {
     state.weightLog = state.weightLog || {};
     state.seen = state.seen || [];
     state.coachLog = state.coachLog || [];
+    BeastCore.scaleSavedPoints(state);   // once, for a plan saved before 2.54.0
     if (!state.perfectWeek) state.perfectWeek = BeastCore.perfectWeek(state.items);
     state.budget = cleanBudget(state.budget);
     // Errors are counted by the day (item 41): another day's count is over.
@@ -1642,6 +1657,8 @@ function load() {
 // phone is cut to its newest messages on the way (item 42); the log is never
 // trimmed, since it scores the points.
 function persist() {
+  // What is saved is on today's scale: a plan is converted as it loads.
+  if (state) state.pointsScale = BeastCore.POINTS_SCALE;
   if (state && state.coachLog && BeastCore.trimCoachLog) state.coachLog = BeastCore.trimCoachLog(state.coachLog);
   try { localStorage.setItem(KEY, JSON.stringify(state)); return ''; }
   catch (e) { return String((e && e.name) || 'Error'); }
@@ -3512,7 +3529,7 @@ var REWARD_WORDING = {
     30: 'THIRTY DAYS!! That\u2019s not a streak anymore, bro. That\u2019s you.',
     100: '100 DAYS, BRO!! Legend.'
   },
-  sounds: 'Sounds', soundsText: 'A growl for the big moments and a pop for every tick.'
+  sounds: 'Sounds', soundsText: 'A growl for the big moments, a pop for every tick and a slot machine when your points roll in.'
 };
 var STREAK_MARKS = [3, 7, 14, 30, 100];
 
@@ -3543,7 +3560,15 @@ function rewardOf(it, date, before) {
   var perfect = Math.max(0, after.perfectBonus - before.r.perfectBonus);
   var onTime = BeastCore.isOnTime(it, e, date) ? Math.min(BeastCore.POINTS.onTime, gained - perfect) : 0;
   return { base: Math.max(0, gained - perfect - onTime), onTime: Math.max(0, onTime), perfect: perfect,
-    week: before.week < 7 && perfectDaysInWeek(date) === 7 };
+    date: date, week: before.week < 7 && perfectDaysInWeek(date) === 7 };
+}
+// What a day gained when no one item was tapped (food that ticks its meal
+// and the shake), or null.
+function rewardSince(date, before) {
+  var after = BeastCore.dayResult(scored(), state.log, date), gained = after.points - before.r.points;
+  if (gained <= 0) return null;
+  var perfect = Math.max(0, after.perfectBonus - before.r.perfectBonus);
+  return { base: gained - perfect, onTime: 0, perfect: perfect, date: date, week: before.week < 7 && perfectDaysInWeek(date) === 7 };
 }
 
 /* Sound, made on the phone (no sound files): a pop for a tick, a two-note
@@ -3583,6 +3608,30 @@ var Sound = (function () {
     });
     var top = t + (LEVEL_UP.length - 1) * 0.055;
     note(c, out, 2093 * 1.5, 0, top + 0.06, 0.35, 'sine', 0.07);
+  }
+  /* The slot machine (Chris, 2026-12-18: "I want the count to go up by 1 and
+     sound like a slot machine"). Our own, not a casino's: a bright bell run
+     round and round a C chord over the click of the reels, for as long as the
+     count takes, then two bells and a spill of coins when it lands. In C, as
+     the section power-up is, so the two can overlap. */
+  var SLOT_RUN = [1046.5, 1318.5, 1568, 2093, 1568, 1318.5], SLOT_STEP = 0.075;
+  function bell(c, out, f, at, dur, vol) { note(c, out, f, 0, at, dur, 'triangle', vol); note(c, out, f * 2.76, 0, at, dur * 0.5, 'sine', vol * 0.35); }
+  function slotInto(c, out, t, dur) {
+    for (var i = 0; i * SLOT_STEP < dur; i++) bell(c, out, SLOT_RUN[i % SLOT_RUN.length], t + i * SLOT_STEP, 0.13, 0.11);
+    for (var k = 0; k * 0.05 < dur; k++) note(c, out, 2600, 900, t + k * 0.05, 0.014, 'square', 0.035);
+    var end = t + dur;
+    bell(c, out, 2093, end, 0.5, 0.2);
+    bell(c, out, 2637, end + 0.11, 0.8, 0.2);
+    [3136, 4186, 3520, 4699, 3951, 5274, 3136, 4699].forEach(function (f, n) { note(c, out, f, 0, end + 0.2 + n * 0.055, 0.12, 'sine', 0.07); });
+  }
+  // One machine at a time: more points while it rolls start it again for the
+  // longer count, and the old run fades in a blink.
+  var slotBus = null;
+  function slotQuiet(c) {
+    if (!slotBus) return;
+    var g = slotBus.gain;
+    g.cancelScheduledValues(c.currentTime); g.setValueAtTime(1, c.currentTime); g.linearRampToValueAtTime(0, c.currentTime + 0.03);
+    slotBus = null;
   }
   function shaper(c, k) {
     var s = c.createWaveShaper(), curve = new Float32Array(2048);
@@ -3661,7 +3710,11 @@ var Sound = (function () {
       if (Date.now() - lastGrowl < 2500) return;   // a perfect day's growl is the bigger moment
       play(levelUpInto);
     },
-    popInto: popInto, chimeInto: chimeInto, growlInto: growlInto, levelUpInto: levelUpInto
+    slot: function (ms) {
+      play(function (c, out, t) { slotQuiet(c); slotBus = c.createGain(); slotBus.connect(out); slotInto(c, slotBus, t + 0.02, ms / 1000); });
+    },
+    slotStop: function () { if (ctx && slotBus) { try { slotQuiet(ctx); } catch (e) {} } },
+    slotInto: slotInto, popInto: popInto, chimeInto: chimeInto, growlInto: growlInto, levelUpInto: levelUpInto
   };
 })();
 function soundOn() { return readPrefs().sound !== 'off'; }
@@ -3679,20 +3732,123 @@ function cheer(kind) {
 // These run with or without motion; the floating numbers are rewardShow's.
 function rewardNow(rw) {
   if (!rw) return;
+  rollPoints(rw.base + rw.onTime + rw.perfect, rw.date);
   cheer('tick');
   if (rw.onTime) setTimeout(function () { cheer('bonus'); }, 380);
   if (rw.perfect) setTimeout(function () { cheer('big'); }, 820);
-  if (rw.week) setTimeout(showPerfectWeek, rw.perfect ? 2300 : 900);
+  // The perfect week waits for the perfect day's count to land.
+  if (rw.week) setTimeout(showPerfectWeek, !rw.perfect ? 900 : motionOK() ? 1800 + rollMs(rw.perfect) : 2300);
 }
-function floatText(x, y, text, cls, delay) {
+
+/* ── the count (2.54.0) ────────────────────────────────────────────────────
+   Chris, 2026-12-18: "I want the count to go up by 1 and sound like a slot
+   machine." Every count goes up one at a time, sixty a second, which is as
+   fast as a phone's screen can show each one. Past ROLL_ONES still to come it
+   runs faster and slows to ones for the finish, so a perfect day rolls for
+   about five seconds and not twelve. One clock moves every count on the
+   screen: the floats, the perfect day, and the day's total. */
+var ROLL_RATE = 60, ROLL_ONES = 200;
+function rollStep(left) { return left <= ROLL_ONES ? 1 : 1 + Math.ceil((left - ROLL_ONES) / 30); }
+function rollMs(n) {
+  var steps = 0;
+  while (n > 0) { n -= rollStep(n); steps++; }
+  return Math.round(steps * 1000 / ROLL_RATE);
+}
+var rollers = [], rollAt = null;   // each { left, draw(left), done() }
+function rollFrame(now) {
+  var dt = rollAt === null ? 1000 / ROLL_RATE : now - rollAt;
+  if (dt > 15) {
+    // A slow phone, or one on Low Power, catches up rather than falls behind
+    // the sound. Away for a minute or an hour, the count has simply landed.
+    rollAt = now;
+    for (var n = Math.min(2000, Math.max(1, Math.round(dt * ROLL_RATE / 1000))); n > 0; n--) rollers.forEach(function (r) { if (r.left > 0) r.left = Math.max(0, r.left - rollStep(r.left)); });
+    rollers.forEach(function (r) { r.draw(r.left); });
+    var landed = rollers.filter(function (r) { return r.left <= 0; });
+    rollers = rollers.filter(function (r) { return r.left > 0; });
+    landed.forEach(function (r) { if (r.done) r.done(); });
+  }
+  if (rollers.length) window.requestAnimationFrame(rollFrame); else rollAt = null;
+}
+function startRoller(r) {
+  if (rollers.indexOf(r) !== -1) return;
+  rollers.push(r);
+  if (rollers.length === 1) { rollAt = null; window.requestAnimationFrame(rollFrame); }
+}
+// "+1" to "+100" in `el`, with any words after it.
+function rollUp(el, n, words) {
+  var put = function (v) { el.textContent = '+' + v.toLocaleString() + (words ? ' ' + words : ''); };
+  put(1);
+  startRoller({ left: n - 1, draw: function (left) { put(n - left); } });
+}
+
+/* The day's total. What is still to come is held back from the numbers the
+   page has already drawn, so a redraw in the middle (a section folding shut)
+   changes nothing, and a second tick only adds to what is left. */
+var pointRoll = { left: 0, total: null, date: '', meter: null,
+  draw: function () { drawPoints(); },
+  done: function () {
+    motionAll('[data-roll="day"]').forEach(function (el) { el.classList.add('bump'); });
+    buzz('light');
+    var m = pointRoll.meter;
+    pointRoll.meter = null;
+    if (!m) return;
+    m.classList.add('win');
+    setTimeout(function () { m.classList.add('out'); }, 1100);
+    setTimeout(function () { m.remove(); }, 1400);
+  } };
+function rollPoints(n, date) {
+  if (!(n > 0)) return;
+  if (!motionOK()) { if (soundOn()) Sound.slot(500); return; }
+  var r = pointRoll, today = BeastCore.todayLocal();
+  if (r.date !== date) r.left = 0;
+  r.date = date;
+  r.left += n;
+  r.total = date === today ? BeastCore.dayResult(scored(), state.log, today).points : null;
+  if (soundOn()) Sound.slot(rollMs(r.left));
+  startRoller(r);
+}
+// A tick taken back stops the machine where the new numbers are.
+function rollStop() {
+  var r = pointRoll;
+  r.left = 0;
+  rollers = rollers.filter(function (x) { return x !== r; });
+  if (r.meter) { r.meter.remove(); r.meter = null; }
+  Sound.slotStop();
+}
+function drawPoints() {
+  var r = pointRoll, seen = false;
+  motionAll('[data-roll]').forEach(function (el) {
+    var day = el.getAttribute('data-roll') === 'day', node = motionTextOf(el), was = node && motionParts(node.nodeValue);
+    if (!was || (day && r.total === null)) return;
+    var end = Number(el.getAttribute('data-end'));
+    node.nodeValue = was.pre + (day ? Math.max(0, end - r.left) : end + r.left).toLocaleString() + was.post;
+    if (day) { var box = el.getBoundingClientRect(); seen = box.bottom > 0 && box.top < window.innerHeight; }
+  });
+  if (r.total === null) return;
+  // The card is out of sight: the total comes to them.
+  if (!r.meter && r.left > 0 && (!seen || document.querySelector('.modal'))) {
+    r.meter = document.createElement('div');
+    r.meter.className = 'slotmeter';
+    r.meter.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(r.meter);
+  }
+  if (!r.meter) return;
+  var v = String(Math.max(0, r.total - r.left)), lead = Math.max(0, 4 - v.length);
+  r.meter.innerHTML = '<div class="reels">' + ('0000'.slice(0, lead) + v).split('').map(function (d, i) {
+    return '<i' + (i < lead ? ' class="off"' : '') + '>' + d + '</i>';
+  }).join('') + '</div><span>' + esc(TODAY_CARD.pointsToday) + '</span>';
+}
+
+function floatText(x, y, n, words, cls, delay) {
   setTimeout(function () {
-    var el = document.createElement('div');
+    var el = document.createElement('div'), ms = rollMs(n) + 500;
     el.className = 'ptfloat' + (cls ? ' ' + cls : '');
-    el.textContent = text;
     el.style.left = x + 'px';
     el.style.top = y + 'px';
+    el.style.setProperty('--hold', ms + 'ms');
     document.body.appendChild(el);
-    setTimeout(function () { el.remove(); }, 1300);
+    rollUp(el, n, words);
+    setTimeout(function () { el.remove(); }, ms + 500);
   }, delay || 0);
 }
 // The big moments take turns: a tick that finishes a perfect day and sets a
@@ -3708,19 +3864,29 @@ function bigNext() {
   var el = document.createElement('div');
   el.className = 'bigreward' + (/^\+?\d/.test(m[0]) ? '' : ' word');
   el.setAttribute('role', 'status');
-  el.innerHTML = '<b>' + esc(m[0]) + '</b><span>' + esc(m[1]) + '</span>' + (m[2] ? '<small>' + esc(m[2]) + '</small>' : '');
+  // Points count up; a word stands still. A screen reader hears the total once.
+  var n = Number((/^\+(\d+)$/.exec(m[0]) || [])[1] || 0), ms = n ? rollMs(n) + 900 : 1750;
+  el.setAttribute('aria-label', m[0] + ' ' + m[1] + (m[2] ? ' ' + m[2] : ''));
+  el.style.setProperty('--hold', ms + 'ms');
+  el.innerHTML = '<b aria-hidden="true">' + esc(m[0]) + '</b><span>' + esc(m[1]) + '</span>' + (m[2] ? '<small>' + esc(m[2]) + '</small>' : '');
   document.body.appendChild(el);
-  setTimeout(function () { el.remove(); bigBusy = false; bigNext(); }, 2200);
+  if (n) rollUp(el.querySelector('b'), n);
+  setTimeout(function () { el.remove(); bigBusy = false; bigNext(); }, ms + 450);
 }
 // The floating points, from the right of the row that earned them, clear of
 // its words (or from the ring, when the row is not on the screen).
 function rewardShow(rw, at) {
   if (!rw || !motionOK()) return;
-  var box = (at || document.querySelector('.summary .ring') || document.body).getBoundingClientRect();
-  var x = at ? Math.max(box.left + 90, box.right - 96) : box.left + box.width / 2, y = box.top + box.height / 2;
+  var ring = at ? null : document.querySelector('.summary .ring');
+  var box = (at || ring || document.body).getBoundingClientRect();
+  // Nothing to rise from, or it is scrolled away: the middle of the screen.
+  var off = !at && (!ring || box.bottom < 0 || box.top > window.innerHeight);
+  var x = at ? Math.max(box.left + 90, box.right - 96) : off ? window.innerWidth / 2 : box.left + box.width / 2;
+  var y = off ? window.innerHeight * .4 : box.top + box.height / 2;
   var W = REWARD_WORDING;
-  if (rw.base) floatText(x, y, '+' + rw.base, '', 0);
-  if (rw.onTime) floatText(x - 14, y + 4, '+' + rw.onTime + ' ' + W.onTime, 'bonus', 420);
+  // Both count for over a second, so they stand one above the other.
+  if (rw.base) floatText(x, rw.onTime ? y - 22 : y, rw.base, '', '', 0);
+  if (rw.onTime) floatText(x - 14, rw.base ? y + 22 : y, rw.onTime, W.onTime, 'bonus', rw.base ? 420 : 0);
   if (rw.perfect) {
     bigReward('+' + rw.perfect, W.perfect, '', 820);
     setTimeout(function () { confetti(80); }, 820);
@@ -3771,6 +3937,7 @@ function toggleItem(id, date) {
   if (!it || !canTick(date)) return;
   var was = BeastCore.isDone(state.log, id, date);
   var before = was ? null : rewardBefore(date);
+  if (was) rollStop();
   var prev = BeastCore.entryFor(state.log, id, date);
   BeastCore.markDone(state.log, it, date, !was, prev && prev.values);
   // Unticking a meal takes its planned line out of the food log with it.
@@ -3925,6 +4092,7 @@ function motionAfter(was, tick) {
     if (!node) return;
     var end = node.nodeValue, a = motionParts(was.nums[i]), z = motionParts(end);
     if (!a || !z || a.n === z.n) return;
+    if (pointRoll.left > 0 && el.hasAttribute('data-roll')) return;   // the slot machine has it
     if (el.classList.contains('fl')) { var fl = el.querySelector('svg'); if (fl && z.n > a.n) { fl.classList.add('lit'); fl.addEventListener('animationend', function () { fl.classList.remove('lit'); }); } }
     else el.classList.add('bump');
     var t0 = null, ms = 800;
@@ -3984,18 +4152,29 @@ function lateTicks(items, date) {
 function claimSectionOnTime(key, date) {
   var g = BeastCore.dayLayout(scored(), date, { supplements: (state.intakeAnswers || {}).supplementsWhen })
     .filter(function (x) { return String(x.name || '').toLowerCase() === key; })[0];
-  var n = 0;
+  var n = 0, before = rewardBefore(date);
   lateTicks(g && g.items, date).forEach(function (it) { if (BeastCore.claimOnTime(state.log, it, date)) n++; });
   if (!n) return;
   save();
+  claimReward(null, date, before);
   checkMilestones();
   render();
 }
 
+// The on-time points a claim earns are shown and heard like any others.
+function claimReward(id, date, before) {
+  var gained = BeastCore.dayResult(scored(), state.log, date).points - before.r.points;
+  if (gained <= 0) return;
+  var rw = { base: 0, onTime: gained, perfect: 0, date: date, week: false };
+  rewardNow(rw);
+  motionTick = { id: id, date: date, on: !!id, reward: rw };
+}
+
 function claimOnTime(id, date) {
-  var it = findItem(id);
+  var it = findItem(id), before = rewardBefore(date);
   if (!it || !BeastCore.claimOnTime(state.log, it, date)) return;
   save();
+  claimReward(id, date, before);
   checkMilestones();
   render();
 }
@@ -6800,6 +6979,7 @@ function render() {
   var tick = motionTick;
   motionTick = null;
   motionAfter(before, tick);
+  if (pointRoll.left > 0) drawPoints();
   if (tick && tick.reward) rewardShow(tick.reward, null);
 }
 
@@ -7924,6 +8104,7 @@ function todayTab() {
     ? Math.round(((p.points - floor) / (next.points - floor)) * 100) : 100;
   var dp = dayPct(today);
   var C = 226.2;   // circumference of the r=36 ring
+  var dayPts = BeastCore.dayResult(scored(), state.log, today).points;
 
   var up = dayIsComplete(today) ? ' dayup' : '';
   // The day strip (2.51.0). Another day picked on it: that day's list, a way
@@ -7944,10 +8125,11 @@ function todayTab() {
           (dp ? '' : ' opacity="0"') + '/></svg>' +
         '<div class="pct"><div><b class="num' + (dp >= 100 ? ' full' : '') + '">' + dp + '<i>%</i></b></div></div></div>' +
       '<div class="figs tapscore" role="button" tabindex="0" aria-label="' + attr(SCORE_WORDING.open) + '" onclick="openScore()">' +
-        '<div class="fig"><b class="num">' + BeastCore.dayResult(scored(), state.log, today).points.toLocaleString() + '</b><span>' + esc(TODAY_CARD.pointsToday) + '</span></div>' +
+        '<div class="fig"><b class="num" data-roll="day" data-end="' + dayPts + '">' + dayPts.toLocaleString() + '</b><span>' + esc(TODAY_CARD.pointsToday) + '</span></div>' +
         '<div class="fig"><b class="num">' + blockWeek() + '<small class="of">of 4</small></b><span>week</span></div>' +
       '</div>' +
-      '<button class="rankline" onclick="openScore()"><div class="rankrow"><b>' + esc(p.level.rank) + '</b><span>' +
+      '<button class="rankline" onclick="openScore()"><div class="rankrow"><b>' + esc(p.level.rank) + '</b><span' +
+        (next ? ' data-roll="next" data-end="' + Math.max(0, next.points - p.points) + '"' : '') + '>' +
         (next ? Math.max(0, next.points - p.points).toLocaleString() + ' to ' + esc(next.rank) : 'Top rank') +
         icon('next') + '</span></div><div class="bar"><i style="width:' + Math.max(2, Math.min(100, pct)) + '%"></i></div>' +
         (rankInReach(p, next, today) ? '<em class="reach">' + esc(REWARD_WORDING.reach) + '</em>' : '') + '</button>' +
@@ -8356,6 +8538,7 @@ function tickMeal(id) {
   var today = foodDay(), it = findItem(id);
   if (!it || !BeastCore.isMeal(it) || !canTick(today)) return;
   if (BeastCore.isDone(state.log, id, today)) {
+    rollStop();
     dropPlanFood(id, today);
     var prev = BeastCore.entryFor(state.log, id, today);
     BeastCore.markDone(state.log, it, today, false, prev && prev.values);
@@ -8367,7 +8550,7 @@ function tickMeal(id) {
     return;
   }
   if (realFoods(id, today).length) {
-    var prev2 = BeastCore.entryFor(state.log, id, today);
+    var prev2 = BeastCore.entryFor(state.log, id, today), before = rewardBefore(today);
     // Ticked by hand with food already logged: the plan was eaten as well.
     addPlanLine(it, today);
     BeastCore.markDone(state.log, it, today, true, prev2 && prev2.values);
@@ -8375,6 +8558,7 @@ function tickMeal(id) {
     shakeFollows(it, today, true);
     save();
     if (remindersOn()) writeMirror();
+    earnedSince(today, before);
     checkMilestones();
     render();
     return;
@@ -9293,7 +9477,7 @@ function putFood(food, qty, unit, amount, pick) {
 // After food went onto the log. Logging a food does not mark the planned
 // meal eaten. Only logPlannedMeal passes asPlanned, and that is the tick.
 function foodLogged(asPlanned) {
-  var today = foodDay();
+  var today = foodDay(), before = rewardBefore(today);
   var it = foodCtx.meal ? findItem(foodCtx.meal) : null;
   // Logging food under a meal ticks the meal (Chris, 2026-12-09), so one
   // tick means "dealt with" everywhere: the streak, points, reminders and
@@ -9310,8 +9494,17 @@ function foodLogged(asPlanned) {
   shakeFromFood(today);
   save();
   if (remindersOn()) writeMirror();
+  earnedSince(today, before);
   checkMilestones();
   toast(FOOD_WORDING.saved);
+}
+// Points that came with food, or with a meal ticked on the Food tab, get the
+// same show as a tick on Today.
+function earnedSince(date, before) {
+  var rw = rewardSince(date, before);
+  if (!rw) return;
+  rewardNow(rw);
+  motionTick = { id: '', date: date, on: false, reward: rw };
 }
 function logFood(food, qty, unit, amount, pick) {
   if (!putFood(food, qty, unit, amount, pick)) return false;
@@ -9708,6 +9901,7 @@ function saveOwnFood() {
 }
 function removeFoodEntry(id) {
   if (!confirm(FOOD_WORDING.removeAsk)) return;
+  rollStop();
   var day = foodDay();
   var gone = ((state.foodLog || {})[day] || []).filter(function (f) { return f && f.id === id; })[0];
   state.foodLog = BeastCore.removeFood(state.foodLog || {}, day, id);

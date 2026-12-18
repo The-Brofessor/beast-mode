@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.53.10';
+  var VERSION = '2.54.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -138,11 +138,35 @@ var BeastCore = (function () {
 
   // ── Scoring constants ─────────────────────────────────────────────────────
 
+  /* Every point is worth ten of what it was before 2.54.0 (Chris, 2026-12-18:
+     "I want to multiply all the points by 10"). The rounding steps below are
+     ten times theirs too, so ranks, bars and shares stand exactly where they
+     stood. Numbers written down before then (a saved plan, a status or a
+     report from an app not yet updated) carry no scale and are multiplied
+     once, where they are read. */
+  var POINTS_SCALE = 10;
   var POINTS = {
-    base: 10,          // every completed item
-    onTime: 10,        // completed on its own date, within ON_TIME_GRACE of dueBy
-    perfectDay: 10     // multiplied by the day's scheduled core count
+    base: 100,         // every completed item
+    onTime: 100,       // completed on its own date, within ON_TIME_GRACE of dueBy
+    perfectDay: 100    // multiplied by the day's scheduled core count
   };
+  // What to multiply points by when they come with this scale mark.
+  function scaleOf(mark) { return mark === POINTS_SCALE ? 1 : POINTS_SCALE; }
+
+  // A saved plan's own points, brought to today's scale once. The mark is
+  // what stops a second time. Changes the state it is given, and returns it.
+  function scaleSavedPoints(st) {
+    if (!st || typeof st !== 'object' || st.pointsScale === POINTS_SCALE) return st;
+    var up = function (o, k) { if (o && typeof o[k] === 'number') o[k] *= POINTS_SCALE; };
+    up(st, 'perfectWeek');
+    if (st.ladder && typeof st.ladder === 'object') {
+      up(st.ladder, 'week');
+      Object.keys(st.ladder.fixed || {}).forEach(function (k) { up(st.ladder.fixed, k); });
+    }
+    if (st.stepLog && typeof st.stepLog === 'object') Object.keys(st.stepLog).forEach(function (k) { up(st.stepLog[k], 'points'); });
+    st.pointsScale = POINTS_SCALE;
+    return st;
+  }
 
   // Multiples of the client's snapshotted perfectWeek.
   var LEVELS = [
@@ -2006,7 +2030,7 @@ var BeastCore = (function () {
     }, 0);
   }
 
-  function roundTo50(n) { return Math.round(n / 50) * 50; }
+  function roundTo500(n) { return Math.round(n / 500) * 500; }
 
   // `fixed` holds the thresholds a client has already reached, which never
   // move again (goals brief 4l.5); the tiers above them rescale with the
@@ -2015,7 +2039,7 @@ var BeastCore = (function () {
     var prev = -1;
     return LEVELS.map(function (l) {
       var f = fixed && fixed[l.level];
-      var pts = typeof f === 'number' ? f : roundTo50(l.multiple * pw);
+      var pts = typeof f === 'number' ? f : roundTo500(l.multiple * pw);
       if (pts < prev) pts = prev;
       prev = pts;
       return { level: l.level, rank: l.rank, points: pts };
@@ -2064,7 +2088,7 @@ var BeastCore = (function () {
 
   function startPoints(starts, pw) {
     if (!starts || typeof starts !== 'object' || !(pw > 0)) return 0;
-    var each = Math.round(pw / 7 / 10) * 10;
+    var each = Math.round(pw / 7 / 100) * 100;
     return STARTS.filter(function (k) { return typeof starts[k] === 'string' && starts[k]; }).length * each;
   }
 
@@ -2163,7 +2187,7 @@ var BeastCore = (function () {
   // a weekly step is one perfect day, a monthly step one perfect week.
   function stepValue(kind, pw) {
     if (!(pw > 0)) return 0;
-    return kind === 'm' ? Math.round(pw / 10) * 10 : Math.round(pw / 7 / 10) * 10;
+    return kind === 'm' ? Math.round(pw / 100) * 100 : Math.round(pw / 7 / 100) * 100;
   }
 
   function stepPoints(stepLog) {
@@ -2551,6 +2575,7 @@ var BeastCore = (function () {
       v: 1,
       date: today,
       tz: opts.tz || '',
+      scale: POINTS_SCALE,
       streak: p.streak,
       bestStreak: p.bestStreak,
       points: p.points,
@@ -2611,7 +2636,8 @@ var BeastCore = (function () {
 
   // A steps block from the phone, checked field by field. Anything off the
   // shape refuses the whole status, as the rest of validateStatus does.
-  function validateSteps(raw) {
+  // `by`: what its points are multiplied by (scaleOf), 1 when left out.
+  function validateSteps(raw, by) {
     if (!raw || typeof raw !== 'object') return { error: 'Bad steps.' };
     if (PACES.indexOf(raw.pace) === -1) return { error: 'Bad pace.' };
     if (!Array.isArray(raw.outcomes) || raw.outcomes.length > STATUS_MAX_STEPS) return { error: 'Bad step outcomes.' };
@@ -2631,7 +2657,7 @@ var BeastCore = (function () {
       if (!small(o.value) || !small(o.target)) return { error: 'Bad step value.' };
       if (typeof o.points !== 'number' || o.points < 0 || o.points !== Math.floor(o.points) || o.points > STATUS_MAX_POINTS) return { error: 'Bad step points.' };
       outcomes.push({ key: o.key, goal: o.goal, kind: o.kind, n: o.n, block: o.block, end: o.end,
-        result: o.result, value: o.value, target: o.target, points: o.points });
+        result: o.result, value: o.value, target: o.target, points: o.points * (by || 1) });
     }
     return { ok: true, steps: { pace: raw.pace, outcomes: outcomes } };
   }
@@ -2651,7 +2677,7 @@ var BeastCore = (function () {
   // here trusts the phone. With opts.now the date must be today or a day
   // either side in the claimed zone, so a stray date cannot pin the roster.
   var STATUS_MAX_COUNT = 1000;      // items in a day
-  var STATUS_MAX_POINTS = 10000000;
+  var STATUS_MAX_POINTS = 100000000;
   var STATUS_MAX_DAYS = 3660;       // ten years of streak or program
 
   // A phone's date can stand before its plan's start date: a clock set back,
@@ -2693,6 +2719,10 @@ var BeastCore = (function () {
       if (!whole(v, limits[k])) return { error: 'Bad ' + k + '.' };
       out[k] = v;
     }
+    // An app from before 2.54.0 sends no scale: its points are a tenth.
+    var by = scaleOf(raw.scale);
+    if (out.points !== null) out.points *= by;
+    if (out.dayPoints !== null) out.dayPoints *= by;
     if (out.done !== null && out.scheduled !== null && out.done > out.scheduled) return { error: 'Bad done.' };
     if (out.doneCore !== null && out.scheduledCore !== null && out.doneCore > out.scheduledCore) return { error: 'Bad doneCore.' };
     if (out.startDate) {
@@ -2723,7 +2753,7 @@ var BeastCore = (function () {
       // An app from before 2.25.1 counts a flexible item in yesterday's done,
       // so it can stand one or two above scheduled. Read as a full day, not
       // refused: refusing it dropped the whole status, today's numbers too.
-      out.yesterday = { date: yv.date, gate: yv.gate, done: Math.min(yv.done, yv.scheduled), scheduled: yv.scheduled, points: yv.points };
+      out.yesterday = { date: yv.date, gate: yv.gate, done: Math.min(yv.done, yv.scheduled), scheduled: yv.scheduled, points: yv.points * by };
     } else out.yesterday = null;
     out.pushId = typeof raw.pushId === 'string' && isValidId(raw.pushId) && raw.pushId.length <= 64 ? raw.pushId : null;
     out.standalone = raw.standalone === true ? true : raw.standalone === false ? false : null;
@@ -2737,7 +2767,7 @@ var BeastCore = (function () {
     out.build = cleanBuild(raw.build);
     out.errors = cleanErrors(raw.errors);
     if (raw.steps !== undefined && raw.steps !== null) {
-      var sv = validateSteps(raw.steps);
+      var sv = validateSteps(raw.steps, by);
       if (sv.error) return { error: sv.error };
       out.steps = sv.steps;
     }
@@ -3209,6 +3239,7 @@ var BeastCore = (function () {
         onTime: onTime,
         core: day.scheduledCore,
         gate: day.gate,
+        scale: POINTS_SCALE,
         dayPoints: day.points,
         points: opts.points != null ? opts.points : totalPoints(items, log, date),
         streak: opts.streak != null ? opts.streak : currentStreak(items, log, addDays(date, 1)),
@@ -3229,8 +3260,9 @@ var BeastCore = (function () {
       done: s.done,
       scheduled: s.scheduled,
       gate: s.gate,
-      points: s.points,
-      dayPoints: s.dayPoints,
+      // A report from before 2.54.0 has no scale: its points are a tenth.
+      points: s.points === undefined ? undefined : s.points * scaleOf(s.scale),
+      dayPoints: s.dayPoints === undefined ? undefined : s.dayPoints * scaleOf(s.scale),
       streak: s.streak,
       rank: s.rank,
       gratitude: r.gratitude || '',
@@ -6247,7 +6279,7 @@ var BeastCore = (function () {
     detailLine: detailLine, detailFields: detailFields, usesMetric: usesMetric,
     TARGET_FIELDS: TARGET_FIELDS, metricLabel: metricLabel,
     targetFields: targetFields, formatTarget: formatTarget,
-    POINTS: POINTS, LEVELS: LEVELS, PREFIXES: PREFIXES,
+    POINTS: POINTS, POINTS_SCALE: POINTS_SCALE, scaleSavedPoints: scaleSavedPoints, scaleOf: scaleOf, LEVELS: LEVELS, PREFIXES: PREFIXES,
     DEFAULT_CORE_BY_KIND: DEFAULT_CORE_BY_KIND, SHARE_LIMITS: SHARE_LIMITS,
 
     todayLocal: todayLocal, dateToLocal: dateToLocal, localToDate: localToDate,
