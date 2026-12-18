@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.53.10: This week leaves Today for the points page and the Food tab
+
+Chris, 2026-12-17, with a screenshot: "The week fold down. Is not good at the bottom of the today tab. We should remove it and put the info elsewhere. Put the points in the points info when you press it and put the meals in the food tab some where."
+
+- Today ends with the scoring line and Send my day. The This week fold-down, its card for older weeks and the wide-screen grid of every item are gone.
+- The points page has a new row, "Done this week". That and the full days count only ticks made on the day, as the day strip does. Points still count every tick. The streak flame opens this page.
+- The Food tab has a Weekly Meals card under the day's meals: "See the meals" and "Generate weekly grocery list". Each has a This week / Next week switch.
+- Rule change: the Weekly Meals heading rule is replaced by "Today has no week section; the week's score is on the score page and its meals are on the Food tab". The light-theme rule expects one ring, since the other left with the fold-down.
+
 ## 2.53.9: Today's row buttons line up under the item's name
 
 Chris, 2026-12-17, with a screenshot: "The formatting is off on the today tab in the workout section."

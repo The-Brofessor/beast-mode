@@ -259,18 +259,11 @@ nav button.active .navbadge { opacity: 1; filter: drop-shadow(0 0 3px var(--nav-
 .toward.mealbar .lbl { padding-left: 2px; }
 .toward.mealbar .more { padding-right: 2px; }
 .toward.mealbar .macros { flex: 0 0 100%; margin: 2px 0 0; }
-/* Weekly Meals leads the day on the Week tab, its grocery button beside it
-   (Chris, 2026-12-04). */
-/* The heading's own gaps (28px above, 10px below) sit on the row, not on the heading: left on the
-   heading they are uneven, and centring pushed it 9px below the middle of the button beside it. */
-.wmrow { display: flex; align-items: center; gap: 8px; margin: 28px 2px 10px; }
-.wmrow .group-label { flex: 1; min-width: 0; margin: 0; }
-.wmrow .gbuy { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--acc-line); color: var(--text); font-size: 15px; font-weight: 700; line-height: 1.15; text-align: center; max-width: 46%; }
-.weekhow { margin: 6px 0 12px; }
-.weekhow h3 { font: 700 17px/1 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--text2); margin: 0 0 8px 2px; }
-.weekhow .summary { margin-top: 0; }
 .daymeal .st { font-size: 14px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); }
 .daymeal.done .st { color: var(--acc-ink); }
+.weekpick { margin: 12px 0 10px; }
+.fmeal .weekbtns { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.fmeal .weekbtns .addfood { margin-left: 0; }
 .grocery { margin: 4px 0 18px; }
 .grocery h3 { font: 700 17px/1 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--acc-ink); margin: 14px 0 2px; }
 .grocery button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 6px 0; text-align: left; border-top: 1px solid var(--line); font-size: 17px; }
@@ -728,8 +721,6 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .dayhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 4px; }
 .dayhead h2 { font: 700 26px/1.1 var(--display); text-transform: uppercase; letter-spacing: .01em; margin: 0; }
 .dayhead .logbtn { margin: 0; flex: none; }
-.weekhead { margin-top: 6px; }
-.weekbody { margin-top: 8px; }
 /* The Workout tab (2.51.0): sections like Today's, a tile a day for the
    week in the same complete and missed colours as the day strip. */
 .tabtitle { font: 700 34px/1 var(--display); text-transform: uppercase; letter-spacing: .01em; margin: 18px 0 6px; }
@@ -758,26 +749,7 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .wrow { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 15px; }
 .wrow em { font-style: normal; color: var(--text2); text-align: right; }
 
-.weekgrid { width: 100%; border-collapse: collapse; font-size: 16px; margin: 4px 0 18px; background: var(--surface); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
-.weekgrid th { font-size: 13px; color: var(--text3); text-transform: uppercase; letter-spacing: .06em; padding: 10px 4px; font-weight: 600; }
-.weekgrid th.nm, .weekgrid td.nm { text-align: left; max-width: 240px; padding-left: 14px; }
-.weekgrid td { padding: 6px 4px; border-top: 1px solid var(--line); text-align: center; }
 /* A 44px hit area around a 30px circle: easy to tap, same look. */
-.weekgrid .cell {
-  width: 44px; height: 44px; position: relative; color: transparent;
-  margin: 0 auto; display: grid; place-items: center; cursor: pointer;
-}
-.weekgrid .cell::before {
-  content: ""; position: absolute; inset: 7px; border-radius: 50%; border: 2px solid var(--line);
-}
-.weekgrid .cell svg { width: 14px; height: 14px; stroke-width: 3.2; position: relative; }
-.weekgrid .cell.done { color: var(--on-acc); }
-.weekgrid .cell.done::before { background: var(--acc); border-color: var(--acc); }
-.weekgrid .cell.off { cursor: default; }
-.weekgrid .cell.off::before { border: 0; }
-.weekgrid .cell.future { cursor: default; opacity: .5; }
-.weekgrid .cell.future::before { border-style: dashed; }
-
 /* ── goals ─────────────────────────────────────────────────────────────── */
 .goal { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; cursor: pointer; width: 100%; text-align: left; }
 .goal .tick { width: 22px; height: 22px; }
@@ -988,9 +960,6 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 @keyframes rankpop { from { transform: scale(.3) rotate(-14deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .rankup, .rankup .art img { animation: none; } }
 
-/* The day strip is Today's way between days on every screen (2.51.0); the
-   grid is the wide screen's extra, in This week. */
-@media (max-width: 768px) { .weekgrid { display: none; } }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } * { transition: none !important; } }
 /* A tick lands, and a section that has just been finished says so (Chris,
    2026-12-07: "More real time animations everywhere"). */
@@ -1269,8 +1238,6 @@ button.group-label.complete.late b::before { background: var(--warn); }
 .rankrow { margin-bottom: 6px; }
 
 /* Week: the day letters and the stats in the display face. */
-.weekgrid th { font: 700 16px/1 var(--display); letter-spacing: .04em; color: var(--text2); }
-.weekgrid .cell svg { stroke-width: 3.4; }
 .stats-list b { font-size: 34px; }
 .stats-list span { text-transform: uppercase; letter-spacing: .06em; font-size: 13px; font-weight: 600; }
 
@@ -1513,7 +1480,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.53.9';
+var BUILT_AGAINST = '2.53.10';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -1644,7 +1611,6 @@ var tab = 'today';
 var profileFrom = 'today';   // the tab the gear was tapped on; Profile's back arrow returns there
 var pickedDay = null;     // Today's day strip: the day shown; null is today
 var weekAt = null;        // Today's day strip: a day in the week shown; null is this week
-var weekShown = false;    // Today's This week section, opened
 var openWeight = {};      // date -> true while a saved weight is being changed
 var openValues = {};      // itemId -> true while its value inputs are showing
 
@@ -4209,7 +4175,6 @@ function go(t) {
   // tab always opens on today; an old 'week' is Today.
   if (t === 'week') t = 'today';
   if (t === 'today') { weekAt = null; pickedDay = null; }
-  if (t === 'today' && changed) weekShown = false;
   tab = t;
   if (t === 'coach' && changed) coachShown = COACH_DRAW;
   window.scrollTo(0, 0);
@@ -7700,7 +7665,7 @@ var SCORE_WORDING = {
   pts: 'points', nextOf: ' to ', top: 'You are at the top rank.',
   rankNow: 'Your rank', streak: 'Streak', best: 'Best streak', days: 'days', day: 'day',
   bestDay: 'Best day', avg: 'Daily average', lastWeek: 'Last week',
-  fullDays: 'Full days this week', items: 'Ticked today', of: 'of ',
+  weekPct: 'Done this week', fullDays: 'Full days this week', items: 'Ticked today', of: 'of ',
   // "Each item is worth 10 points, 20 on time. Tick every key item for a 30-point bonus."
   worth: function (base, onTime, bonus) {
     return 'Each item is worth ' + base + ' points, ' + (base + onTime) + ' on time.' +
@@ -7711,7 +7676,10 @@ var SCORE_WORDING = {
 function scoreFacts() {
   var p = progress(), today = BeastCore.todayLocal(), items = scored();
   var week = BeastCore.getWeekDates(today);
-  var wk = BeastCore.weekProgress(items, state.log, week, today);
+  // The percentage and the full days count only what was ticked on the day,
+  // as the day strip's colours do; the points are every point earned.
+  var wk = BeastCore.weekProgress(items, logOnTheDay(), week, today);
+  wk.points = BeastCore.weekProgress(items, state.log, week, today).points;
   var lastWeek = BeastCore.getWeekDates(BeastCore.addDays(week[0], -7));
   var start = BeastCore.programStart(items);
   var best = null, sum = 0, n = 0;
@@ -7754,6 +7722,7 @@ function openScore() {
       '<div class="bar"><i style="width:' + Math.max(2, Math.min(100, f.pct)) + '%"></i></div></div></button>' +
     '<div class="scorerows">' +
       row(S.items, f.today.completed + ' of ' + f.today.scheduled) +
+      (f.week.scheduled ? row(S.weekPct, f.week.pct + '%') : '') +
       row(S.fullDays, f.week.completeDays + ' of 7') +
       row(S.streak, days(p.streak)) +
       row(S.best, days(p.bestStreak)) +
@@ -7881,7 +7850,7 @@ function streakFlame() {
   var n = progress().streak || 0;
   // How hard it burns: see the flicker rules in the style sheet.
   var heat = !n ? ' cold' : n >= FLAME_HOT_DAYS ? ' hot' : n >= FLAME_WARM_DAYS ? ' warm' : '';
-  return '<button class="hflame' + heat + '" onclick="openWeek()" aria-label="' + attr(n + ' day streak. Open your week') + '">' +
+  return '<button class="hflame' + heat + '" onclick="openScore()" aria-label="' + attr(n + ' day streak. Open your score') + '">' +
     '<span class="fl">' + FLAME + n + '</span><small>Streak</small></button>';
 }
 
@@ -7958,13 +7927,13 @@ function todayTab() {
 
   var up = dayIsComplete(today) ? ' dayup' : '';
   // The day strip (2.51.0). Another day picked on it: that day's list, a way
-  // back to today, and the week; today's cards and Send my day are today's.
+  // back to today; today's cards and Send my day are today's.
   var w = weekParts();
   if (w.sel !== today) {
     var long = BeastCore.localToDate(w.sel).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
     return appNotices() + w.strip + w.past +
-      '<div class="dayhead"><h2>' + esc(long) + '</h2><button class="logbtn" onclick="thisWeek()">' + esc(WEEK_ON_TODAY.back) + '</button></div>' +
-      itemList(w.sel) + weekSectionHtml(w);
+      '<div class="dayhead"><h2>' + esc(long) + '</h2><button class="logbtn" onclick="thisWeek()">' + esc(DAY_BACK) + '</button></div>' +
+      itemList(w.sel);
   }
   var html = appNotices() + installCard() + w.strip + w.past +
     '<div class="summary' + up + '">' +
@@ -7988,7 +7957,6 @@ function todayTab() {
   html += mealBar(today, up);
   html += reminderNudge();
   html += itemList(today);
-  html += weekSectionHtml(w);
 
   // The send button sits under the list: the day is reviewed before it is sent.
   var sentAt = (state.sentDays || {})[today];
@@ -8116,14 +8084,14 @@ var MEAL_WORDING = {
   // weekly grocery list". The rest is DRAFT.
   bar: 'Today\u2019s Meals', calories: ' calories', protein: ' g protein',
   eaten: 'Eaten', notYet: 'Not yet',
-  weekTitle: 'Weekly Meals', once: 'Once this week', times: ' times this week',
-  groceryBtn: 'Generate weekly grocery list',
-  grocery: 'Weekly grocery list', groceryText: 'What this week\u2019s meals take, as the plan is written. Swaps are not counted. Tap what you have.',
+  weekTitle: 'Weekly Meals', once: 'Once this week', times: ' times this week', onceNext: 'Once next week', timesNext: ' times next week',
+  groceryBtn: 'Generate weekly grocery list', weekBtn: 'See the meals',   // DRAFT
+  thisWeek: 'This week', nextWeek: 'Next week', noWeek: 'No meals are planned for this week.',
+  grocery: 'Weekly grocery list', groceryText: 'What the week\u2019s meals take, as the plan is written. Swaps are not counted. Tap what you have.',
   groceryNone: 'The meals on this plan have no ingredients listed yet. Your coach can add them.',
   timesShort: ' times'
 };
 // DRAFT wording for the week's progress (Chris, 2026-12-04).
-var WEEK_WORDING = { now: 'This week so far', pct: 'Week', days: 'full days', points: 'weekly points' };
 // What is already in the cart, by week: { '<Monday>': { '<key>': true } }.
 // Weeks older than last week are dropped.
 var groceryWeek = null;   // the Monday of the list that is open
@@ -8531,7 +8499,7 @@ function foodTab() {
             (yest.length ? '<button class="mpill" onclick="copyFoodsFrom(\'' + attr(it.id) + '\')">' + icon('history') + esc(W.copyYesterday) + '</button>' : '') +
           '</div></div>' : '') +
         '</div>';
-    }).join('') + '</div>' +
+    }).join('') + '</div>' + weekMealsCard() +
     (canLog ? '<div class="fmeal"><div class="fh"><b>' + esc(W.extras) + '</b></div>' +
       (extras.length ? '<p class="st">' + esc(W.youAte) + '</p>' : '') + tapRows(extras) +
       '<button class="addfood" onclick="openFoodAdd(\'\')">' + esc(W.extra) + '</button>' +
@@ -9763,26 +9731,42 @@ function removeFoodEntry(id) {
   if (remindersOn()) writeMirror();
   openDayMeals(true);
 }
-// The Week tab's meals: every meal of the week shown, and the way to the
-// grocery list. Nothing when the week has no meals.
-function weekMealsSection(week) {
-  var list = BeastCore.weekMeals ? BeastCore.weekMeals(state.items, week) : [];
-  if (!list.length) return '';
-  // It sits above the day's list, so it starts shut and opens on a tap;
-  // the choice is kept on the phone. The grocery button is beside the
-  // heading, so it is there whether the list is open or not.
-  var isShut = readPrefs().weekMealsOpen !== true;
-  return '<div class="wmrow"><button class="group-label' + (isShut ? ' shut' : '') + '" aria-expanded="' + (isShut ? 'false' : 'true') +
-      '" onclick="toggleWeekMeals()"><b>' + esc(MEAL_WORDING.weekTitle) + '</b>' +
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
-      '<button class="gbuy" onclick="openGrocery(\'' + attr(week[0]) + '\')">' + esc(MEAL_WORDING.groceryBtn) + '</button></div>' +
-    (isShut ? '' : '<div class="card" style="padding-top:4px;padding-bottom:4px">' + list.map(function (m) {
-      return '<div class="weekmeal"><b>' + esc(m.name) + '</b><span>' +
-        esc(m.times === 1 ? MEAL_WORDING.once : m.times + MEAL_WORDING.times) + '</span>' +
-        (m.food ? '<p>' + esc(m.food) + '</p>' : '') + '</div>';
-    }).join('') + '</div>');
+// The week's meals and the grocery list, on the Food tab (Chris, 2026-12-17:
+// "put the meals in the food tab"). They were at the bottom of Today. Nothing
+// when neither this week nor the next has a meal.
+function weekMealsCard() {
+  if (!BeastCore.weekMeals) return '';
+  var now = BeastCore.getWeekDates(BeastCore.todayLocal());
+  var next = BeastCore.getWeekDates(BeastCore.addDays(now[0], 7));
+  if (!BeastCore.weekMeals(state.items, now).length && !BeastCore.weekMeals(state.items, next).length) return '';
+  return '<div class="fmeal"><div class="fh"><b>' + esc(MEAL_WORDING.weekTitle) + '</b></div><div class="weekbtns">' +
+    '<button class="addfood" onclick="openWeekMeals(\'' + attr(now[0]) + '\')">' + esc(MEAL_WORDING.weekBtn) + '</button>' +
+    '<button class="addfood" onclick="openGrocery(\'' + attr(now[0]) + '\')">' + esc(MEAL_WORDING.groceryBtn) + '</button></div></div>';
 }
-function toggleWeekMeals() { setPref('weekMealsOpen', readPrefs().weekMealsOpen !== true); }
+// This week or the next, at the top of both sheets: shopping is done ahead.
+function weekPickHtml(shown, fn) {
+  var now = BeastCore.getWeekDates(BeastCore.todayLocal())[0];
+  return '<div class="seg weekpick">' + [[now, MEAL_WORDING.thisWeek], [BeastCore.addDays(now, 7), MEAL_WORDING.nextWeek]].map(function (w) {
+    return '<button class="' + (w[0] === shown ? 'picked' : '') + '" aria-pressed="' + (w[0] === shown) + '" onclick="' + fn + '(\'' + attr(w[0]) + '\')">' + esc(w[1]) + '</button>';
+  }).join('') + '</div>';
+}
+function weekSpan(week) {
+  var md = function (x) { return BeastCore.localToDate(x).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+  return '<p class="imeta" style="margin-bottom:6px">' + esc(md(week[0]) + ' to ' + md(week[6])) + '</p>';
+}
+function openWeekMeals(weekStart) {
+  var week = BeastCore.getWeekDates(weekStart);
+  var list = BeastCore.weekMeals(state.items, week), later = week[0] > BeastCore.todayLocal();
+  var M = MEAL_WORDING, once = later ? M.onceNext : M.once, times = later ? M.timesNext : M.times;
+  showSheet('<h2 style="font-size:20px;margin-bottom:2px">' + esc(MEAL_WORDING.weekTitle) + '</h2>' + weekSpan(week) +
+    weekPickHtml(week[0], 'openWeekMeals') +
+    (list.length ? list.map(function (m) {
+      return '<div class="weekmeal"><b>' + esc(m.name) + '</b><span>' +
+        esc(m.times === 1 ? once : m.times + times) + '</span>' +
+        (m.food ? '<p>' + esc(m.food) + '</p>' : '') + '</div>';
+    }).join('') : '<p class="imeta">' + esc(MEAL_WORDING.noWeek) + '</p>') +
+    sheetExit('Done'));
+}
 function openGrocery(weekStart, keepScroll) {
   var week = BeastCore.getWeekDates(weekStart);
   groceryWeek = week[0];
@@ -9791,9 +9775,8 @@ function openGrocery(weekStart, keepScroll) {
   // Ticking an ingredient redraws the sheet; it must not jump to the top.
   var scrollers = function () { return Array.prototype.slice.call(document.querySelectorAll('#sheet .modal, #sheet .modal > div')); };
   var y = keepScroll ? scrollers().map(function (el) { return el.scrollTop; }) : [];
-  var md = function (x) { return BeastCore.localToDate(x).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
-  showSheet('<h2 style="font-size:20px;margin-bottom:2px">' + esc(MEAL_WORDING.grocery) + '</h2>' +
-    '<p class="imeta" style="margin-bottom:6px">' + esc(md(week[0]) + ' to ' + md(week[6])) + '</p>' +
+  showSheet('<h2 style="font-size:20px;margin-bottom:2px">' + esc(MEAL_WORDING.grocery) + '</h2>' + weekSpan(week) +
+    weekPickHtml(week[0], 'openGrocery') +
     (!buy.length ? '<p class="imeta">' + esc(MEAL_WORDING.groceryNone) + '</p>'
       : '<div class="grocery"><p class="imeta" style="margin:4px 0 8px">' + esc(MEAL_WORDING.groceryText) + '</p>' +
         buy.map(function (r) {
@@ -9803,28 +9786,6 @@ function openGrocery(weekStart, keepScroll) {
         }).join('') + '</div>') +
     sheetExit('Done'));
   scrollers().forEach(function (el, i) { if (y[i]) el.scrollTop = y[i]; });
-}
-// How the week on screen went, or is going: the same card as Today's.
-function weekHow(week, today) {
-  if (!BeastCore.weekProgress || week[0] > today) return '';
-  var w = BeastCore.weekProgress(scored(), logOnTheDay(), week, today);
-  if (!w.scheduled) return '';
-  w.points = BeastCore.weekProgress(scored(), state.log, week, today).points;
-  var C = 226.2, over = week[6] < today;
-  // The card turns the complete colour with the top of Today (Chris,
-  // 2026-12-04): on this week, once today is complete and sent. A past week
-  // takes it when all seven days were full.
-  var up = week.indexOf(today) !== -1 ? dayIsComplete(today) : w.completeDays === 7;
-  return '<div class="weekhow">' + (over ? '' : '<h3>' + esc(WEEK_WORDING.now) + '</h3>') + '<div class="summary' + (up ? ' dayup' : '') + '">' +
-    '<div class="ring"><svg viewBox="0 0 84 84">' +
-      '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--track)" stroke-width="8"/>' +
-      '<circle cx="42" cy="42" r="36" fill="none" stroke="var(--acc)" stroke-width="8" stroke-linecap="round" ' +
-        'stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - w.pct / 100)).toFixed(1) + '"' + (w.pct ? '' : ' opacity="0"') + '/></svg>' +
-      '<div class="pct"><div><b class="num' + (w.pct >= 100 ? ' full' : '') + '">' + w.pct + '<i>%</i></b><span>' + esc(WEEK_WORDING.pct) + '</span></div></div></div>' +
-    '<div class="figs">' +
-      '<div class="fig"><b class="num">' + w.completeDays + '<small class="of">of 7</small></b><span>' + esc(WEEK_WORDING.days) + '</span></div>' +
-      '<div class="fig"><b class="num">' + Number(w.points).toLocaleString() + '</b><span>' + esc(WEEK_WORDING.points) + '</span></div>' +
-    '</div></div></div>';
 }
 var openSwaps = {};   // item id -> true
 function toggleSwaps(id) {
@@ -10186,29 +10147,6 @@ function weekParts() {
       BeastCore.DAYS[i] + '<span class="dn">' + Number(d.slice(8)) + '</span></button>';
   }).join('') + '</div>';
 
-  // An ended item keeps its row only in a week it was on the plan.
-  var rows = scored().filter(function (it) {
-    return !it.endedAt || week.some(function (d) { return BeastCore.isAvailable(it, d); });
-  }).filter(function (it) {
-    // As on Today: a meal with a shake is one row, the shake's.
-    return !(BeastCore.isMeal(it) && week.some(function (d) { return BeastCore.isAvailable(it, d) && BeastCore.mealPartner(state.items, it, d); }));
-  }).map(function (it) {
-    var cells = week.map(function (d) {
-      if (!BeastCore.isAvailable(it, d)) return '<td><div class="cell off"></div></td>';
-      if (d > today) return '<td><div class="cell future"></div></td>';
-      var done = BeastCore.isDone(state.log, it.id, d);
-      if (!canTick(d)) return '<td><div class="cell' + (done ? ' done' : '') + '">' + icon('check') + '</div></td>';
-      return '<td><div class="cell' + (done ? ' done' : '') + '" role="button" onclick="toggleItem(\'' +
-        attr(it.id) + '\',\'' + attr(d) + '\')">' + icon('check') + '</div></td>';
-    }).join('');
-    return '<tr><td class="nm">' + esc(it.name) +
-      (it.core ? '<span class="key"></span>' : '') + '</td>' + cells + '</tr>';
-  }).join('');
-
-  var grid = '<table class="weekgrid"><thead><tr><th class="nm">Item</th>' +
-    week.map(function (d, i) { return '<th>' + BeastCore.DAYS[i] + '<br>' + Number(d.slice(8)) + '</th>'; }).join('') +
-    '</tr></thead><tbody>' + rows + '</tbody></table>';
-
   // Under a day that can no longer be ticked (Chris's wording, 2026-12-07).
   var past = sel < today && !canTick(sel)
     ? '<p class="imeta" style="text-align:center;margin:2px 0 10px">' + esc(SONG_WORDING.pastWeek) + '</p>' : '';
@@ -10218,29 +10156,14 @@ function weekParts() {
   if (canTick(yest) && week.indexOf(yest) !== -1) {
     past += '<p class="imeta" style="text-align:center;margin:2px 0 10px">' + esc(SONG_WORDING.openLate) + '</p>';
   }
-  return { sel: sel, week: week, strip: '<div class="daystrip">' + bar + picker + '</div>', past: past,
-    detail: weekHow(week, today) + weekMealsSection(week) + grid };
+  return { sel: sel, week: week, strip: '<div class="daystrip">' + bar + picker + '</div>', past: past };
 }
 
-// The week on Today (2.51.0; Chris, 2026-12-13, option 2: the Week tab folded
-// into Today). The day strip sits under the header; a day picked on it shows
-// that day's list in place of today's. The week's how-it-went line, its meals
-// and the grid of every item are in a This week section at the bottom.
-var WEEK_ON_TODAY = { title: 'This week', sub: 'Score and meals', back: 'Back to today' };   // DRAFT wording
-function weekSectionHtml(w) {
-  return '<button class="group-label weekhead' + (weekShown ? '' : ' shut') + '" id="thisweek" aria-expanded="' + weekShown + '" onclick="toggleWeekShown()">' +
-    '<b>' + esc(WEEK_ON_TODAY.title) + '</b><span>' + esc(WEEK_ON_TODAY.sub) + '</span>' +
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
-    (weekShown ? '<div class="weekbody">' + w.detail + '</div>' : '');
-}
-function toggleWeekShown() { weekShown = !weekShown; render(); }
-// The streak flame: Today, on today, with the week open and in view.
-function openWeek() {
-  tab = 'today'; weekAt = null; pickedDay = null; weekShown = true;
-  render();
-  var el = document.getElementById('thisweek');
-  if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' });
-}
+// The day strip sits under Today's header (2.51.0; Chris, 2026-12-13): a day
+// picked on it shows that day's list in place of today's. The This week
+// section that was at the bottom is gone (Chris, 2026-12-17): the week's
+// score is on the score page, and its meals are on the Food tab.
+var DAY_BACK = 'Back to today';   // DRAFT wording
 
 // Consent 2 can be changed here any time (its wording promises so), and
 // Delete my chats is here for anyone with the coach, open or not. The switch
