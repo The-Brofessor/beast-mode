@@ -386,8 +386,8 @@ test('a day with every core item done same-day is closed', () => {
   };
   const r = C.dayResult(items, log, '2026-09-14');
   assert.strictEqual(r.gate, 'closed');
-  assert.strictEqual(r.perfectBonus, 20);           // 10 x 2 core
-  assert.strictEqual(r.points, 2 * 20 + 20);        // base+ontime each, plus bonus
+  assert.strictEqual(r.perfectBonus, 200);          // 100 x 2 core
+  assert.strictEqual(r.points, 2 * 200 + 200);        // base+ontime each, plus bonus
 });
 
 test('a missed core item breaks the day', () => {
@@ -410,7 +410,7 @@ test('a day with no core items scheduled is neutral and earns no bonus', () => {
   const r = C.dayResult(items, log, '2026-09-14');
   assert.strictEqual(r.gate, 'neutral');
   assert.strictEqual(r.perfectBonus, 0);
-  assert.strictEqual(r.points, 20);
+  assert.strictEqual(r.points, 200);
 });
 
 test('a back-filled item earns base only and leaves the day broken', () => {
@@ -473,12 +473,12 @@ test('bestStreak remembers the longest run', () => {
 
 test('perfectWeek counts each frequency correctly', () => {
   const items = [
-    item({ id: 'a', freq: 'daily' }),                      // 7 x 20
-    item({ id: 'b', freq: 'weekly', days: [0, 2, 4] }),    // 3 x 20
-    item({ id: 'c', freq: 'flexible', timesPerWeek: 2 }),  // 2 x 20
+    item({ id: 'a', freq: 'daily' }),                      // 7 x 200
+    item({ id: 'b', freq: 'weekly', days: [0, 2, 4] }),    // 3 x 200
+    item({ id: 'c', freq: 'flexible', timesPerWeek: 2 }),  // 2 x 200
     item({ id: 'd', freq: 'monthly' })                     // 0
   ];
-  assert.strictEqual(C.perfectWeek(items), (7 + 3 + 2) * 20);
+  assert.strictEqual(C.perfectWeek(items), (7 + 3 + 2) * 200);
 });
 
 test('perfectWeek excludes the perfect-day bonus so the ladder stays linear', () => {
@@ -488,13 +488,13 @@ test('perfectWeek excludes the perfect-day bonus so the ladder stays linear', ()
   assert.strictEqual(C.perfectWeek(big), 10 * C.perfectWeek(small));
 });
 
-test('level thresholds follow the multiples and round to 50', () => {
-  const t = C.levelThresholds(1660);
+test('level thresholds follow the multiples and round to 500', () => {
+  const t = C.levelThresholds(16600);
   assert.deepStrictEqual(t.map(x => x.rank),
     ['Lil Bro', 'Bro', 'Big Bro', 'Broton Beam', 'Chief Brologist']);
   assert.strictEqual(t[0].points, 0);
-  assert.strictEqual(t[1].points, 1650);      // 1660 rounded to nearest 50
-  assert.strictEqual(t[4].points, 26550);     // 16 x 1660 = 26560 -> 26550
+  assert.strictEqual(t[1].points, 16500);     // 16600 rounded to nearest 500
+  assert.strictEqual(t[4].points, 265500);    // 16 x 16600 = 265600 -> 265500
 });
 
 test('levelFor picks the highest threshold reached', () => {
@@ -602,10 +602,10 @@ test('needsInstallFirst sends a fresh iPhone to the home screen before the welco
 });
 
 test('each first task is worth one perfect day of the plan it lands on, and counts toward rank', () => {
-  // Chris's block 1: a 2,380 perfect week, so 340 a badge.
-  assert.strictEqual(C.startPoints({ reminders: '2026-09-24T10:00:00Z', intake: '2026-09-24T09:00:00Z' }, 2380), 680);
-  assert.strictEqual(C.startPoints({ intake: '2026-09-24T09:00:00Z' }, 2380), 340);
-  assert.strictEqual(C.startPoints({ intake: '2026-09-24T09:00:00Z' }, 700), 100, 'the same share on a small plan');
+  // Chris's block 1: a 23,800 perfect week, so 3,400 a badge.
+  assert.strictEqual(C.startPoints({ reminders: '2026-09-24T10:00:00Z', intake: '2026-09-24T09:00:00Z' }, 23800), 6800);
+  assert.strictEqual(C.startPoints({ intake: '2026-09-24T09:00:00Z' }, 23800), 3400);
+  assert.strictEqual(C.startPoints({ intake: '2026-09-24T09:00:00Z' }, 7000), 1000, 'the same share on a small plan');
   assert.strictEqual(C.startPoints({}, 2380), 0);
   assert.strictEqual(C.startPoints(null, 2380), 0);
   assert.strictEqual(C.startPoints({ intake: true, reminders: 5 }, 2380), 0, 'only a real date counts');
@@ -616,12 +616,12 @@ test('each first task is worth one perfect day of the plan it lands on, and coun
   const plain = C.progress(items, {}, { today: '2026-09-24', perfectWeek: pw });
   const started = C.progress(items, {}, { today: '2026-09-24', perfectWeek: pw, starts: { reminders: 'x', intake: 'y', install: 'z' } });
   assert.strictEqual(plain.points, 0);
-  assert.strictEqual(started.points, 2 * Math.round(pw / 7 / 10) * 10);
+  assert.strictEqual(started.points, 2 * Math.round(pw / 7 / 100) * 100);
   assert.strictEqual(C.progress([], {}, { today: '2026-09-24', starts: { intake: 'y' } }).points, 0, 'a waiting phone shows no points');
   assert.deepStrictEqual(C.STARTS, ['intake', 'reminders', 'coach']);
   // 2.23.0: the home-screen badge is gone; an old date for it earns nothing.
   assert.strictEqual(C.startPoints({ install: '2026-09-24T10:00:00Z' }, 2380), 0);
-  assert.strictEqual(C.startPoints({ intake: 'a', reminders: 'b', coach: 'c' }, 2380), 1020);
+  assert.strictEqual(C.startPoints({ intake: 'a', reminders: 'b', coach: 'c' }, 23800), 10200);
   assert.ok(!C.STARTS_WORDING.install && !/home screen/i.test(C.STARTS_WORDING.shout));
   C.STARTS.forEach(k => assert.ok(C.STARTS_WORDING[k].title && C.STARTS_WORDING[k].text));
 });
@@ -1781,6 +1781,37 @@ test('statusPayload carries the numbers on the client screen and nothing else', 
   assert.ok(p.points > 0);
   for (const k of Object.keys(p)) assert.ok(!/items|log|notes|name|goals/.test(k), 'no ' + k);
   assert.strictEqual(C.statusPayload(st, { today: '2026-09-21', sharing: false }).sharing, false);
+});
+
+// Chris, 2026-12-18: "I want to multiply all the points by 10. So what earned
+// you 10 earns you 100 etc."
+test('rule: every point is worth ten of what it was, and a saved plan is converted once', () => {
+  assert.deepStrictEqual(C.POINTS, { base: 100, onTime: 100, perfectDay: 100 });
+  const st = { perfectWeek: 2380, ladder: { week: 2500, fixed: { 1: 0, 2: 2400 } }, earnedLevel: 2,
+    stepLog: { a: { result: 'hit', points: 340 }, b: { result: 'missed', points: 0 } } };
+  const want = { perfectWeek: 23800, ladder: { week: 25000, fixed: { 1: 0, 2: 24000 } }, earnedLevel: 2,
+    stepLog: { a: { result: 'hit', points: 3400 }, b: { result: 'missed', points: 0 } }, pointsScale: 10 };
+  assert.deepStrictEqual(C.scaleSavedPoints(st), want);
+  assert.deepStrictEqual(C.scaleSavedPoints(JSON.parse(JSON.stringify(st))), want, 'loaded again, nothing moves');
+  assert.strictEqual(C.scaleSavedPoints(null), null);
+  assert.deepStrictEqual(C.scaleSavedPoints({}), { pointsScale: 10 }, 'a plan with none of them');
+  // Each rank stands at ten times what it stood at.
+  assert.deepStrictEqual(C.levelThresholds(23800).map(t => t.points), [0, 24000, 71500, 190500, 381000]);
+});
+
+test('points from an app not yet updated are multiplied where they are read, and new ones are not', () => {
+  const p = C.statusPayload(statusState(), { today: '2026-09-21', tz: 'Europe/London' });
+  assert.strictEqual(p.scale, 10);
+  const now = C.validateStatus(p).status;
+  assert.deepStrictEqual([now.points, now.dayPoints, now.yesterday.points], [p.points, p.dayPoints, p.yesterday.points]);
+  const old = Object.assign({}, p, { points: p.points / 10, dayPoints: p.dayPoints / 10, yesterday: Object.assign({}, p.yesterday, { points: p.yesterday.points / 10 }) });
+  delete old.scale;
+  const read = C.validateStatus(old).status;
+  assert.deepStrictEqual([read.points, read.dayPoints, read.yesterday.points], [p.points, p.dayPoints, p.yesterday.points]);
+  const stats = { done: 1, scheduled: 1, onTime: 1 };
+  assert.strictEqual(C.reportSummary({ stats: Object.assign({ points: 120, dayPoints: 45 }, stats) }).dayPoints, 450);
+  assert.strictEqual(C.reportSummary({ stats: Object.assign({ points: 1200, dayPoints: 450, scale: 10 }, stats) }).dayPoints, 450);
+  assert.strictEqual(C.buildReport([], {}, '2026-09-21').stats.scale, 10);
 });
 
 test('a status round-trips through validateStatus, and anything off-vocabulary is refused', () => {

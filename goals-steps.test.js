@@ -184,7 +184,7 @@ test('mergeGoals keeps a goal’s id, completion and agreement by key, and says 
 // ── judging steps (4e, 4k.9, 4l.6, 4l.8) ──────────────────────────────────
 
 function agreed(over) {
-  return Object.assign({ goalsAgreedAt: at(P, 8, 0), profile: { startDate: P }, perfectWeek: 2380,
+  return Object.assign({ goalsAgreedAt: at(P, 8, 0), profile: { startDate: P }, perfectWeek: 23800,
     items: [], goals: [], log: {}, weightLog: {}, measureLog: {}, stepLog: {}, stepAnswers: {} }, over);
 }
 
@@ -199,7 +199,7 @@ test('a weight week is judged on its average, with the 0.3 lb margin, once it ha
   const out = C.judgeSteps(st, day(28));
   const by = Object.fromEntries(out.map(r => [r.key, r]));
   assert.strictEqual(by['gW|1|w|1'].result, 'hit');
-  assert.strictEqual(by['gW|1|w|1'].points, 340, 'a week is one perfect day');
+  assert.strictEqual(by['gW|1|w|1'].points, 3400, 'a week is one perfect day');
   assert.strictEqual(by['gW|1|w|2'].result, 'missed');
   assert.strictEqual(by['gW|1|w|2'].points, 0);
   assert.strictEqual(by['gW|1|w|3'].result, 'hit');
@@ -221,7 +221,7 @@ test('a lost weight goal is judged the other way, and a month pays one perfect w
   const by = Object.fromEntries(out.map(r => [r.key, r]));
   assert.strictEqual(by['gC|1|w|1'].result, 'hit');
   assert.strictEqual(by['gC|0|m|1'].result, 'hit');
-  assert.strictEqual(by['gC|0|m|1'].points, 2380);
+  assert.strictEqual(by['gC|0|m|1'].points, 23800);
 });
 
 test('a tape, a scale or a pair of jeans not checked that week is skipped, not missed', () => {
@@ -252,7 +252,7 @@ test('a habit step counts its own change’s week, wherever the pace put it', ()
     const rec = C.judgeSteps(st, C.addDays(from, 7)).find(r => r.key === 'gS|1|s|2');
     assert.strictEqual(rec.result, 'hit', pace);
     assert.strictEqual(rec.value, 4);
-    assert.strictEqual(rec.points, 340);
+    assert.strictEqual(rec.points, 3400);
   }
 });
 
@@ -274,31 +274,31 @@ test('no steps before the goals are agreed', () => {
 
 test('step points add to the total, and the ladder scales with the goals', () => {
   const items = [item({})];
-  const pw = C.perfectWeek(items);                          // 140
+  const pw = C.perfectWeek(items);                          // 1400
   const goals = C.normalizeGoals([weightGoal(), Object.assign(weightGoal(), { key: 'waist' })]);
   assert.strictEqual(C.ladderWeek(items, [], pw), pw, 'no goals with steps: the perfect week');
   assert.strictEqual(C.ladderWeek(items, goals, pw), Math.round(pw + 2 * (C.stepValue('w', pw) + C.stepValue('m', pw) / 4)));
-  const stepLog = { a: { result: 'hit', points: 20 }, b: { result: 'missed', points: 0 }, c: { result: 'hit', points: 140 } };
-  assert.strictEqual(C.stepPoints(stepLog), 160);
-  const p = C.progress(items, {}, { today: P, perfectWeek: pw, stepLog, ladder: { week: 300, fixed: {} } });
-  assert.strictEqual(p.points, 160);
-  assert.strictEqual(p.ladderWeek, 300);
-  assert.strictEqual(p.level.rank, 'Lil Bro', '160 is short of Bro at 300');
+  const stepLog = { a: { result: 'hit', points: 200 }, b: { result: 'missed', points: 0 }, c: { result: 'hit', points: 1400 } };
+  assert.strictEqual(C.stepPoints(stepLog), 1600);
+  const p = C.progress(items, {}, { today: P, perfectWeek: pw, stepLog, ladder: { week: 3000, fixed: {} } });
+  assert.strictEqual(p.points, 1600);
+  assert.strictEqual(p.ladderWeek, 3000);
+  assert.strictEqual(p.level.rank, 'Lil Bro', '1,600 is short of Bro at 3,000');
 });
 
 test('a recommit never moves a reached rank: its threshold stays, the ones above rescale', () => {
-  const first = C.ladderSnapshot(2380, null, 1);
-  // Bro reached at 2,400 points; the new block brings more goals.
-  const next = C.ladderSnapshot(4000, first, 2);
-  assert.deepStrictEqual(next.fixed, { 1: 0, 2: 2400 });
+  const first = C.ladderSnapshot(23800, null, 1);
+  // Bro reached at 24,000 points; the new block brings more goals.
+  const next = C.ladderSnapshot(40000, first, 2);
+  assert.deepStrictEqual(next.fixed, { 1: 0, 2: 24000 });
   const t = C.levelThresholds(next.week, next.fixed);
-  assert.deepStrictEqual(t.map(x => x.points), [0, 2400, 12000, 32000, 64000]);
-  const bar = C.rankProgress(2500, next.week, 2, next.fixed);
+  assert.deepStrictEqual(t.map(x => x.points), [0, 24000, 120000, 320000, 640000]);
+  const bar = C.rankProgress(25000, next.week, 2, next.fixed);
   assert.strictEqual(bar.level.rank, 'Bro');
   assert.strictEqual(bar.next.rank, 'Big Bro');
   assert.ok(bar.pct >= 0 && bar.pct <= 100);
   // Even a client whose points sit under a raised tier reads their own rank, never "N to Bro".
-  const odd = C.rankProgress(2000, 4000, 2, {});
+  const odd = C.rankProgress(20000, 40000, 2, {});
   assert.strictEqual(odd.level.rank, 'Bro', 'the ratchet holds the rank');
   assert.strictEqual(odd.next.rank, 'Big Bro');
   assert.strictEqual(odd.pct, 0, 'clamped, never negative');
@@ -312,7 +312,7 @@ test('steps travel in the status only when asked, six at a time, and validate', 
   for (let n = 1; n <= 8; n++) {
     const key = C.stepKey('gW', 1, 'w', n);
     stepLog[key] = { key, goal: 'gW', kind: 'w', n, block: 1, end: day(7 * n - 1), result: n % 2 ? 'hit' : 'missed',
-      value: 190 + n / 10, target: 190.5, points: n % 2 ? 340 : 0, sent: n === 1 };
+      value: 190 + n / 10, target: 190.5, points: n % 2 ? 3400 : 0, sent: n === 1 };
   }
   const st = Object.assign(agreed({ items: [item({})], stepLog, pace: 'faster' }));
   const plain = C.statusPayload(st, { today: day(60) });
@@ -322,7 +322,7 @@ test('steps travel in the status only when asked, six at a time, and validate', 
   assert.strictEqual(p.v, 2);
   assert.strictEqual(p.steps.pace, 'faster');
   assert.deepStrictEqual(p.steps.outcomes.map(o => o.n), [2, 3, 4, 5, 6, 7], 'unsent, oldest first, at most six');
-  assert.ok(p.points >= 340 * 3, 'hits count toward the total');
+  assert.ok(p.points >= 3400 * 3, 'hits count toward the total');
   const ok = C.validateStatus(JSON.parse(JSON.stringify(p)));
   assert.strictEqual(ok.ok, true, ok.error);
   assert.strictEqual(ok.status.steps.outcomes.length, 6);

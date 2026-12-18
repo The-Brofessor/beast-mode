@@ -1041,10 +1041,10 @@ test('tier 3: ticking an item saves it, scores it and tells the coach; un-tickin
 
   await tap(A, tick);
   assert.strictEqual(done(A, id, TODAY), true);
-  assert.strictEqual(A.progress().points, 20, '10 for the tick, 10 for on time');
+  assert.strictEqual(A.progress().points, 200, '100 for the tick, 100 for on time');
   let status = sentTo(A, '/status').pop().body;
   assert.strictEqual(status.token, TOKENS.clientToken);
-  assert.deepStrictEqual([status.status.date, status.status.done, status.status.points], [TODAY, 1, 20]);
+  assert.deepStrictEqual([status.status.date, status.status.done, status.status.points], [TODAY, 1, 200]);
 
   // Its section is complete now. It is held open for a moment so the tick is
   // seen landing (Chris, 2026-12-07), then it shuts with the tick inside.
@@ -4599,12 +4599,12 @@ test('the score page says the most today can give, and the rules page every way 
   assert.strictEqual(f.most, Math.max(f.today.points, f.today.scheduled * (P.base + P.onTime) + f.today.scheduledCore * P.perfectDay));
   const s = text(A.T.sheet());
   assert.ok(s.includes(f.today.points.toLocaleString() + ' Today of ' + f.most.toLocaleString()), 'today out of the most');
-  assert.ok(s.includes('Each item is worth 10 points, 20 on time.'), 'what an item is worth');
+  assert.ok(s.includes('Each item is worth 100 points, 200 on time.'), 'what an item is worth');
   if (f.bonus) assert.ok(s.includes('Tick every key item for a ' + f.bonus + '-point bonus.'));
   A.openRanks();
   const r = text(A.T.sheet());
   assert.ok(r.includes('within ' + A.BeastCore.ON_TIME_GRACE + ' minutes of its due time'), 'the grace is told');
-  assert.ok(r.includes('The most a day can give is 20 for each item due'), 'the most a day gives');
+  assert.ok(r.includes('The most a day can give is 200 for each item due'), 'the most a day gives');
   const pw = A.T.run('progress()').perfectWeek;
   if (pw > 0) {
     assert.ok(r.includes('Getting started') && r.includes(A.BeastCore.startPoints({ intake: 'x' }, pw) + ' points each'), 'setup points');
@@ -4639,6 +4639,71 @@ test('a tick shows what it earned: the item, the on-time bonus and the perfect d
   // Taking a tick back earns nothing.
   A.toggleItem(keys[0].id, TODAY);
   assert.ok(!A.T.run('__rw[__rw.length - 1]'));
+});
+// Chris, 2026-12-18: "when points are earned I want the same effects as now but
+// I want the count to go up by 1 and sound like a slot machine."
+test('rule: points count up one at a time, with the slot machine for as long as the count runs', async () => {
+  const A = await open('mid');
+  // One frame at a time, as a phone draws them.
+  const r = JSON.parse(A.T.run(`(function () {
+    var seen = [], rung = [];
+    motionOK = function () { return true; };
+    Sound.slot = function (ms) { rung.push(ms); };
+    rollers = []; rollAt = null; pointRoll.left = 0;
+    var el = { textContent: '' };
+    rollUp(el, 100, 'on time');
+    seen.push(el.textContent);
+    for (var t = 0, i = 0; i < 400 && rollers.length; i++) { t += 1000 / 60; rollFrame(t); seen.push(el.textContent); }
+    return JSON.stringify({ seen: seen, ones: rollMs(200), big: rollMs(900) });
+  })()`));
+  assert.deepStrictEqual(r.seen, Array.from({ length: 100 }, (_, i) => '+' + (i + 1) + ' on time'), 'every number from 1 to 100, once');
+  assert.ok(Math.abs(r.ones - 200 * 1000 / 60) < 2, 'a 200-point tick is all ones');
+  assert.ok(r.big < 7000, 'a perfect day does not roll for ever: ' + r.big);
+  // A tick rolls exactly what the day gained; a second one adds to it.
+  const two = JSON.parse(A.T.run(`(function () {
+    var today = BeastCore.todayLocal(), out = [], rung = [];
+    motionOK = function () { return true; };
+    Sound.slot = function (ms) { rung.push(ms); };
+    rollers = []; rollAt = null; pointRoll.left = 0;
+    var open = BeastCore.scheduledOn(scored(), today).filter(function (i) { return !BeastCore.isMeal(i) && !BeastCore.isShake(i); });
+    open.forEach(function (i) { if (BeastCore.isDone(state.log, i.id, today)) toggleItem(i.id, today); });
+    var day = function () { return BeastCore.dayResult(scored(), state.log, today).points; }, start = day();
+    toggleItem(open[0].id, today); out.push([pointRoll.left, day() - start]);
+    toggleItem(open[1].id, today); out.push([pointRoll.left, day() - start]);
+    var asLong = rung[rung.length - 1] === rollMs(pointRoll.left);
+    toggleItem(open[1].id, today); out.push([pointRoll.left, 0]);
+    return JSON.stringify({ out: out, rung: rung.length, asLong: asLong });
+  })()`));
+  for (const [left, gained] of two.out) assert.strictEqual(left, gained, 'what is still to roll is what was earned');
+  assert.ok(two.out[0][0] > 0);
+  assert.strictEqual(two.rung, 2, 'the machine starts for each tick, never for an untick');
+  assert.ok(two.asLong, 'the sound lasts as long as the count');
+});
+test('a plan saved before points were multiplied keeps its rank, and is converted once', async () => {
+  const A = await open('mid');
+  const before = A.T.run('JSON.stringify([progress().level.level, state.perfectWeek])');
+  // As 2.53.10 left it on the phone.
+  A.T.run(`var old = JSON.parse(localStorage.getItem(KEY) || JSON.stringify(state)); old = JSON.parse(JSON.stringify(state)); delete old.pointsScale; old.perfectWeek /= 10; localStorage.setItem(KEY, JSON.stringify(old)); load();`);
+  assert.strictEqual(A.T.run('JSON.stringify([progress().level.level, state.perfectWeek])'), before);
+  A.T.run('save(); load(); save(); load();');
+  assert.strictEqual(A.T.run('JSON.stringify([progress().level.level, state.perfectWeek])'), before, 'opened again, nothing moves');
+});
+test('points that come with logged food, or with "Completed on time", get the same show', async () => {
+  const A = await open('mid');
+  const r = JSON.parse(A.T.run(`(function () {
+    var today = BeastCore.todayLocal(), got = [], rn = rewardNow;
+    rewardNow = function (x) { got.push(x); rn(x); };
+    var it = BeastCore.scheduledOn(scored(), today).filter(BeastCore.isMeal)[0];
+    if (BeastCore.isDone(state.log, it.id, today)) toggleItem(it.id, today);
+    var day = function () { return BeastCore.dayResult(scored(), state.log, today).points; }, a = day();
+    got = [];
+    go('food'); tickMeal(it.id);
+    var gained = day() - a, rw = got[got.length - 1];
+    return JSON.stringify({ n: got.length, gained: gained, shown: rw && rw.base + rw.onTime + rw.perfect });
+  })()`));
+  assert.ok(r.gained > 0);
+  assert.strictEqual(r.n, 1, 'once');
+  assert.strictEqual(r.shown, r.gained);
 });
 test('a new best on a lift is called out, and a matching or lighter day is not', async () => {
   // An earlier day 10 lb under, at or over today's planned weight.

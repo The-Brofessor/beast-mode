@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.54.0: Points times ten, counted up by a slot machine
+
+Chris, 2026-12-18: "I want to multiply all the points by 10. So what earned you 10 earns you 100 etc. when points are earned I want the same effects as now but I want the count to go up by 1 and sound like a slot machine. Really gamify it."
+
+- An item is worth 100 points, 200 on time, and a perfect day 100 for each key item. Ranks, setup and goal steps went up with them, so no one's rank or bar moves.
+- A plan saved on a phone is converted once, as it loads (`scaleSavedPoints`, marked `pointsScale`). Statuses and reports carry `scale: 10`; one without it comes from an older app and is multiplied where it is read.
+- Today's total, the floating numbers and the perfect day count up by ones, sixty a second. With more than 200 still to come the count runs faster and slows to ones at the end.
+- `Sound.slot` plays for as long as the count runs. Reels with the total drop in at the top when the Today card is off the screen.
+- Food that ticks a meal, and "Completed on time", now show and sound the points they earn.
+- The Sounds switch covers the slot machine. With reduced motion nothing counts and the sound is short.
+
 ## 2.53.10: This week leaves Today for the points page and the Food tab
 
 Chris, 2026-12-17, with a screenshot: "The week fold down. Is not good at the bottom of the today tab. We should remove it and put the info elsewhere. Put the points in the points info when you press it and put the meals in the food tab some where."
