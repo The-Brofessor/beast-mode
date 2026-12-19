@@ -5091,3 +5091,49 @@ test('sets: the rest clock runs on the time of day, +30 sec adds to it, and a pa
   A.openWorkout(A.BeastCore.addDays(TODAY, -1), 'up1');
   assert.strictEqual(A.wo, null);
 });
+
+/* ── what to lift today (2.56.0) ───────────────────────────────────────── */
+const lastWeek = (A, id, sets) => { A.state.setLog = A.state.setLog || {}; A.state.setLog[A.BeastCore.logKey(id, A.BeastCore.addDays(TODAY, -7))] = sets; };
+test('target: the top of the range on both sets opens the next weight, and the sets open on it', async () => {
+  const A = await upper();
+  lastWeek(A, 'up1', [{ reps: 15, weight: 60 }, { reps: 15, weight: 60 }]);
+  A.openWorkout(TODAY, 'up1');
+  const seen = text(A.T.overlay());
+  assert.match(seen, /Today’s target Go up to 65 lbs You got 15 reps on every set last time\. Get at least 8 reps/);
+  assert.match(seen, /go for at least 8 reps/);
+  assert.deepStrictEqual([A.wo.draft.weight, A.wo.draft.reps], [65, 8]);
+  A.woNudge('weight', -1);
+  assert.doesNotMatch(text(A.T.overlay()), /go for at least/, 'another weight: back to the plan');
+  assert.match(text(A.T.overlay()), /the plan is 8 to 15 reps/);
+});
+test('target: one more rep is asked for but never filled in, and the top earns next time\'s weight', async () => {
+  const A = await upper();
+  lastWeek(A, 'up1', [{ reps: 14, weight: 60 }, { reps: 14, weight: 60 }]);
+  A.openWorkout(TODAY, 'up1');
+  const seen = text(A.T.overlay());
+  assert.match(seen, /Stay at 60 lbs Go for 15 reps on every set\. Get 15 reps on every set and you go up to 65 lbs\./);
+  assert.deepStrictEqual([A.wo.draft.weight, A.wo.draft.reps], [60, 14], 'the reps open on what was done');
+  A.woNudge('reps', 1); A.logSet();
+  assert.doesNotMatch(text(A.T.overlay()), /Today’s target/, 'out of the way once the work starts');
+  A.woNudge('reps', 1); A.logSet();
+  assert.match(text(A.T.overlay()), /Next time Go up to 65 lbs/);
+});
+test('target: a first time finds a weight, an assisted lift counts down, and the trainer\'s week leads', async () => {
+  const A = await upper();
+  A.openWorkout(TODAY, 'up2');   // up2 may be the core set: the first lift with no history
+  const fresh = A.workoutSteps(TODAY).filter(i => A.BeastCore.setPlan(i) && i.id !== 'up1')[0];
+  A.goStep(fresh.id);
+  assert.match(text(A.T.overlay()), /Find your weight Start light/);
+  fresh.name = 'Assisted pull-up';
+  lastWeek(A, fresh.id, [{ reps: 20, weight: 50 }, { reps: 20, weight: 50 }]);
+  A.goStep(fresh.id);
+  assert.match(text(A.T.overlay()), /Drop to 45 lbs of help/);
+  A.T.run("window.__pr = []; bigReward = function (a) { __pr.push(a); }; toast = function (a) { __pr.push(a); }");
+  A.wo.draft.weight = 60; A.logSet(); A.wo.draft.weight = 60; A.logSet();
+  assert.strictEqual(A.T.run('__pr.filter(function (x) { return /PR/.test(x); }).length'), 0, 'more help is never a PR');
+  const it = A.findItem('up1');
+  it.byWeek = [{ week: 1, text: 'Deload: 50 lbs today' }];
+  A.goStep('up1');
+  assert.match(text(A.T.overlay()), /Deload: 50 lbs today/);
+  assert.doesNotMatch(text(A.T.overlay()), /Today’s target/);
+});

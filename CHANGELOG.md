@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.56.0: What to lift today
+
+Chris, 2026-12-18: "Keep building." Methods section 4, "Progression inside the range"; on week 3: "going by reps".
+
+- Each lift opens with today's target, worked out from the last session (`BeastCore.liftTarget`): one more rep a set until every work set is at the top of its range, then 5 lbs more for the upper body or 10 lbs for the lower, from the bottom. A pair of dumbbells goes up 5 lbs on each, an assisted machine gives 5 lbs less help, and after more than 14 days away it is last time's numbers again.
+- The weight opens on the target; the reps open on what was done last time, so a tap that changes nothing claims no progress.
+- A finished lift with every set at the top says what comes next time. A first time says how to find a weight.
+- Week-by-week words on a lift show on the workout screen, and lead over the target.
+- On an assisted machine less help is the better set, so more help is never a PR.
+
 ## 2.55.0: Workouts logged set by set, a PR call and a quicker count
 
 Chris, 2026-12-18: "I want to make the exercise tracking much more robust." "The methods say 3 min between the work sets. Or they should." "The point counter takes too long."
