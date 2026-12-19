@@ -828,6 +828,12 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .woplan .songbtn { margin: 0; padding: 8px 16px; min-height: 40px; }
 .wowarm { border-left: 4px solid var(--acc-line); padding: 3px 0 3px 14px; margin: 0 0 18px; font-size: 16px; line-height: 1.4; color: var(--text2); }
 .wowarm b { display: block; font-size: 17px; color: var(--text); }
+/* What to lift today. */
+.wotarget { background: var(--acc-soft); border: 1px solid var(--acc-line); border-radius: 20px; padding: 14px 16px; margin: 0 0 14px; }
+.wotarget small { display: block; font-size: 14px; font-weight: 700; color: var(--acc-ink); }
+.wotarget b { display: block; font: 700 30px/1.05 var(--display); text-transform: uppercase; margin-top: 3px; }
+.wotarget span { display: block; font-size: 16px; line-height: 1.4; color: var(--text); margin-top: 6px; }
+.wobest + .wotarget, .wopills + .wotarget { margin-top: 14px; }
 .woset { width: 100%; display: flex; align-items: center; gap: 14px; text-align: left; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 13px 16px; margin-top: 10px; box-shadow: var(--shadow); }
 .woset .c { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--text3); display: grid; place-items: center; flex: none; font: 700 17px/1 var(--display); color: var(--text2); }
 .woset .c svg { width: 16px; height: 16px; stroke-width: 3.2; }
@@ -1564,7 +1570,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.55.0';
+var BUILT_AGAINST = '2.56.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -4036,13 +4042,13 @@ function showPerfectWeek() {
 // A new best on a lift: the numbers saved beat every earlier day's.
 function liftBestBefore(it, date) {
   if (!it || it.kind !== 'exercise') return null;
-  return BeastCore.liftBest(BeastCore.liftHistory(state.log, it, state.setLog).filter(function (h) { return h.date !== date; }));
+  return BeastCore.liftBest(BeastCore.liftHistory(state.log, it, state.setLog).filter(function (h) { return h.date !== date; }), BeastCore.isAssisted(it.name));
 }
 // The day's numbers when they beat `before`, the best day until then.
 function newBestOn(it, date, before) {
   if (!it || it.kind !== 'exercise' || !before) return null;
   var mine = BeastCore.liftHistory(state.log, it, state.setLog).filter(function (h) { return h.date === date; })[0];
-  return mine && BeastCore.liftBest([before, mine]) === mine ? mine : null;
+  return mine && BeastCore.liftBest([before, mine], BeastCore.isAssisted(it.name)) === mine ? mine : null;
 }
 function checkNewBest(it, date, before) {
   var mine = newBestOn(it, date, before);
@@ -4068,7 +4074,7 @@ function toggleItem(id, date) {
   var prev = BeastCore.entryFor(state.log, id, date);
   // Sets already logged for it are the tick's numbers.
   var setsHere = !was && BeastCore.setPlan(it) ? BeastCore.setsOn(state.setLog, state.log, id, date) : [];
-  BeastCore.markDone(state.log, it, date, !was, setsHere.length ? BeastCore.setsValues(setsHere) : prev && prev.values);
+  BeastCore.markDone(state.log, it, date, !was, setsHere.length ? BeastCore.setsValues(setsHere, BeastCore.isAssisted(it.name)) : prev && prev.values);
   // Unticking a meal takes its planned line out of the food log with it.
   if (was && BeastCore.isMeal(it)) state.foodLog = BeastCore.dropPlanFood(state.foodLog || {}, date, id);
   // A meal ticked by hand is the plan eaten: its line goes in the food log.
@@ -5023,10 +5029,10 @@ function badgesEarned() {
     }
     // A new best: a lift that beat every earlier day of the same lift.
     lifts.forEach(function (it) {
-      var h = BeastCore.liftHistory(state.log, it).slice().reverse();   // oldest first
+      var h = BeastCore.liftHistory(state.log, it).slice().reverse(), less = BeastCore.isAssisted(it.name);   // oldest first
       for (var i = 1; i < h.length; i++) {
-        var before = BeastCore.liftBest(h.slice(0, i));
-        if (before && BeastCore.liftBest([before, h[i]]) === h[i] && JSON.stringify(before.values) !== JSON.stringify(h[i].values)) { put('best1', h[i].date); break; }
+        var before = BeastCore.liftBest(h.slice(0, i), less);
+        if (before && BeastCore.liftBest([before, h[i]], less) === h[i] && JSON.stringify(before.values) !== JSON.stringify(h[i].values)) { put('best1', h[i].date); break; }
       }
     });
   }
@@ -10395,6 +10401,19 @@ var WO_WORDING = {
   needWeight: 'Enter the weight you used, or 0 for no weight.', needReps: 'Enter how many reps you did.', needSecs: 'Enter how many seconds you held it.',
   add: 'Add a set', skip: 'Skip for now', done: 'Mark it done', next: 'Next: ', finish: 'Finish workout', back: 'Back to my workout',
   best: 'New best', before: 'Before: ',
+  // What to lift today (2.56.0). DRAFT wording.
+  target: 'Today\u2019s target', nextTime: 'Next time', aim: 'go for ',
+  pounds: function (lb) { return lb + ' lb' + (lb === 1 ? '' : 's'); },
+  goUp: function (w) { return 'Go up to ' + w; }, lessHelp: function (w) { return 'Drop to ' + w + ' of help'; }, noHelp: 'Go with no help',
+  upWhy: function (top, low) { return 'You got ' + top + ' on every set last time. Get at least ' + low + ' on each set today, and stop 2 to 3 reps short of failure.'; },
+  stay: function (w) { return 'Stay at ' + w; }, stayHelp: function (w) { return 'Stay at ' + w + ' of help'; }, moreReps: 'Beat last time',
+  goFor: function (list) { return 'Go for ' + list + '.'; },
+  whenTop: function (top, then) { return ' Get ' + top + ' on every set and ' + then + '.'; },
+  thenUp: function (w) { return 'you go up to ' + w; }, thenLess: function (w) { return 'you drop to ' + w + ' of help'; }, thenNone: 'you go with no help',
+  hold: 'Match last time', holdWhy: function (top) { return 'You are at the top of the range. Get ' + top + ' on every set again, and make every rep clean.'; },
+  holdSecs: function (top) { return 'You are at the top of the range. Hold ' + top + ' on every set again.'; },
+  again: 'Match last time', againWhy: function (days) { return 'It has been ' + days + ' days. Do the same as last time today, and build from there.'; },
+  find: 'Find your weight', findWhy: 'Start light. Pick a weight you could do 2 to 3 more reps with when you stop.',
   then: 'Then set ', more: '+30 sec', skipRest: 'Skip',
   restOver: function (n) { return 'Rest is over. Set ' + n + ' is up.'; }
 };
@@ -10449,11 +10468,15 @@ function stepName(it) {
 
 // The set the card opens on: this workout's weight where there is one, or
 // last time's; last time's reps, or the low end of the plan.
-function draftFor(it, n, sets, last, plan) {
+// With a target, the weight opens on it. The reps open on what was done last
+// time, never on the target, so a tap that changes nothing cannot claim a rep
+// that was not done.
+function draftFor(it, n, sets, last, plan, aim) {
   var was = last ? last.sets[Math.min(n, last.sets.length) - 1] : null, prev = sets[n - 2];
   if (plan.style === 'seconds') return { n: n, seconds: was && was.seconds ? was.seconds : plan.low || '' };
-  var d = { n: n, reps: was && was.reps ? was.reps : plan.low || '' };
-  if (plan.weighted) d.weight = prev ? prev.weight || 0 : was ? was.weight || '' : plan.weight || '';
+  var fresh = aim && (aim.kind === 'up' || !was || (was.weight || 0) !== aim.weight);
+  var d = { n: n, reps: !fresh && was && was.reps ? was.reps : plan.low || '' };
+  if (plan.weighted) d.weight = prev ? prev.weight || 0 : aim ? aim.weight : was ? was.weight || '' : plan.weight || '';
   return d;
 }
 function woNudge(key, by) {
@@ -10487,7 +10510,7 @@ function keepSets(it, date, sets) {
   state.setLog = state.setLog || {};
   state.setLog[BeastCore.logKey(it.id, date)] = sets;
   var e = BeastCore.entryFor(state.log, it.id, date);
-  if (e && e.done) { e.values = BeastCore.setsValues(sets); delete e.asPlanned; }
+  if (e && e.done) { e.values = BeastCore.setsValues(sets, BeastCore.isAssisted(it.name)); delete e.asPlanned; }
 }
 function removeSet() {
   var it = wo && findItem(wo.id);
@@ -10516,7 +10539,7 @@ function logSet() {
   sets[Math.min(d.n, sets.length + 1) - 1] = s;
   keepSets(it, wo.date, sets);
   wo.draft = null;
-  if (!was && sets.length >= plan.sets) tickStep(it, wo.date, BeastCore.setsValues(sets));
+  if (!was && sets.length >= plan.sets) tickStep(it, wo.date, BeastCore.setsValues(sets, BeastCore.isAssisted(it.name)));
   else { save(); cheer('tick'); }
   // Another set to go: the clock starts. A set put right later starts nothing.
   if (!d.editing) { if (sets.length < woTotal(it, plan, sets)) startRest(it, sets.length + 1); else endRest(); }
@@ -10552,7 +10575,7 @@ function doneStep() {
   if (!it) return;
   if (!canTick(wo.date)) { closeWorkout(); return; }
   var sets = BeastCore.setPlan(it) ? setsFor(it.id, wo.date) : [];
-  tickStep(it, wo.date, sets.length ? BeastCore.setsValues(sets) : undefined);
+  tickStep(it, wo.date, sets.length ? BeastCore.setsValues(sets, BeastCore.isAssisted(it.name)) : undefined);
   woOn();
 }
 function woOn() {
@@ -10633,25 +10656,55 @@ function planRange(p) {
   var u = p.style === 'seconds' ? 'second' : 'rep';
   return p.low ? p.low + (p.high > p.low ? ' to ' + p.high : '') + ' ' + u + (p.high <= 1 ? '' : 's') : '';
 }
+// The target in words: { head, why }, or null.
+function targetWords(it, plan, last, aim, date) {
+  var W = WO_WORDING, less = BeastCore.isAssisted(it.name), timed = plan.style === 'seconds';
+  var count = function (n) { return n + (timed ? ' second' : ' rep') + (n === 1 ? '' : 's'); };
+  if (!aim) return !last && plan.weighted && !plan.weight && plan.low && !weekWords(it, date) ? { head: W.find, why: W.findWhy } : null;
+  var top = count(plan.high), w = W.pounds(aim.weight);
+  if (aim.kind === 'up') return { head: !less ? W.goUp(w) : aim.weight ? W.lessHelp(w) : W.noHelp, why: W.upWhy(top, count(plan.low)) };
+  if (aim.kind === 'hold') return { head: W.hold, why: (timed ? W.holdSecs : W.holdWhy)(top) };
+  if (aim.kind === 'again') return { head: W.again, why: W.againWhy(BeastCore.daysBetween(last.date, date)) };
+  // "11 reps on every set", or "13 reps, then 11 reps".
+  var same = aim.reps.every(function (r) { return r === aim.reps[0]; });
+  var why = W.goFor(same ? count(aim.reps[0]) + (aim.reps.length > 1 ? ' on every set' : '') : aim.reps.map(count).join(', then '));
+  if (plan.weighted && (!less || aim.weight)) {
+    var next = less ? Math.max(0, aim.weight - 5) : aim.weight + BeastCore.weightStep(it.name);
+    why += W.whenTop(top, !less ? W.thenUp(W.pounds(next)) : next ? W.thenLess(W.pounds(next)) : W.thenNone);
+  }
+  return { head: !plan.weighted || !aim.weight ? W.moreReps : (less ? W.stayHelp : W.stay)(w), why: why };
+}
+function targetHtml(label, t) { return '<div class="wotarget"><small>' + esc(label) + '</small><b>' + esc(t.head) + '</b>' + (t.why ? '<span>' + esc(t.why) + '</span>' : '') + '</div>'; }
+// The trainer's own words for this week of the block, where a lift has them.
+function weekWords(it, date) { return BeastCore.weekTextOn(it, date, state.profile && state.profile.startDate); }
 function liftStepHtml(it, plan) {
   var W = WO_WORDING, sets = setsFor(it.id, wo.date), last = BeastCore.lastSets(state.setLog, state.log, it.id, wo.date);
   var total = woTotal(it, plan, sets), done = BeastCore.isDone(state.log, it.id, wo.date);
-  if (!wo.draft && sets.length < total) wo.draft = draftFor(it, sets.length + 1, sets, last, plan);
+  var aim = BeastCore.liftTarget(it, last, wo.date);
+  if (!wo.draft && sets.length < total) wo.draft = draftFor(it, sets.length + 1, sets, last, plan, aim);
   var d = wo.draft, html = '';
   var lastLine = function (n) { var s = last && last.sets[n - 1]; return s ? W.last + BeastCore.setLine(s) : ''; };
   if (plan.warm && !sets.length) html += '<div class="wowarm"><b>' + esc(W.warm) + '</b>' + esc(plan.warm) + '</div>';
+  var say = sets.length ? null : targetWords(it, plan, last, aim, wo.date);
+  if (say) html += targetHtml(W.target, say);
+  // Under the number: the target, while the weight on the card is the target's.
+  var small = function (n) {
+    var u = plan.style === 'seconds' ? 'second' : 'rep', r = aim && aim.reps[n - 1];
+    if (r && (!plan.weighted || Number(d.weight) === aim.weight)) return W.aim + (aim.kind === 'up' ? 'at least ' : '') + r + ' ' + u + (r === 1 ? '' : 's');
+    return planRange(plan) ? W.plan + planRange(plan) : '';
+  };
   for (var n = 1; n <= total; n++) {
     var s = sets[n - 1];
     if (d && d.n === n) {
       html += '<div class="wonow"><div class="h"><b>' + esc(W.setOf(n, total)) + '</b><span>' + esc(last ? lastLine(n) : W.first) + '</span></div>' +
-        (plan.style === 'seconds' ? stepperHtml('seconds', 'sec', planRange(plan) ? W.plan + planRange(plan) : '', 'seconds')
+        (plan.style === 'seconds' ? stepperHtml('seconds', 'sec', small(n), 'seconds')
           : (plan.weighted ? stepperHtml('weight', 'lbs', d.weight === '' ? W.enter : BeastCore.isPairOfDumbbells(it.name) ? W.each : '', 'weight in pounds') : '') +
-            stepperHtml('reps', 'reps', planRange(plan) ? W.plan + planRange(plan) : '', 'reps')) +
+            stepperHtml('reps', 'reps', small(n), 'reps')) +
         (wo.err ? '<div class="woerr" role="alert">' + esc(wo.err) + '</div>' : '') +
         '<button class="btn" onclick="logSet()">' + esc((d.editing ? W.save : W.log) + n) + '</button>' +
         (d.editing ? '<div class="wopills"><button class="logbtn" onclick="removeSet()">' + esc(W.remove) + '</button><button class="logbtn" onclick="cancelEdit()">' + esc(W.cancel) + '</button></div>' : '') + '</div>';
     } else if (s) {
-      var gain = BeastCore.setGain(s, last && last.sets[n - 1]);
+      var gain = BeastCore.setGain(s, last && last.sets[n - 1], BeastCore.isAssisted(it.name));
       html += '<button class="woset d" onclick="editSet(' + n + ')" aria-label="' + attr('Change set ' + n + ', ' + BeastCore.setLine(s)) + '"><span class="c">' + icon('check') + '</span><span class="w"><b>' + esc(BeastCore.setLine(s)) + '</b>' +
         (lastLine(n) ? '<small>' + esc(lastLine(n)) + '</small>' : '') + '</span>' + (gain ? '<em>' + esc(gain) + '</em>' : '') + '</button>';
     } else {
@@ -10663,6 +10716,9 @@ function liftStepHtml(it, plan) {
   html += '<div class="wopills">' + pills + '</div>';
   var before = bestBefore(it, wo.date), mine = done && !(d && d.editing) ? newBestOn(it, wo.date, before) : null;
   if (mine) html += '<div class="wobest"><b>' + esc(W.best) + '</b><span>' + esc(bestLine(it, mine)) + '<br>' + esc(W.before + bestLine(it, before)) + '</span></div>';
+  // Done, with every set at the top: what that earned.
+  var up = done && !(d && d.editing) ? BeastCore.liftTarget(it, { date: wo.date, sets: sets }, wo.date) : null;
+  if (up && up.kind === 'up') html += targetHtml(W.nextTime, { head: targetWords(it, plan, last, up, wo.date).head });
   return html;
 }
 function drawWorkout(top) {
@@ -10674,6 +10730,8 @@ function drawWorkout(top) {
   var body = plan ? liftStepHtml(it, plan) : '';
   var songs = BeastCore.songsInNotes(it.notes), note = plan ? plan.note : songs ? songs.notes : it.notes || '';
   var line = plan ? plan.words + (plan.sets > 1 ? '\n' + W.rest(BeastCore.REST_SECONDS / 60) : '') : BeastCore.usesMetric(it.kind) ? BeastCore.formatTarget(it.detail, true) : '';
+  var wk = weekWords(it, wo.date);
+  if (wk) line = wk + (line ? '\n' + line : '');
   var vurl = it.video ? BeastCore.videoUrl(it.video) : '';
   var next = nextStep(), foot = '';
   if (done) foot = '<button class="btn" onclick="woOn()">' + esc(next ? W.next + stepName(next) : W.finish) + '</button>';
@@ -10682,7 +10740,7 @@ function drawWorkout(top) {
       '<b>' + esc(workoutName(wo.date) || WORKOUT_WORDING.title) + '</b><span>' + (at === -1 ? '' : esc(W.exercise(at + 1, lifts.length))) + '</span></div>' +
     '<div class="wosegs" aria-hidden="true">' + lifts.map(function (x) { return '<i class="' + (x === it ? 'n' : BeastCore.isDone(state.log, x.id, wo.date) ? 'd' : '') + '"></i>'; }).join('') + '</div></div>' +
     '<div class="wobody"><h1>' + esc(it.name) + '</h1>' +
-      '<div class="woplan"><span>' + esc(line).replace('\n', '<br>') + (note ? (line ? '<br>' : '') + esc(note) : '') + '</span>' +
+      '<div class="woplan"><span>' + esc(line).replace(/\n/g, '<br>') + (note ? (line ? '<br>' : '') + esc(note) : '') + '</span>' +
         (vurl ? '<a class="songbtn" target="_blank" rel="noopener" href="' + attr(vurl) + '" aria-label="Watch how to do ' + attr(it.name) + '">Watch</a>' : '') + '</div>' +
       body + (!plan && !done && next ? '<div class="wopills"><button class="logbtn" onclick="woOn()">' + esc(W.skip) + '</button></div>' : '') + '</div>' +
     '<div class="wofoot"><div id="worestbox">' + restHtml() + '</div>' + foot + '</div>';
@@ -10723,7 +10781,7 @@ function liftLine(it, values) {
 }
 
 // A day's best, and all of it: set by set where the sets were written down.
-function bestLine(it, h) { return h.sets && h.sets.length ? BeastCore.setLine(BeastCore.bestSet(h.sets)) : liftLine(it, h.values); }
+function bestLine(it, h) { return h.sets && h.sets.length ? BeastCore.setLine(BeastCore.bestSet(h.sets, BeastCore.isAssisted(it.name))) : liftLine(it, h.values); }
 function dayLine(it, h) { return h.sets && h.sets.length ? h.sets.map(BeastCore.setLine).join(', ') : liftLine(it, h.values); }
 
 function workoutTab() {
@@ -10780,7 +10838,7 @@ function workoutTab() {
   }).filter(function (x) { return x.h.length; }).sort(function (a, b) { return a.h[0].date < b.h[0].date ? 1 : -1; });
   html += '<h2 class="wsec">' + esc(WORKOUT_WORDING.history) + '</h2>';
   html += lifts.length ? lifts.map(function (x) {
-    var best = BeastCore.liftBest(x.h);
+    var best = BeastCore.liftBest(x.h, BeastCore.isAssisted(x.it.name));
     return '<div class="card wlift"><div class="wah"><b>' + esc(x.it.name) + '</b>' +
       (best ? '<span class="wbest">' + esc(WORKOUT_WORDING.best + ': ' + bestLine(x.it, best)) + '</span>' : '') + '</div>' +
       x.h.slice(0, 3).map(function (h) {

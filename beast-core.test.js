@@ -4081,3 +4081,43 @@ test('sets: every number carries its unit, and lighter is never called a gain', 
   assert.strictEqual(C.isPairOfDumbbells('Goblet squat, dumbbell'), false);
   assert.strictEqual(C.isPairOfDumbbells('Bench press'), false);
 });
+
+/* ── what to lift today (2.56.0) ────────────────────────────────────────────
+   Methods section 4, "Progression inside the range": add reps until both work
+   sets hit the top of the range, then add weight and drop to the bottom; 5
+   pounds upper body, 10 pounds lower body. */
+const liftItem = (name, range, metric, more) => C.normalizeItem(Object.assign({ id: 'x', kind: 'exercise', name, addedAt: '2026-01-01',
+  notes: 'Then 2 work sets of ' + range + '.', detail: { metric: metric || 'sets_reps_weight', target: metric === 'sets_duration' ? { sets: 2, minutes: 0, seconds: 20 } : { sets: 2, reps: Number(/^\d+/.exec(range)[0]) } } }, more));
+const did = (w, ...reps) => ({ date: '2026-03-02', sets: reps.map(r => w ? { reps: r, weight: w } : { reps: r }) });
+test('target: one more rep a set until every set is at the top, then more weight from the bottom', () => {
+  const press = liftItem('Dumbbell bench press', '8 to 15 reps'), on = '2026-03-09';
+  assert.deepStrictEqual(C.liftTarget(press, did(60, 12, 10), on), { kind: 'reps', weight: 60, reps: [13, 11] });
+  assert.deepStrictEqual(C.liftTarget(press, did(60, 15, 12), on), { kind: 'reps', weight: 60, reps: [15, 13] }, 'one set at the top is not both');
+  assert.deepStrictEqual(C.liftTarget(press, did(60, 15, 15), on), { kind: 'up', weight: 65, reps: [8, 8] });
+  assert.deepStrictEqual(C.liftTarget(press, did(60, 16), on), { kind: 'reps', weight: 60, reps: [15, 8] }, 'one set of two does not earn weight');
+  assert.deepStrictEqual(C.liftTarget(press, { date: '2026-03-02', sets: [{ reps: 15, weight: 65 }, { reps: 15, weight: 60 }] }, on), { kind: 'reps', weight: 65, reps: [15, 8] }, 'both sets have to be at the weight');
+});
+test('target: 10 lbs for the lower body, 5 for the upper and for each of a pair of dumbbells, 5 less help on an assisted machine', () => {
+  for (const n of ['Leg press', 'Romanian deadlift', 'Leg curl', 'Standing calf raise', 'Trap-bar deadlift', 'Leg extension', 'Squat', 'Goblet squat']) assert.strictEqual(C.weightStep(n), 10, n);
+  for (const n of ['Cable row', 'Seated overhead press', 'Cable lateral raise', 'Bench press', 'Lat pulldown', 'Curls', 'Face pull', 'Dumbbell deadlift', 'Assisted pull-up']) assert.strictEqual(C.weightStep(n), 5, n);
+  const pull = liftItem('Assisted pull-up', '12 to 20 reps');
+  assert.deepStrictEqual(C.liftTarget(pull, did(50, 20, 20), '2026-03-09'), { kind: 'up', weight: 45, reps: [12, 12] });
+  assert.strictEqual(C.liftTarget(pull, did(0, 20, 20), '2026-03-09').kind, 'hold', 'no help left to take off');
+  assert.deepStrictEqual(C.bestSet([{ reps: 12, weight: 50 }, { reps: 12, weight: 40 }], true), { reps: 12, weight: 40 });
+  assert.strictEqual(C.setGain({ reps: 12, weight: 45 }, { reps: 12, weight: 50 }, true), '5 lbs less help');
+  assert.strictEqual(C.setGain({ reps: 14, weight: 55 }, { reps: 12, weight: 50 }, true), '', 'more help is not a gain');
+  const h = w => ({ date: 'd' + w, values: { sets: 2, reps: 12, weight: w } });
+  assert.strictEqual(C.liftBest([h(50), h(40), h(60)], true).values.weight, 40);
+});
+test('target: no weight to add, a hold, a long break, and the lifts it stays out of', () => {
+  const on = '2026-03-09';
+  assert.deepStrictEqual(C.liftTarget(liftItem('Push-ups', '8 to 15 reps', 'sets_reps'), did(0, 15, 15), on), { kind: 'hold', weight: 0, reps: [15, 15] });
+  const plank = liftItem('Side plank', '20 to 30 seconds', 'sets_duration');
+  assert.deepStrictEqual(C.liftTarget(plank, { date: '2026-03-02', sets: [{ seconds: 28 }, { seconds: 20 }] }, on), { kind: 'reps', weight: 0, reps: [30, 25] });
+  const press = liftItem('Bench press', '8 to 15 reps');
+  assert.strictEqual(C.liftTarget(press, did(100, 15, 15), '2026-03-16').kind, 'up', 'two weeks is not a break');
+  assert.deepStrictEqual(C.liftTarget(press, did(100, 15, 15), '2026-03-17'), { kind: 'again', weight: 100, reps: [15, 15] });
+  assert.strictEqual(C.liftTarget(press, null, on), null);
+  assert.strictEqual(C.liftTarget(liftItem('Slant board squats', '8 to 15 reps'), did(20, 15, 15), on), null, 'fitted to the client');
+  assert.strictEqual(C.liftTarget(liftItem('Bench press', '8 to 15 reps', null, { byWeek: [{ week: 1, text: 'Deload: 80 lbs' }] }), did(100, 15, 15), on), null, 'the trainer\u2019s own words lead');
+});

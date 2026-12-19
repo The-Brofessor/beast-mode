@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.55.0';
+  var VERSION = '2.56.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -5195,19 +5195,23 @@ var BeastCore = (function () {
     return null;
   }
 
+  // On an assisted machine the weight is help, so less of it is the better
+  // set. `less` below says so (2.56.0).
+  function isAssisted(name) { return /\bassisted\b/i.test(String(name || '')); }
+
   // The best of some sets: the heaviest, then the most reps; or the longest.
-  function bestSet(sets) {
+  function bestSet(sets, less) {
     return (sets || []).reduce(function (b, s) {
       if (!b) return s;
       if (s.seconds || b.seconds) return (s.seconds || 0) > (b.seconds || 0) ? s : b;
-      var d = (s.weight || 0) - (b.weight || 0) || s.reps - b.reps;
+      var d = ((s.weight || 0) - (b.weight || 0)) * (less ? -1 : 1) || s.reps - b.reps;
       return d > 0 ? s : b;
     }, null);
   }
 
   // The day's summary for the log entry, in the item's own fields.
-  function setsValues(sets) {
-    var b = bestSet(sets);
+  function setsValues(sets, less) {
+    var b = bestSet(sets, less);
     if (!b) return {};
     if (b.seconds) return { sets: sets.length, minutes: Math.floor(b.seconds / 60), seconds: b.seconds % 60 };
     var v = { sets: sets.length, reps: b.reps };
@@ -5224,15 +5228,17 @@ var BeastCore = (function () {
 
   // What a set gained on the same set last time: "+5 lbs, +1 rep". Empty when
   // it gained nothing. More reps at a lighter weight is not called a gain.
-  function setGain(now, was) {
+  function setGain(now, was, less) {
     if (!now || !was) return '';
     if (now.seconds || was.seconds) {
       var s = (now.seconds || 0) - (was.seconds || 0);
       return now.seconds && was.seconds && s > 0 ? '+' + s + ' sec' : '';
     }
     var lb = Math.round(((now.weight || 0) - (was.weight || 0)) * 10) / 10, r = now.reps - was.reps, out = [];
+    if (less) lb = -lb;
     if (lb < 0) return '';
-    if (lb > 0) out.push('+' + lb + ' lb' + (lb === 1 ? '' : 's'));
+    if (lb > 0 && less) out.push(lb + ' lb' + (lb === 1 ? '' : 's') + ' less help');
+    else if (lb > 0) out.push('+' + lb + ' lb' + (lb === 1 ? '' : 's'));
     if (r > 0) out.push('+' + r + ' rep' + (r === 1 ? '' : 's'));
     return out.join(', ');
   }
@@ -5242,6 +5248,41 @@ var BeastCore = (function () {
   function isPairOfDumbbells(name) {
     var n = String(name || '');
     return /\b(dumbbells?|db)\b/i.test(n) && !/\b(goblet|single|pullover)\b/i.test(n);
+  }
+
+  /* What to lift today (2.56.0), from methods section 4, "Progression inside
+     the range": add reps until every work set is at the top of its range, then
+     add weight and drop back to the bottom. 5 pounds for the upper body, 10
+     for the lower; with a pair of dumbbells it is 5 on each. An assisted
+     machine gives 5 less help. `last` is the last session, { date, sets }.
+     Returns { kind, weight, reps: [one for each set] } (reps hold seconds for
+     a hold), or null where there is nothing to say: a first time, a plan with
+     no number, slant board squats (their reps are fitted to the client), or a
+     lift whose own words change by the week, which lead.
+       up     every set was at the top: more weight, from the low end
+       reps   the same weight, one more rep (or 5 more seconds) a set
+       hold   at the top with no weight to add: do it again
+       again  over two weeks away: the same as last time, when in doubt do less */
+  var LOWER_LIFT = /\b(squats?|legs?|deadlifts?|rdls?|calf|calves|lunges?|hips?|glutes?|hamstrings?|quads?|step-?ups?)\b/i;
+  var AWAY_DAYS = 14;
+  function weightStep(name) { return LOWER_LIFT.test(String(name || '')) && !isPairOfDumbbells(name) && !isAssisted(name) ? 10 : 5; }
+  function liftTarget(item, last, ymd) {
+    var plan = setPlan(item);
+    if (!plan || !plan.low || !last || !last.sets || !last.sets.length) return null;
+    if (/\bslant board\b/i.test(item.name) || (item.byWeek && item.byWeek.length)) return null;
+    var timed = plan.style === 'seconds', less = isAssisted(item.name);
+    var sets = last.sets.slice(0, plan.sets).filter(function (s) { return timed ? s.seconds : s.reps; });
+    if (!sets.length) return null;
+    var did = function (s) { return timed ? s.seconds : s.reps; };
+    var lb = plan.weighted ? bestSet(sets, less).weight || 0 : 0;
+    var at = function (s) { return !!s && (!plan.weighted || (s.weight || 0) === lb); };
+    var each = function (f) { var out = []; for (var i = 0; i < plan.sets; i++) out.push(f(sets[i])); return out; };
+    if (daysBetween(last.date, ymd) > AWAY_DAYS) return { kind: 'again', weight: lb, reps: each(function (s) { return at(s) ? did(s) : plan.low; }) };
+    if (sets.length >= plan.sets && sets.every(function (s) { return at(s) && did(s) >= plan.high; })) {
+      if (!plan.weighted || (less && !lb)) return { kind: 'hold', weight: lb, reps: each(function () { return plan.high; }) };
+      return { kind: 'up', weight: less ? Math.max(0, lb - 5) : lb + weightStep(item.name), reps: each(function () { return plan.low; }) };
+    }
+    return { kind: 'reps', weight: lb, reps: each(function (s) { return at(s) ? Math.min(plan.high, did(s) + (timed ? 5 : 1)) : plan.low; }) };
   }
 
   /* What a client logged for one exercise, newest first: each day it was
@@ -5270,9 +5311,11 @@ var BeastCore = (function () {
 
   /* The best of that history: the heaviest weight (more reps break a tie),
      or, logged without weight, the most reps; for time, the most minutes.
+     With `less` (an assisted machine) the least help is the best.
      Null with nothing to compare. */
-  function liftBest(history) {
+  function liftBest(history, less) {
     var score = function (v) {
+      if (less && v.reps > 0) return [3, -(v.weight || 0), v.reps];
       if (v.weight > 0) return [3, v.weight, v.reps || 0];
       if (v.reps > 0) return [2, v.reps, v.sets || 0];
       if (v.minutes > 0 || v.seconds > 0) return [1, (v.minutes || 0) * 60 + (v.seconds || 0), 0];
@@ -6471,7 +6514,7 @@ var BeastCore = (function () {
     validateDraft: validateDraft, mergeDraft: mergeDraft,
     normalizeProgram: normalizeProgram, programExercise: programExercise, programExerciseLine: programExerciseLine, programExerciseDose: programExerciseDose, programExerciseWords: programExerciseWords, programProblems: programProblems, programDays: programDays, programWeekText: programWeekText,
     programItems: programItems, programLines: programLines, isLiftItem: isLiftItem, withProgram: withProgram,
-    isTraining: isTraining, inTrainingOrder: inTrainingOrder, REST_SECONDS: REST_SECONDS, setPlan: setPlan, cleanSet: cleanSet,
+    isTraining: isTraining, inTrainingOrder: inTrainingOrder, REST_SECONDS: REST_SECONDS, setPlan: setPlan, cleanSet: cleanSet, isAssisted: isAssisted, weightStep: weightStep, liftTarget: liftTarget,
     setsOn: setsOn, lastSets: lastSets, bestSet: bestSet, setsValues: setsValues, setLine: setLine, setGain: setGain,
     isPairOfDumbbells: isPairOfDumbbells, MAX_DAY_SETS: MAX_DAY_SETS, liftHistory: liftHistory, liftBest: liftBest, trainingAhead: trainingAhead,
     nutritionTargets: nutritionTargets, normalizeTargets: normalizeTargets, targetsLines: targetsLines, mealDayCheck: mealDayCheck,
