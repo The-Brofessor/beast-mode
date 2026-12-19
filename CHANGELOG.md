@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.55.0: Workouts logged set by set, a PR call and a quicker count
+
+Chris, 2026-12-18: "I want to make the exercise tracking much more robust." "The methods say 3 min between the work sets. Or they should." "The point counter takes too long."
+
+- Start workout on the Workout tab goes through the warm-up, each exercise and the core sets in order. Each work set is logged on its own, starting from last time's numbers (`state.setLog`, beside the log). The plan's last work set ticks the exercise.
+- Rest is 3 minutes between work sets, ending with three beeps and a boxing bell. A locked phone gets a notification with the same bell (`rest-bell.wav`).
+- The Workout tab lists core sets between the exercises, as Today does.
+- A new best on a lift is The Brofessor saying "That's a PR Broseph!! Well Done!!" with his picture.
+- The point count finishes a tick in under a second: fast at the start, one at a time for the last 15.
+
 ## 2.54.1: The slot machine changes tone down the day
 
 Chris, 2026-12-18: "I want to change the tone as you go down the different tabs. I like the slot machine noise but it gets repetitive."

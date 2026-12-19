@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.54.1';
+  var VERSION = '2.55.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -5092,9 +5092,162 @@ var BeastCore = (function () {
     return !/\bsteps?\b/i.test(name) && CARDIO_WORDS.test(name);
   }
 
+  /* A day's training in the order it is done (2.55.0): the workout section as
+     Today lays it out, core work between the lifts, in place of wherever its
+     first item stood. Cardio outside that section keeps its own place. */
+  function inTrainingOrder(items, ymd) {
+    var list = items || [];
+    var w = dayLayout(list, ymd).filter(function (g) { return g.kind === 'workout'; })[0];
+    if (!w) return list.slice();
+    var at = -1, out = [];
+    list.forEach(function (it) {
+      if (w.items.indexOf(it) === -1) { out.push(it); return; }
+      if (at === -1) at = out.length;
+    });
+    return out.slice(0, at).concat(w.items, out.slice(at));
+  }
+
+  // ── Sets (2.55.0) ─────────────────────────────────────────────────────────
+  /* Every work set is written down on its own (Chris, 2026-12-18: "I want to
+     make the exercise tracking much more robust"). The sets live beside the
+     log, in state.setLog under the log's own key, so unticking an exercise
+     loses none of them: '{id}|date' -> [{ weight, reps }] or [{ seconds }].
+     The log entry's `values` stay the day's summary: how many sets, and the
+     best one's numbers. Weights are pounds, as everywhere. */
+  // Chris, 2026-12-18: "3 min between the work sets". Methods section 4.
+  var REST_SECONDS = 180;
+  var MAX_DAY_SETS = 12, MAX_SET_WEIGHT = 2000;
+
+  /* What the plan asks of an exercise logged by the set, or null for one that
+     is not (a run, the band warm-up). The words come from the item's notes
+     when they agree with its target, which is where a range of reps is kept:
+     the target holds only the low end.
+     { sets, style: 'reps' | 'seconds', weighted, low, high, weight, words, warm, note } */
+  function setPlan(item) {
+    if (!item || item.kind !== 'exercise' || !item.detail) return null;
+    var m = item.detail.metric, t = item.detail.target || {};
+    if (m !== 'sets_reps_weight' && m !== 'sets_reps' && m !== 'sets_duration') return null;
+    var timed = m === 'sets_duration', unit = timed ? 'second' : 'rep';
+    var sets = Math.min(MAX_DAY_SETS, Math.max(1, Math.round(Number(t.sets)) || PROGRAM_WORK_SETS));
+    var low = timed ? (Number(t.minutes) || 0) * 60 + (Number(t.seconds) || 0) : Number(t.reps) || 0;
+    var high = low, words = '', warm = '';
+    var notes = String((songsInNotes(item.notes) || { notes: item.notes }).notes || '');
+    notes = notes.replace(/Warm-up:\s*([^.]+)\.\s*/i, function (all, w) { warm = w.charAt(0).toUpperCase() + w.slice(1) + '.'; return ''; });
+    notes = notes.replace(/(?:Then )?((\d+) work sets?[^.]*)\.\s*/i, function (all, w, n) {
+      if (Number(n) !== sets) return '';
+      var r = /\bof (\d+)(?: to (\d+))? (rep|second)s?\b/i.exec(w);
+      if (r && (r[3].toLowerCase() !== unit || (low && Number(r[1]) !== low))) return '';
+      if (r) { low = Number(r[1]); high = r[2] ? Number(r[2]) : low; }
+      words = w;
+      return '';
+    });
+    if (!words) words = sets + ' work set' + (sets === 1 ? '' : 's') + (low ? ' of ' + low + ' ' + unit + (low === 1 ? '' : 's') : '');
+    return { sets: sets, style: timed ? 'seconds' : 'reps', weighted: m === 'sets_reps_weight', low: low, high: high,
+      weight: Number(t.weight) || 0, words: words, warm: warm, note: notes.trim() };
+  }
+
+  // One set, checked. Null when it is not a set: no reps, or no time.
+  function cleanSet(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var n = function (v, max) { v = Number(v); return isFinite(v) && v > 0 && v <= max ? v : 0; };
+    var secs = Math.round(n(raw.seconds, 3600));
+    if (secs) return { seconds: secs };
+    var reps = Math.round(n(raw.reps, 500));
+    if (!reps) return null;
+    var out = { reps: reps }, lb = Math.round(n(raw.weight, MAX_SET_WEIGHT) * 10) / 10;
+    if (lb) out.weight = lb;
+    return out;
+  }
+
+  // The sets one day's numbers stand for, from before sets were kept: 2 × 10
+  // at 60 lbs is two sets of 60 lbs × 10 reps.
+  function setsFromValues(v) {
+    if (!v) return [];
+    var one = cleanSet({ weight: v.weight, reps: v.reps, seconds: v.reps ? 0 : (Number(v.minutes) || 0) * 60 + (Number(v.seconds) || 0) });
+    var out = [];
+    for (var i = 0; one && i < Math.min(MAX_DAY_SETS, Math.max(1, Math.round(Number(v.sets)) || 1)); i++) out.push(Object.assign({}, one));
+    return out;
+  }
+
+  // The sets logged for an item on a day. A day logged before 2.55.0 reads
+  // as the sets its numbers stand for.
+  function setsOn(setLog, log, itemId, ymd) {
+    var kept = (setLog || {})[logKey(itemId, ymd)];
+    if (Array.isArray(kept)) return kept.map(cleanSet).filter(Boolean).slice(0, MAX_DAY_SETS);
+    var e = entryFor(log || {}, itemId, ymd);
+    return e && e.done ? setsFromValues(e.values) : [];
+  }
+
+  // The last day before `ymd` with sets on it: { date, sets }, or null.
+  function lastSets(setLog, log, itemId, ymd) {
+    var days = {};
+    [setLog, log].forEach(function (from) {
+      Object.keys(from || {}).forEach(function (k) {
+        var p = parseLogKey(k);
+        if (p && p.id === itemId && p.date < ymd) days[p.date] = true;
+      });
+    });
+    var list = Object.keys(days).sort().reverse();
+    for (var i = 0; i < list.length; i++) {
+      var s = setsOn(setLog, log, itemId, list[i]);
+      if (s.length) return { date: list[i], sets: s };
+    }
+    return null;
+  }
+
+  // The best of some sets: the heaviest, then the most reps; or the longest.
+  function bestSet(sets) {
+    return (sets || []).reduce(function (b, s) {
+      if (!b) return s;
+      if (s.seconds || b.seconds) return (s.seconds || 0) > (b.seconds || 0) ? s : b;
+      var d = (s.weight || 0) - (b.weight || 0) || s.reps - b.reps;
+      return d > 0 ? s : b;
+    }, null);
+  }
+
+  // The day's summary for the log entry, in the item's own fields.
+  function setsValues(sets) {
+    var b = bestSet(sets);
+    if (!b) return {};
+    if (b.seconds) return { sets: sets.length, minutes: Math.floor(b.seconds / 60), seconds: b.seconds % 60 };
+    var v = { sets: sets.length, reps: b.reps };
+    if (b.weight) v.weight = b.weight;
+    return v;
+  }
+
+  // "65 lbs × 12 reps", "12 reps", "30 seconds": each number with its unit.
+  function setLine(s) {
+    if (!s) return '';
+    if (s.seconds) return s.seconds + ' second' + (s.seconds === 1 ? '' : 's');
+    return (s.weight ? s.weight + ' lb' + (s.weight === 1 ? '' : 's') + ' × ' : '') + s.reps + ' rep' + (s.reps === 1 ? '' : 's');
+  }
+
+  // What a set gained on the same set last time: "+5 lbs, +1 rep". Empty when
+  // it gained nothing. More reps at a lighter weight is not called a gain.
+  function setGain(now, was) {
+    if (!now || !was) return '';
+    if (now.seconds || was.seconds) {
+      var s = (now.seconds || 0) - (was.seconds || 0);
+      return now.seconds && was.seconds && s > 0 ? '+' + s + ' sec' : '';
+    }
+    var lb = Math.round(((now.weight || 0) - (was.weight || 0)) * 10) / 10, r = now.reps - was.reps, out = [];
+    if (lb < 0) return '';
+    if (lb > 0) out.push('+' + lb + ' lb' + (lb === 1 ? '' : 's'));
+    if (r > 0) out.push('+' + r + ' rep' + (r === 1 ? '' : 's'));
+    return out.join(', ');
+  }
+
+  // Two dumbbells, so the weight is each one's. A goblet squat, or one named
+  // as a single dumbbell, is not.
+  function isPairOfDumbbells(name) {
+    var n = String(name || '');
+    return /\b(dumbbells?|db)\b/i.test(n) && !/\b(goblet|single|pullover)\b/i.test(n);
+  }
+
   /* What a client logged for one exercise, newest first: each day it was
-     ticked with numbers saved. `{ date, values, asPlanned }`. */
-  function liftHistory(log, item) {
+     ticked with numbers saved. `{ date, values, asPlanned, sets }`; `sets`
+     only with a setLog and where each set was written down. */
+  function liftHistory(log, item, setLog) {
     if (!item || !item.id) return [];
     var out = [];
     Object.keys(log || {}).forEach(function (k) {
@@ -5107,7 +5260,10 @@ var BeastCore = (function () {
         var n = Number(e.values[f]);
         if (e.values[f] !== '' && e.values[f] != null && isFinite(n)) { vals[f] = n; any = true; }
       });
-      if (any) out.push({ date: p.date, values: vals, asPlanned: !!e.asPlanned });
+      if (!any) return;
+      var h = { date: p.date, values: vals, asPlanned: !!e.asPlanned };
+      if (setLog && Array.isArray(setLog[k])) h.sets = setsOn(setLog, log, item.id, p.date);
+      out.push(h);
     });
     return out.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
   }
@@ -5143,7 +5299,7 @@ var BeastCore = (function () {
       var due = (items || []).filter(function (it) { return isTraining(it) && isScheduled(it, d); });
       if (!due.length) continue;
       var w = dayLayout(items, d).filter(function (g) { return g.kind === 'workout'; })[0];
-      out.push({ date: d, name: w && w.name ? w.name : '', items: due });
+      out.push({ date: d, name: w && w.name ? w.name : '', items: inTrainingOrder(due, d) });
     }
     return out;
   }
@@ -6315,7 +6471,9 @@ var BeastCore = (function () {
     validateDraft: validateDraft, mergeDraft: mergeDraft,
     normalizeProgram: normalizeProgram, programExercise: programExercise, programExerciseLine: programExerciseLine, programExerciseDose: programExerciseDose, programExerciseWords: programExerciseWords, programProblems: programProblems, programDays: programDays, programWeekText: programWeekText,
     programItems: programItems, programLines: programLines, isLiftItem: isLiftItem, withProgram: withProgram,
-    isTraining: isTraining, liftHistory: liftHistory, liftBest: liftBest, trainingAhead: trainingAhead,
+    isTraining: isTraining, inTrainingOrder: inTrainingOrder, REST_SECONDS: REST_SECONDS, setPlan: setPlan, cleanSet: cleanSet,
+    setsOn: setsOn, lastSets: lastSets, bestSet: bestSet, setsValues: setsValues, setLine: setLine, setGain: setGain,
+    isPairOfDumbbells: isPairOfDumbbells, MAX_DAY_SETS: MAX_DAY_SETS, liftHistory: liftHistory, liftBest: liftBest, trainingAhead: trainingAhead,
     nutritionTargets: nutritionTargets, normalizeTargets: normalizeTargets, targetsLines: targetsLines, mealDayCheck: mealDayCheck,
     // Goals with steps and finding the time (goals brief, draft 3).
     PACES: PACES, DEFAULT_PACE: DEFAULT_PACE, MEASURES: MEASURES, FIT_SCALE: FIT_SCALE, BLOCK_DAYS: BLOCK_DAYS,

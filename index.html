@@ -804,6 +804,72 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .seg.two button { flex: 1; }
 .btn.wait { opacity: .45; }
 
+/* ── the workout, set by set (2.55.0) ─────────────────────────────────────
+   One exercise fills the screen. The set being done is the card with the
+   border; what is done stands above it as rows, the rest clock at the foot. */
+.wo { position: fixed; inset: 0; z-index: 55; background: var(--bg); color: var(--text); display: flex; flex-direction: column; align-items: center; }
+.wo > div { width: 100%; max-width: 520px; padding-left: 16px; padding-right: 16px; }
+.wohead { padding-top: calc(14px + env(safe-area-inset-top)); padding-bottom: 14px; }
+.wobody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 6px; padding-bottom: 20px; }
+.wofoot { padding-top: 10px; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+.wofoot .btn { margin: 10px 0 0; }
+.wotop { display: flex; align-items: center; gap: 12px; }
+.woback { width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid var(--acc-line); display: grid; place-items: center; flex: none; color: var(--text); }
+.woback svg { width: 22px; height: 22px; }
+.wotop b { flex: 1; min-width: 0; font: 700 22px/1.05 var(--display); text-transform: uppercase; letter-spacing: .03em; }
+.wotop span { font-size: 15px; font-weight: 600; color: var(--text2); }
+.wosegs { display: flex; gap: 4px; margin-top: 14px; }
+.wosegs i { flex: 1; height: 7px; border-radius: 4px; background: var(--track); }
+.wosegs i.d { background: var(--acc); opacity: .55; }
+.wosegs i.n { background: var(--acc); box-shadow: 0 0 10px var(--acc); }
+.wo h1 { font: 700 38px/1 var(--display); text-transform: uppercase; letter-spacing: .01em; margin: 0; overflow-wrap: anywhere; }
+.woplan { display: flex; align-items: center; gap: 10px; margin: 8px 0 18px; font-size: 16px; line-height: 1.4; color: var(--text2); }
+.woplan > span { flex: 1; }
+.woplan .songbtn { margin: 0; padding: 8px 16px; min-height: 40px; }
+.wowarm { border-left: 4px solid var(--acc-line); padding: 3px 0 3px 14px; margin: 0 0 18px; font-size: 16px; line-height: 1.4; color: var(--text2); }
+.wowarm b { display: block; font-size: 17px; color: var(--text); }
+.woset { width: 100%; display: flex; align-items: center; gap: 14px; text-align: left; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 13px 16px; margin-top: 10px; box-shadow: var(--shadow); }
+.woset .c { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--text3); display: grid; place-items: center; flex: none; font: 700 17px/1 var(--display); color: var(--text2); }
+.woset .c svg { width: 16px; height: 16px; stroke-width: 3.2; }
+.woset.d .c { background: var(--acc); border-color: var(--acc); color: var(--on-acc); }
+.woset .w { flex: 1; min-width: 0; }
+.woset .w b { display: block; font: 700 25px/1 var(--display); color: var(--text2); }
+.woset.d .w b { color: var(--text); }
+.woset .w small { display: block; font-size: 14px; color: var(--text2); margin-top: 4px; }
+.woset em { font-style: normal; font-size: 14px; font-weight: 700; color: var(--acc-ink); }
+.wonow { background: var(--surface); border: 2px solid var(--acc-line); border-radius: 20px; padding: 16px; margin-top: 10px; box-shadow: var(--shadow); }
+.wonow .h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.wonow .h b { font: 700 24px/1 var(--display); text-transform: uppercase; white-space: nowrap; }
+.wonow .h span { font-size: 15px; color: var(--text2); text-align: right; }
+.wostep { display: flex; align-items: center; margin-top: 14px; }
+.wostep > button { width: 60px; height: 60px; border-radius: 16px; background: var(--surface2); color: var(--text); display: grid; place-items: center; flex: none; }
+.wostep > button svg { width: 26px; height: 26px; stroke-width: 2.6; }
+.wostep > label { flex: 1; min-width: 0; text-align: center; }
+.wostep .v { display: flex; justify-content: center; align-items: baseline; gap: 6px; }
+.wostep input { min-width: 0; padding: 0; margin: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--text); text-align: right; font: 700 54px/1 var(--display); font-variant-numeric: tabular-nums; }
+.wostep input.blank { border-bottom-color: var(--text3); }
+.wostep input:focus { outline: none; border-bottom-color: var(--acc-line); }
+.wostep .v i { font: 700 22px/1 var(--display); font-style: normal; color: var(--text2); }
+.wostep small { display: block; font-size: 14px; color: var(--text2); margin-top: 2px; min-height: 18px; }
+.wonow .btn { margin-top: 18px; }
+.woerr { color: var(--bad); font-size: 15px; font-weight: 600; margin-top: 12px; text-align: center; }
+.wopills { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 14px; }
+.wopills .logbtn { margin: 0; min-height: 44px; padding: 0 18px; }
+.wobest { border-radius: 20px; background: var(--acc); color: var(--on-acc); padding: 18px; margin-top: 18px; }
+.wobest b { display: block; font: 700 30px/1 var(--display); text-transform: uppercase; }
+.wobest span { display: block; font-size: 16px; font-weight: 600; margin-top: 6px; }
+/* The rest clock is dark in both themes, as the band is. */
+.worest { display: flex; align-items: center; gap: 14px; background: #14181D; color: #F4F5F7; border: 1px solid #2A3038; border-radius: 20px; padding: 14px 16px; }
+.worest svg { width: 72px; height: 72px; flex: none; }
+.worest circle + circle { stroke: var(--acc); stroke-width: 8px; }
+.worest .t { flex: 1; min-width: 0; }
+.worest .t b { display: block; font: 700 44px/.95 var(--display); font-variant-numeric: tabular-nums; }
+.worest .t small { font-size: 14px; color: #C3CAD4; }
+.worest button { min-height: 44px; padding: 0 14px; border-radius: 12px; background: #2A3038; color: #F4F5F7; font-size: 15px; font-weight: 700; flex: none; }
+.setlines { font-size: 15px; line-height: 1.5; color: var(--text2); margin: -6px 14px 12px 58px; }
+.setlines b { color: var(--text); }
+.btn.gowo { margin: 4px 0 6px; }
+
 /* ── sheets ────────────────────────────────────────────────────────────── */
 /* A sheet taller than the screen scrolls from its top; margin-top:auto keeps
    short sheets pinned to the bottom without cutting off tall ones. */
@@ -1038,6 +1104,10 @@ nav button.navpop > :first-child { animation: navpop .42s ease-out; }
 .bigreward { position: fixed; z-index: 86; left: 50%; top: 42%; transform: translate(-50%, -50%); pointer-events: none; text-align: center; min-width: 240px; background: var(--band); color: var(--band-text); border: 2px solid var(--acc); border-radius: 22px; padding: 20px 28px 18px; box-shadow: 0 0 0 6px var(--acc-soft), 0 12px 50px rgba(0,0,0,.5); font-variant-numeric: tabular-nums; animation: bigin .6s cubic-bezier(.2,1.3,.4,1) both, bigout .35s ease-in var(--hold, 1.75s) forwards; }
 .bigreward b { display: block; font: 700 58px/1 var(--display); color: var(--acc); }
 .bigreward.word b { font-size: 40px; white-space: nowrap; }
+/* The Brofessor says it: his picture over his words. */
+.bigreward.says { width: min(320px, calc(100vw - 40px)); box-sizing: border-box; }
+.bigreward.says img { display: block; width: 96px; height: 96px; margin: 0 auto 12px; border-radius: 50%; border: 2px solid var(--acc); background: #0B0D10; object-fit: cover; }
+.bigreward.says b, .bigreward.says small { white-space: normal; text-wrap: balance; }
 .bigreward span { display: block; font: 700 26px/1.1 var(--display); text-transform: uppercase; letter-spacing: .06em; margin-top: 6px; }
 .bigreward small { display: block; font-size: 16px; font-weight: 600; margin-top: 6px; color: #C9D1DB; }
 @keyframes bigin { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4) rotate(-6deg); } 57% { opacity: 1; transform: translate(-50%, -50%) scale(1.1) rotate(1deg); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0); } }
@@ -1494,7 +1564,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.54.1';
+var BUILT_AGAINST = '2.55.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -3520,7 +3590,7 @@ function shakeFood(meal, date, on) {
    wanting to do an ape growl." Nothing here changes a point: it shows the
    points BeastCore already gives, as they are earned. DRAFT wording. */
 var REWARD_WORDING = {
-  onTime: 'on time', perfect: 'Perfect day', best: 'New best', reach: 'In reach today',
+  onTime: 'on time', perfect: 'Perfect day', best: 'That\u2019s a PR Broseph!!', bestMore: 'Well Done!!', reach: 'In reach today',
   weekEyebrow: 'Perfect week', weekTitle: 'PERFECT WEEK!!', weekShout: 'Seven perfect days, bro', weekDone: 'Keep going',
   streak: {
     3: 'YO!! 3 perfect days in a row. That\u2019s how it starts.',
@@ -3635,6 +3705,25 @@ var Sound = (function () {
     bell(c, out, 2637 * up, end + 0.11, 0.8, 0.2);
     [3136, 4186, 3520, 4699, 3951, 5274, 3136, 4699].forEach(function (f, n) { note(c, out, f * up, 0, end + 0.2 + n * 0.055, 0.12, 'sine', 0.07); });
   }
+  /* The end of a rest (2.55.0; Chris, 2026-12-18: "Make the bell and
+     countdown"): a beep for each of the last three seconds, then a boxing
+     bell, rung three times. Our own: a struck bell's overtones are not in
+     tune with each other, which is what makes it ring like metal. The same
+     bell, saved as rest-bell.wav, is the sound of the phone's notification. */
+  var RING = [[1, 0.2, 1.5], [1.51, 0.13, 1.1], [2.03, 0.12, 0.9], [2.74, 0.1, 0.6], [3.76, 0.07, 0.35], [5.42, 0.05, 0.18]];
+  function beepInto(c, out, t) { note(c, out, 988, 0, t, 0.14, 'square', 0.1); note(c, out, 988, 0, t, 0.14, 'triangle', 0.22); }
+  function ringInto(c, out, t) {
+    [0, 0.27, 0.54].forEach(function (at, i) {
+      RING.forEach(function (p) { note(c, out, 830 * p[0], 0, t + at, p[2] * (i === 2 ? 1.15 : 0.7), 'sine', p[1]); });
+      note(c, out, 3200, 1400, t + at, 0.02, 'square', 0.08);   // the hammer
+    });
+  }
+  // All of it, with the bell `left` seconds after t.
+  function restInto(c, out, t, left) {
+    [3, 2, 1].forEach(function (s) { if (left - s > -0.05) beepInto(c, out, t + Math.max(0, left - s)); });
+    ringInto(c, out, t + left);
+  }
+  var restBus = null;
   // One machine at a time: more points while it rolls start it again for the
   // longer count, and the old run fades in a blink.
   var slotBus = null;
@@ -3725,6 +3814,10 @@ var Sound = (function () {
       play(function (c, out, t) { slotQuiet(c); slotBus = c.createGain(); slotBus.connect(out); slotInto(c, slotBus, t + 0.02, ms / 1000, tone); });
     },
     slotStop: function () { if (ctx && slotBus) { try { slotQuiet(ctx); } catch (e) {} } },
+    // Set going just before the last three seconds, so each lands on time.
+    rest: function (left) { play(function (c, out, t) { restBus = c.createGain(); restBus.connect(out); restInto(c, restBus, t + 0.02, left); }); },
+    restStop: function () { if (restBus) { try { restBus.disconnect(); } catch (e) {} restBus = null; } },
+    restInto: restInto, ringInto: ringInto,
     slotInto: slotInto, popInto: popInto, chimeInto: chimeInto, growlInto: growlInto, levelUpInto: levelUpInto
   };
 })();
@@ -3754,13 +3847,14 @@ function rewardNow(rw) {
 
 /* ── the count (2.54.0) ────────────────────────────────────────────────────
    Chris, 2026-12-18: "I want the count to go up by 1 and sound like a slot
-   machine." Every count goes up one at a time, sixty a second, which is as
-   fast as a phone's screen can show each one. Past ROLL_ONES still to come it
-   runs faster and slows to ones for the finish, so a perfect day rolls for
-   about five seconds and not twelve. One clock moves every count on the
+   machine." Then, the same day (2.55.0): "The point counter takes too long. I
+   like the sound but it needs to go quicker." A screen shows sixty numbers a
+   second, so quicker means skipping some: it flies at the start and slows
+   down, one at a time for the last ROLL_ONES, like a reel coming to rest. A
+   tick takes about half a second, a perfect day about one. One clock moves every count on the
    screen: the floats, the perfect day, and the day's total. */
-var ROLL_RATE = 60, ROLL_ONES = 200;
-function rollStep(left) { return left <= ROLL_ONES ? 1 : 1 + Math.ceil((left - ROLL_ONES) / 30); }
+var ROLL_RATE = 60, ROLL_ONES = 15;
+function rollStep(left) { return Math.max(1, Math.ceil(left / ROLL_ONES)); }
 function rollMs(n) {
   var steps = 0;
   while (n > 0) { n -= rollStep(n); steps++; }
@@ -3853,7 +3947,7 @@ function drawPoints() {
   });
   if (r.total === null) return;
   // The card is out of sight: the total comes to them.
-  if (!r.meter && r.left > 0 && (!seen || document.querySelector('.modal'))) {
+  if (!r.meter && r.left > 0 && (!seen || wo || document.querySelector('.modal'))) {
     r.meter = document.createElement('div');
     r.meter.className = 'slotmeter';
     r.meter.setAttribute('aria-hidden', 'true');
@@ -3881,21 +3975,22 @@ function floatText(x, y, n, words, cls, delay) {
 // The big moments take turns: a tick that finishes a perfect day and sets a
 // new best shows one, then the other, never one over the other.
 var bigQueue = [], bigBusy = false;
-function bigReward(big, line, small, delay) {
-  setTimeout(function () { bigQueue.push([big, line, small]); bigNext(); }, delay || 0);
+// `bro`: The Brofessor says it, so his picture is on it and it stays up longer.
+function bigReward(big, line, small, delay, bro) {
+  setTimeout(function () { bigQueue.push([big, line, small, bro]); bigNext(); }, delay || 0);
 }
 function bigNext() {
   if (bigBusy || !bigQueue.length) return;
   var m = bigQueue.shift();
   bigBusy = true;
   var el = document.createElement('div');
-  el.className = 'bigreward' + (/^\+?\d/.test(m[0]) ? '' : ' word');
+  el.className = 'bigreward' + (/^\+?\d/.test(m[0]) ? '' : ' word') + (m[3] ? ' says' : '');
   el.setAttribute('role', 'status');
   // Points count up; a word stands still. A screen reader hears the total once.
-  var n = Number((/^\+(\d+)$/.exec(m[0]) || [])[1] || 0), ms = n ? rollMs(n) + 900 : 1750;
+  var n = Number((/^\+(\d+)$/.exec(m[0]) || [])[1] || 0), ms = n ? rollMs(n) + 900 : m[3] ? 2800 : 1750;
   el.setAttribute('aria-label', m[0] + ' ' + m[1] + (m[2] ? ' ' + m[2] : ''));
   el.style.setProperty('--hold', ms + 'ms');
-  el.innerHTML = '<b aria-hidden="true">' + esc(m[0]) + '</b><span>' + esc(m[1]) + '</span>' + (m[2] ? '<small>' + esc(m[2]) + '</small>' : '');
+  el.innerHTML = (m[3] ? '<img src="icons/brofessor.png" alt="">' : '') + '<b aria-hidden="true">' + esc(m[0]) + '</b><span>' + esc(m[1]) + '</span>' + (m[2] ? '<small>' + esc(m[2]) + '</small>' : '');
   document.body.appendChild(el);
   if (n) rollUp(el.querySelector('b'), n);
   setTimeout(function () { el.remove(); bigBusy = false; bigNext(); }, ms + 450);
@@ -3941,15 +4036,20 @@ function showPerfectWeek() {
 // A new best on a lift: the numbers saved beat every earlier day's.
 function liftBestBefore(it, date) {
   if (!it || it.kind !== 'exercise') return null;
-  return BeastCore.liftBest(BeastCore.liftHistory(state.log, it).filter(function (h) { return h.date !== date; }));
+  return BeastCore.liftBest(BeastCore.liftHistory(state.log, it, state.setLog).filter(function (h) { return h.date !== date; }));
+}
+// The day's numbers when they beat `before`, the best day until then.
+function newBestOn(it, date, before) {
+  if (!it || it.kind !== 'exercise' || !before) return null;
+  var mine = BeastCore.liftHistory(state.log, it, state.setLog).filter(function (h) { return h.date === date; })[0];
+  return mine && BeastCore.liftBest([before, mine]) === mine ? mine : null;
 }
 function checkNewBest(it, date, before) {
-  if (!it || it.kind !== 'exercise' || !before) return;
-  var mine = BeastCore.liftHistory(state.log, it).filter(function (h) { return h.date === date; })[0];
-  if (!mine || BeastCore.liftBest([before, mine]) !== mine) return;
+  var mine = newBestOn(it, date, before);
+  if (!mine) return;
   cheer('big');
-  if (motionOK()) { bigReward(REWARD_WORDING.best, it.name, liftLine(it, mine.values), 150); setTimeout(function () { confetti(70); }, 150); }
-  else toast(REWARD_WORDING.best + ': ' + it.name + ', ' + liftLine(it, mine.values));
+  if (motionOK()) { bigReward(REWARD_WORDING.best, REWARD_WORDING.bestMore, it.name + ', ' + bestLine(it, mine), 150, true); setTimeout(function () { confetti(70); }, 150); }
+  else toast(REWARD_WORDING.best + ' ' + REWARD_WORDING.bestMore + ' ' + it.name + ', ' + bestLine(it, mine));
 }
 function streakMoment(n) {
   var fl = document.querySelector('.hflame svg');
@@ -3966,7 +4066,9 @@ function toggleItem(id, date) {
   var before = was ? null : rewardBefore(date);
   if (was) rollStop();
   var prev = BeastCore.entryFor(state.log, id, date);
-  BeastCore.markDone(state.log, it, date, !was, prev && prev.values);
+  // Sets already logged for it are the tick's numbers.
+  var setsHere = !was && BeastCore.setPlan(it) ? BeastCore.setsOn(state.setLog, state.log, id, date) : [];
+  BeastCore.markDone(state.log, it, date, !was, setsHere.length ? BeastCore.setsValues(setsHere) : prev && prev.values);
   // Unticking a meal takes its planned line out of the food log with it.
   if (was && BeastCore.isMeal(it)) state.foodLog = BeastCore.dropPlanFood(state.foodLog || {}, date, id);
   // A meal ticked by hand is the plan eaten: its line goes in the food log.
@@ -4375,6 +4477,7 @@ function resetAll() {
 }
 
 function go(t) {
+  if (wo) closeWorkout();   // a tab opened from anywhere else is not left under the workout
   var changed = tab !== t;
   if (t === 'profile' && changed) profileFrom = tab;
   // The Week tab folded into Today (Chris, 2026-12-13, option 2). The Today
@@ -10081,7 +10184,18 @@ function itemCard(it, date, section) {
   // that drops to a second line keeps the row's indent (Chris, 2026-12-17).
   // What a button opens (values) sits under the group.
   var values = '', pills = lateFix;
-  if (done && fields.length && !locked) {
+  // An exercise done in sets is logged set by set, before or after its tick
+  // (2.55.0). The sets stand on the row once they are in.
+  var splan = BeastCore.setPlan(it);
+  if (splan) {
+    var mySets = (state.setLog || {})[BeastCore.logKey(it.id, date)] ? BeastCore.setsOn(state.setLog, state.log, it.id, date) : [];
+    if (mySets.length) {
+      values = '<div class="setlines">' + mySets.map(function (s, i) { return esc(WO_WORDING.set(i + 1)) + ': <b>' + esc(BeastCore.setLine(s)) + '</b>'; }).join('<br>') + '</div>';
+    }
+    if (canTick(date)) {
+      pills += '<button class="logbtn" onclick="openWorkout(\'' + attr(date) + '\',\'' + attr(it.id) + '\')">' + esc(mySets.length ? WO_WORDING.editSets : WO_WORDING.logSets) + '</button>';
+    }
+  } else if (done && fields.length && !locked) {
     var logged = e.values && Object.keys(e.values).length;
     var planLine = BeastCore.formatTarget(it.detail, true);
     var args = '\'' + attr(it.id) + '\',\'' + attr(date) + '\'';
@@ -10262,6 +10376,331 @@ function dayPickClass(d, today, log) {
    stays on Today too ("Keep it on both"): the same rows, ticked either
    place. Wording is DRAFT until Chris approves it. */
 var DUMBBELL = '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>';
+/* ── the workout, set by set (2.55.0) ─────────────────────────────────────
+   Chris, 2026-12-18: "I want to make the exercise tracking much more robust",
+   then picked set by set logging from pictures. One exercise fills the
+   screen: last time's numbers start each set, plus and minus change them,
+   and nothing is written until the set is logged. The plan's last work set
+   ticks the exercise. Core work and the warm-up are steps of their own, so
+   the workout runs from top to bottom. The tick on the row still works for
+   a client who does not want to log sets. DRAFT wording. */
+var WO_WORDING = {
+  start: 'Start workout', go: 'Continue workout', logSets: 'Log your sets', editSets: 'Edit your sets',
+  set: function (n) { return 'Set ' + n; }, setOf: function (n, of) { return 'Set ' + n + ' of ' + of; },
+  exercise: function (n, of) { return 'Exercise ' + n + ' of ' + of; },
+  last: 'Last time: ', first: 'First time', warm: 'Warm up first',
+  rest: function (min) { return 'Rest ' + min + ' minutes between sets'; },
+  log: 'Log set ', save: 'Save set ', remove: 'Remove this set', cancel: 'Cancel',
+  each: 'each dumbbell', plan: 'the plan is ', enter: 'tap to enter your weight',
+  needWeight: 'Enter the weight you used, or 0 for no weight.', needReps: 'Enter how many reps you did.', needSecs: 'Enter how many seconds you held it.',
+  add: 'Add a set', skip: 'Skip for now', done: 'Mark it done', next: 'Next: ', finish: 'Finish workout', back: 'Back to my workout',
+  best: 'New best', before: 'Before: ',
+  then: 'Then set ', more: '+30 sec', skipRest: 'Skip',
+  restOver: function (n) { return 'Rest is over. Set ' + n + ' is up.'; }
+};
+var WO_STEP = { weight: 5, reps: 1, seconds: 5 };
+// The open workout: { date, id, draft, extra, best, err }. Null when shut.
+//   draft  the set on the card: { n, editing, weight, reps, seconds }
+//   extra  sets added past the plan, by item id
+//   best   the best day before this one, by item id, read once
+var wo = null;
+var rest = null;        // { until, total, n, id, date, timer, called }
+
+// What the workout walks through: the day's exercises and its core work.
+function workoutSteps(date) {
+  var g = BeastCore.dayLayout(scored(), date).filter(function (x) { return x.kind === 'workout'; })[0];
+  return g ? g.items.filter(function (it) { return it.kind === 'exercise' || BeastCore.isCoreWork(it); }) : [];
+}
+function setsFor(id, date) { return BeastCore.setsOn(state.setLog, state.log, id, date); }
+function workoutBegun(date) {
+  return workoutSteps(date).some(function (it) { return BeastCore.isDone(state.log, it.id, date) || setsFor(it.id, date).length; });
+}
+function openWorkout(date, id) {
+  if (!canTick(date)) return;
+  var steps = workoutSteps(date);
+  var at = steps.filter(function (it) { return id ? it.id === id : !BeastCore.isDone(state.log, it.id, date); })[0] || (id ? findItem(id) : steps[0]);
+  if (!at) return;
+  wo = { date: date, id: at.id, draft: null, extra: {}, best: {}, err: '' };
+  drawWorkout(true);
+}
+function closeWorkout() {
+  wo = null;
+  var el = document.getElementById('workout');
+  if (el) el.remove();
+  render();
+}
+function goStep(id) {
+  if (!wo) return;
+  if (rest && rest.id !== id) endRest();
+  wo.id = id; wo.draft = null; wo.err = '';
+  drawWorkout(true);
+}
+// The next step not done: after this one, or else the first one skipped.
+function nextStep() {
+  var steps = workoutSteps(wo.date), at = steps.map(function (it) { return it.id; }).indexOf(wo.id);
+  return steps.slice(at + 1).concat(steps.slice(0, Math.max(0, at))).filter(function (it) { return !BeastCore.isDone(state.log, it.id, wo.date); })[0] || null;
+}
+// "Core, set 1" for a core step: its two movements do not fit on a button.
+function stepName(it) {
+  if (!BeastCore.isCoreWork(it)) return it.name;
+  var n = /,\s*(set \d+)\s*$/i.exec(it.name);
+  return 'Core' + (n ? ', ' + n[1].toLowerCase() : '');
+}
+
+// The set the card opens on: this workout's weight where there is one, or
+// last time's; last time's reps, or the low end of the plan.
+function draftFor(it, n, sets, last, plan) {
+  var was = last ? last.sets[Math.min(n, last.sets.length) - 1] : null, prev = sets[n - 2];
+  if (plan.style === 'seconds') return { n: n, seconds: was && was.seconds ? was.seconds : plan.low || '' };
+  var d = { n: n, reps: was && was.reps ? was.reps : plan.low || '' };
+  if (plan.weighted) d.weight = prev ? prev.weight || 0 : was ? was.weight || '' : plan.weight || '';
+  return d;
+}
+function woNudge(key, by) {
+  if (!wo || !wo.draft) return;
+  var v = Number(wo.draft[key]) || 0, step = WO_STEP[key];
+  // From 62.5 lbs a press lands on 65 or 60: the next step, not 67.5.
+  wo.draft[key] = Math.max(0, by > 0 ? Math.floor(v / step + 1e-9) * step + step : Math.ceil(v / step - 1e-9) * step - step);
+  wo.err = '';
+  drawWorkout();
+}
+function woType(key, value) {
+  if (!wo || !wo.draft) return;
+  var raw = String(value).trim().replace(',', '.');
+  wo.draft[key] = raw === '' || !isFinite(Number(raw)) ? '' : Number(raw);
+}
+function editSet(n) {
+  if (!wo) return;
+  var s = setsFor(wo.id, wo.date)[n - 1];
+  if (!s) return;
+  wo.draft = { n: n, editing: true, weight: s.weight || 0, reps: s.reps || '', seconds: s.seconds || '' };
+  wo.err = '';
+  drawWorkout();
+}
+function cancelEdit() { if (wo) { wo.draft = null; wo.err = ''; drawWorkout(); } }
+function addSet() {
+  if (!wo) return;
+  wo.extra[wo.id] = (wo.extra[wo.id] || 0) + 1;
+  drawWorkout();
+}
+function keepSets(it, date, sets) {
+  state.setLog = state.setLog || {};
+  state.setLog[BeastCore.logKey(it.id, date)] = sets;
+  var e = BeastCore.entryFor(state.log, it.id, date);
+  if (e && e.done) { e.values = BeastCore.setsValues(sets); delete e.asPlanned; }
+}
+function removeSet() {
+  var it = wo && findItem(wo.id);
+  if (!it || !wo.draft || !wo.draft.editing) return;
+  if (!canTick(wo.date)) { closeWorkout(); return; }
+  var sets = setsFor(it.id, wo.date);
+  sets.splice(wo.draft.n - 1, 1);
+  if (wo.extra[it.id]) wo.extra[it.id]--;
+  keepSets(it, wo.date, sets);
+  wo.draft = null;
+  save();
+  drawWorkout();
+}
+function logSet() {
+  var it = wo && findItem(wo.id), plan = BeastCore.setPlan(it);
+  if (!plan || !wo.draft) return;
+  if (!canTick(wo.date)) { closeWorkout(); return; }   // left open past midnight
+  var d = wo.draft, W = WO_WORDING;
+  var s = BeastCore.cleanSet(plan.style === 'seconds' ? { seconds: d.seconds } : { reps: d.reps, weight: plan.weighted ? d.weight : 0 });
+  // A weight of 0 is an answer; an empty box, or one past any real weight, is not.
+  var badWeight = plan.style === 'reps' && plan.weighted && (d.weight === '' || d.weight === undefined || (Number(d.weight) !== 0 && s && !s.weight));
+  wo.err = badWeight ? W.needWeight : !s ? (plan.style === 'seconds' ? W.needSecs : W.needReps) : '';
+  if (wo.err) { drawWorkout(); return; }
+  var sets = setsFor(it.id, wo.date), was = BeastCore.isDone(state.log, it.id, wo.date);
+  var before = bestBefore(it, wo.date), bestWas = newBestOn(it, wo.date, before), bestNow = bestWas && bestLine(it, bestWas);
+  sets[Math.min(d.n, sets.length + 1) - 1] = s;
+  keepSets(it, wo.date, sets);
+  wo.draft = null;
+  if (!was && sets.length >= plan.sets) tickStep(it, wo.date, BeastCore.setsValues(sets));
+  else { save(); cheer('tick'); }
+  // Another set to go: the clock starts. A set put right later starts nothing.
+  if (!d.editing) { if (sets.length < woTotal(it, plan, sets)) startRest(it, sets.length + 1); else endRest(); }
+  // The cheer for a new best comes once the exercise is done, and again only
+  // for a better one.
+  var mine = newBestOn(it, wo.date, before);
+  if (mine && bestLine(it, mine) !== bestNow) checkNewBest(it, wo.date, before);
+  drawWorkout(true);
+}
+function bestBefore(it, date) {
+  if (!(it.id in wo.best)) wo.best[it.id] = liftBestBefore(it, date);
+  return wo.best[it.id];
+}
+function woTotal(it, plan, sets) { return Math.min(BeastCore.MAX_DAY_SETS, Math.max(plan.sets + (wo.extra[it.id] || 0), sets.length)); }
+
+// The tick, with its points and its sounds, as the row gives it.
+function tickStep(it, date, values) {
+  if (BeastCore.isDone(state.log, it.id, date)) return;
+  var before = rewardBefore(date);
+  BeastCore.markDone(state.log, it, date, true, values);
+  stampNightTick(it.id, date);
+  save();
+  if (remindersOn()) writeMirror();
+  var rw = rewardOf(it, date, before);
+  rewardNow(rw);
+  checkMilestones();
+  motionTick = { id: it.id, date: date, on: true, reward: rw };
+  holdSectionFor(it.id, date, true);
+  render();   // the screen under the workout keeps up
+}
+function doneStep() {
+  var it = wo && findItem(wo.id);
+  if (!it) return;
+  if (!canTick(wo.date)) { closeWorkout(); return; }
+  var sets = BeastCore.setPlan(it) ? setsFor(it.id, wo.date) : [];
+  tickStep(it, wo.date, sets.length ? BeastCore.setsValues(sets) : undefined);
+  woOn();
+}
+function woOn() {
+  if (!wo) return;
+  var n = nextStep();
+  if (n) goStep(n.id); else { endRest(); closeWorkout(); }
+}
+
+/* The rest between two sets. The end is a time on the clock, not a count, so
+   a phone that slept through it wakes to the right number; the phone's own
+   notification calls it when the app is not on the screen. */
+function startRest(it, n) {
+  endRest();
+  rest = { until: Date.now() + BeastCore.REST_SECONDS * 1000, total: BeastCore.REST_SECONDS, n: n, id: it.id, date: wo.date, timer: setInterval(restTick, 250) };
+  restAlarm();
+}
+function restAlarm() {
+  if (window.BeastNative && BeastNative.restAlert) BeastNative.restAlert(rest ? rest.until : 0, rest ? WO_WORDING.restOver(rest.n) : '', soundOn());
+}
+// `rung`: it ran out by itself, so the bell is left to finish ringing.
+function endRest(rung) {
+  if (!rest) return;
+  clearInterval(rest.timer);
+  if (!rung) Sound.restStop();
+  rest = null;
+  restAlarm();
+}
+function moreRest() {
+  if (!rest) return;
+  rest.until += 30000; rest.total += 30;
+  rest.called = false;
+  Sound.restStop();
+  restAlarm();
+  drawRest();
+}
+function skipRest() { endRest(); drawRest(); }
+function restTick() {
+  if (!rest) return;
+  var left = rest.until - Date.now();
+  if (left <= 0) {
+    var late = left < -3000, n = rest.n;
+    // Slept through: the notification has said it, so no sound now.
+    endRest(!late);
+    if (!late) { buzz('success'); if (!wo) toast(WO_WORDING.restOver(n)); }
+    drawRest();
+    return;
+  }
+  if (left <= 3200 && !rest.called) { rest.called = true; if (soundOn()) Sound.rest(left / 1000); }
+  var b = document.getElementById('worestleft'), c = document.getElementById('worestring');
+  if (b) b.textContent = restClock(left);
+  if (c) c.setAttribute('stroke-dasharray', restArc(left));
+}
+function restClock(ms) { var s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + s % 60; }
+function restArc(ms) { return (201 * Math.max(0, Math.min(1, ms / (rest.total * 1000)))).toFixed(1) + ' 201.1'; }
+function restHtml() {
+  if (!rest || !wo || rest.id !== wo.id || rest.date !== wo.date) return '';
+  var left = rest.until - Date.now();
+  return '<div class="worest" role="timer"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="32" fill="none" stroke="#2A3038" stroke-width="8"/>' +
+    '<circle id="worestring" cx="38" cy="38" r="32" fill="none" stroke-linecap="round" stroke-dasharray="' + restArc(left) + '" transform="rotate(-90 38 38)"/></svg>' +
+    '<div class="t"><b id="worestleft">' + restClock(left) + '</b><small>' + esc(WO_WORDING.then + rest.n) + '</small></div>' +
+    '<button onclick="moreRest()">' + esc(WO_WORDING.more) + '</button><button onclick="skipRest()">' + esc(WO_WORDING.skipRest) + '</button></div>';
+}
+// Only the clock is redrawn: a number being typed is left alone.
+function drawRest() { var box = document.getElementById('worestbox'); if (box) box.innerHTML = restHtml(); }
+
+var MINUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>';
+function stepperHtml(key, unit, small, label) {
+  var v = wo.draft[key], blank = v === '' || v === undefined;
+  return '<div class="wostep"><button onclick="woNudge(\'' + key + '\',-1)" aria-label="Less ' + attr(label) + '">' + MINUS + '</button>' +
+    '<label><span class="v"><input type="text" inputmode="' + (key === 'weight' ? 'decimal' : 'numeric') + '"' + (blank ? ' class="blank"' : '') + ' aria-label="' + attr(label) + '" value="' + attr(blank ? '' : v) + '" style="width:' + woWidth(blank ? '' : v) + '"' +
+      ' onfocus="this.select()" oninput="this.style.width=woWidth(this.value);woType(\'' + key + '\',this.value)"><i>' + unit + '</i></span>' +
+      '<small>' + esc(small) + '</small></label>' +
+    '<button onclick="woNudge(\'' + key + '\',1)" aria-label="More ' + attr(label) + '">' + icon('plus') + '</button></div>';
+}
+function woWidth(v) { return Math.max(1.6, String(v).length + .1) + 'ch'; }
+// "8 to 15 reps", "30 seconds", or '' where the plan names no number.
+function planRange(p) {
+  var u = p.style === 'seconds' ? 'second' : 'rep';
+  return p.low ? p.low + (p.high > p.low ? ' to ' + p.high : '') + ' ' + u + (p.high <= 1 ? '' : 's') : '';
+}
+function liftStepHtml(it, plan) {
+  var W = WO_WORDING, sets = setsFor(it.id, wo.date), last = BeastCore.lastSets(state.setLog, state.log, it.id, wo.date);
+  var total = woTotal(it, plan, sets), done = BeastCore.isDone(state.log, it.id, wo.date);
+  if (!wo.draft && sets.length < total) wo.draft = draftFor(it, sets.length + 1, sets, last, plan);
+  var d = wo.draft, html = '';
+  var lastLine = function (n) { var s = last && last.sets[n - 1]; return s ? W.last + BeastCore.setLine(s) : ''; };
+  if (plan.warm && !sets.length) html += '<div class="wowarm"><b>' + esc(W.warm) + '</b>' + esc(plan.warm) + '</div>';
+  for (var n = 1; n <= total; n++) {
+    var s = sets[n - 1];
+    if (d && d.n === n) {
+      html += '<div class="wonow"><div class="h"><b>' + esc(W.setOf(n, total)) + '</b><span>' + esc(last ? lastLine(n) : W.first) + '</span></div>' +
+        (plan.style === 'seconds' ? stepperHtml('seconds', 'sec', planRange(plan) ? W.plan + planRange(plan) : '', 'seconds')
+          : (plan.weighted ? stepperHtml('weight', 'lbs', d.weight === '' ? W.enter : BeastCore.isPairOfDumbbells(it.name) ? W.each : '', 'weight in pounds') : '') +
+            stepperHtml('reps', 'reps', planRange(plan) ? W.plan + planRange(plan) : '', 'reps')) +
+        (wo.err ? '<div class="woerr" role="alert">' + esc(wo.err) + '</div>' : '') +
+        '<button class="btn" onclick="logSet()">' + esc((d.editing ? W.save : W.log) + n) + '</button>' +
+        (d.editing ? '<div class="wopills"><button class="logbtn" onclick="removeSet()">' + esc(W.remove) + '</button><button class="logbtn" onclick="cancelEdit()">' + esc(W.cancel) + '</button></div>' : '') + '</div>';
+    } else if (s) {
+      var gain = BeastCore.setGain(s, last && last.sets[n - 1]);
+      html += '<button class="woset d" onclick="editSet(' + n + ')" aria-label="' + attr('Change set ' + n + ', ' + BeastCore.setLine(s)) + '"><span class="c">' + icon('check') + '</span><span class="w"><b>' + esc(BeastCore.setLine(s)) + '</b>' +
+        (lastLine(n) ? '<small>' + esc(lastLine(n)) + '</small>' : '') + '</span>' + (gain ? '<em>' + esc(gain) + '</em>' : '') + '</button>';
+    } else {
+      html += '<div class="woset"><span class="c">' + n + '</span><span class="w"><b>' + esc(W.set(n)) + '</b>' + (lastLine(n) ? '<small>' + esc(lastLine(n)) + '</small>' : '') + '</span></div>';
+    }
+  }
+  var pills = total < BeastCore.MAX_DAY_SETS && !(d && d.editing) ? '<button class="logbtn" onclick="addSet()">' + esc(W.add) + '</button>' : '';
+  if (!done && nextStep()) pills += '<button class="logbtn" onclick="woOn()">' + esc(W.skip) + '</button>';
+  html += '<div class="wopills">' + pills + '</div>';
+  var before = bestBefore(it, wo.date), mine = done && !(d && d.editing) ? newBestOn(it, wo.date, before) : null;
+  if (mine) html += '<div class="wobest"><b>' + esc(W.best) + '</b><span>' + esc(bestLine(it, mine)) + '<br>' + esc(W.before + bestLine(it, before)) + '</span></div>';
+  return html;
+}
+function drawWorkout(top) {
+  if (!wo) return;
+  var it = findItem(wo.id), W = WO_WORDING;
+  if (!it) { closeWorkout(); return; }   // a plan update took it away
+  var plan = BeastCore.setPlan(it), done = BeastCore.isDone(state.log, it.id, wo.date);
+  var lifts = workoutSteps(wo.date).filter(BeastCore.setPlan), at = lifts.indexOf(it);
+  var body = plan ? liftStepHtml(it, plan) : '';
+  var songs = BeastCore.songsInNotes(it.notes), note = plan ? plan.note : songs ? songs.notes : it.notes || '';
+  var line = plan ? plan.words + (plan.sets > 1 ? '\n' + W.rest(BeastCore.REST_SECONDS / 60) : '') : BeastCore.usesMetric(it.kind) ? BeastCore.formatTarget(it.detail, true) : '';
+  var vurl = it.video ? BeastCore.videoUrl(it.video) : '';
+  var next = nextStep(), foot = '';
+  if (done) foot = '<button class="btn" onclick="woOn()">' + esc(next ? W.next + stepName(next) : W.finish) + '</button>';
+  else if (!plan || !wo.draft) foot = '<button class="btn" onclick="doneStep()">' + esc(W.done) + '</button>';
+  var html = '<div class="wohead"><div class="wotop"><button class="woback" onclick="closeWorkout()" aria-label="' + attr(W.back) + '">' + icon('prev') + '</button>' +
+      '<b>' + esc(workoutName(wo.date) || WORKOUT_WORDING.title) + '</b><span>' + (at === -1 ? '' : esc(W.exercise(at + 1, lifts.length))) + '</span></div>' +
+    '<div class="wosegs" aria-hidden="true">' + lifts.map(function (x) { return '<i class="' + (x === it ? 'n' : BeastCore.isDone(state.log, x.id, wo.date) ? 'd' : '') + '"></i>'; }).join('') + '</div></div>' +
+    '<div class="wobody"><h1>' + esc(it.name) + '</h1>' +
+      '<div class="woplan"><span>' + esc(line).replace('\n', '<br>') + (note ? (line ? '<br>' : '') + esc(note) : '') + '</span>' +
+        (vurl ? '<a class="songbtn" target="_blank" rel="noopener" href="' + attr(vurl) + '" aria-label="Watch how to do ' + attr(it.name) + '">Watch</a>' : '') + '</div>' +
+      body + (!plan && !done && next ? '<div class="wopills"><button class="logbtn" onclick="woOn()">' + esc(W.skip) + '</button></div>' : '') + '</div>' +
+    '<div class="wofoot"><div id="worestbox">' + restHtml() + '</div>' + foot + '</div>';
+  var box = document.getElementById('workout');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'workout';
+    box.className = 'wo';
+    box.setAttribute('role', 'dialog');
+    document.body.appendChild(box);
+  }
+  var was = box.querySelector('.wobody'), y = was && !top ? was.scrollTop : 0;
+  box.innerHTML = html;
+  box.setAttribute('aria-label', it.name);
+  var now = box.querySelector('.wobody');
+  if (now) now.scrollTop = y;
+}
+
 var WORKOUT_WORDING = {
   title: 'Workout', today: 'Today', week: 'This week', ahead: 'Coming up', history: 'Your lifts',
   rest: 'Rest day. Nothing to train today.', restNext: function (d, name) { return 'Next up: ' + (name ? name + ', ' : '') + d + '.'; },
@@ -10283,16 +10722,25 @@ function liftLine(it, values) {
     Object.keys(values).map(function (k) { return values[k] + ' ' + k; }).join(', ');
 }
 
+// A day's best, and all of it: set by set where the sets were written down.
+function bestLine(it, h) { return h.sets && h.sets.length ? BeastCore.setLine(BeastCore.bestSet(h.sets)) : liftLine(it, h.values); }
+function dayLine(it, h) { return h.sets && h.sets.length ? h.sets.map(BeastCore.setLine).join(', ') : liftLine(it, h.values); }
+
 function workoutTab() {
   var today = BeastCore.todayLocal();
   var mine = trainingItems();
   var html = '<h1 class="tabtitle">' + esc(WORKOUT_WORDING.title) + '</h1>';
 
   // Today's session: the rows Today has, ticked the same way.
-  var due = mine.filter(function (it) { return BeastCore.isAvailable(it, today); });
+  // In the order it is done: the core sets sit between the exercises, as on
+  // Today (they stood at the end until 2.55.0).
+  var due = BeastCore.inTrainingOrder(mine.filter(function (it) { return BeastCore.isAvailable(it, today); }), today);
   var ahead = BeastCore.trainingAhead(scored(), today, 3, 28);
   html += '<h2 class="wsec">' + esc(WORKOUT_WORDING.today) + '</h2>';
   if (due.length) {
+    if (workoutSteps(today).some(function (it) { return !BeastCore.isDone(state.log, it.id, today); })) {
+      html += '<button class="btn gowo" onclick="openWorkout(\'' + attr(today) + '\')">' + esc(workoutBegun(today) ? WO_WORDING.go : WO_WORDING.start) + '</button>';
+    }
     // The workout's own section, as on Today: its name on the header, and
     // shut with "Section complete" once every set is ticked.
     html += sectionHtml({ name: workoutName(today) || WORKOUT_WORDING.title, kind: 'workout', items: due }, today, shutSections());
@@ -10328,15 +10776,15 @@ function workoutTab() {
 
   // Your lifts: each exercise with numbers saved, its best and its last three.
   var lifts = state.items.filter(function (it) { return it.kind === 'exercise'; }).map(function (it) {
-    return { it: it, h: BeastCore.liftHistory(state.log, it) };
+    return { it: it, h: BeastCore.liftHistory(state.log, it, state.setLog) };
   }).filter(function (x) { return x.h.length; }).sort(function (a, b) { return a.h[0].date < b.h[0].date ? 1 : -1; });
   html += '<h2 class="wsec">' + esc(WORKOUT_WORDING.history) + '</h2>';
   html += lifts.length ? lifts.map(function (x) {
     var best = BeastCore.liftBest(x.h);
     return '<div class="card wlift"><div class="wah"><b>' + esc(x.it.name) + '</b>' +
-      (best ? '<span class="wbest">' + esc(WORKOUT_WORDING.best + ': ' + liftLine(x.it, best.values)) + '</span>' : '') + '</div>' +
+      (best ? '<span class="wbest">' + esc(WORKOUT_WORDING.best + ': ' + bestLine(x.it, best)) + '</span>' : '') + '</div>' +
       x.h.slice(0, 3).map(function (h) {
-        return '<div class="wrow"><span>' + esc(shortDate(h.date)) + '</span><em>' + esc(liftLine(x.it, h.values) + (h.asPlanned ? ', ' + WORKOUT_WORDING.asPlanned : '')) + '</em></div>';
+        return '<div class="wrow"><span>' + esc(shortDate(h.date)) + '</span><em>' + esc(dayLine(x.it, h) + (h.asPlanned ? ', ' + WORKOUT_WORDING.asPlanned : '')) + '</em></div>';
       }).join('') + '</div>';
   }).join('') : '<p class="imeta">' + esc(WORKOUT_WORDING.noHistory) + '</p>';
   return html;
