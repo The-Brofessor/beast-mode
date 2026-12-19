@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.57.1: The Sounds line mentions the clicks
+
+Chris, 2026-12-19: "Change the line to mention the clicks".
+
+- The Sounds line in Profile mentions the soft click on every press.
+
 ## 2.57.0: Progress on every lift, and every press answers
 
 Chris, 2026-12-18: "Build it"; "make sure the haptics, animation, and sound works on every button and item you can press"; "Add it to the rest of the app".
