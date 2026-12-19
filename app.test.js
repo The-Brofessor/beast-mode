@@ -1290,8 +1290,10 @@ test('tier 3: a late lift keeps its buttons in one group under its name (Chris, 
   A.state.items.push(lift);
   A.state.log[A.BeastCore.logKey('late-lift', TODAY)] = { done: true, completedAt: new Date(TODAY + 'T12:00:00').toISOString() };
   const row = () => A.itemCard(A.findItem('late-lift'), TODAY);
-  assert.match(row(), /<div class="logrow"><button class="logbtn" onclick="claimOnTime\([^>]*>Completed on time<\/button><button class="logbtn" onclick="toggleValues\([^>]*>Log what you did<\/button><\/div>/);
+  assert.match(row(), /<div class="logrow"><button class="logbtn" onclick="claimOnTime\([^>]*>Completed on time<\/button><button class="logbtn" onclick="openWorkout\([^>]*>Log your sets<\/button><\/div>/);
   assert.ok(!/Log what you ate/.test(row()), 'a lift never offers food');
+  // An exercise that is not done in sets keeps its boxes, under the group.
+  lift.detail = A.BeastCore.normalizeItem({ id: 'x', kind: 'exercise', name: 'Run', detail: { metric: 'distance_time', target: {} } }).detail;
   A.toggleValues('late-lift');
   assert.match(row(), /<div class="logrow"><button[^>]*>Completed on time<\/button><\/div><div class="values">/, 'the boxes open under the group');
 });
@@ -4642,7 +4644,9 @@ test('a tick shows what it earned: the item, the on-time bonus and the perfect d
 });
 // Chris, 2026-12-18: "when points are earned I want the same effects as now but
 // I want the count to go up by 1 and sound like a slot machine."
-test('rule: points count up one at a time, with the slot machine for as long as the count runs', async () => {
+// Then: "The point counter takes too long. I like the sound but it needs to go
+// quicker."
+test('rule: points count up quickly, slowing to ones at the end, with the slot machine for as long as the count runs', async () => {
   const A = await open('mid');
   // One frame at a time, as a phone draws them.
   const r = JSON.parse(A.T.run(`(function () {
@@ -4654,11 +4658,14 @@ test('rule: points count up one at a time, with the slot machine for as long as 
     rollUp(el, 100, 'on time');
     seen.push(el.textContent);
     for (var t = 0, i = 0; i < 400 && rollers.length; i++) { t += 1000 / 60; rollFrame(t); seen.push(el.textContent); }
-    return JSON.stringify({ seen: seen, ones: rollMs(200), big: rollMs(900) });
+    return JSON.stringify({ seen: seen, tick: rollMs(170), big: rollMs(1500) });
   })()`));
-  assert.deepStrictEqual(r.seen, Array.from({ length: 100 }, (_, i) => '+' + (i + 1) + ' on time'), 'every number from 1 to 100, once');
-  assert.ok(Math.abs(r.ones - 200 * 1000 / 60) < 2, 'a 200-point tick is all ones');
-  assert.ok(r.big < 7000, 'a perfect day does not roll for ever: ' + r.big);
+  const nums = r.seen.map(s => Number(/^\+(\d+) on time$/.exec(s)[1])), steps = nums.slice(1).map((n, i) => n - nums[i]);
+  assert.strictEqual(nums[nums.length - 1], 100, 'it lands on the points earned');
+  assert.ok(steps.every((s, i) => s > 0 && (!i || s <= steps[i - 1])), 'always up, and only ever slowing: ' + steps);
+  assert.ok(steps.slice(-14).every(s => s === 1), 'the last ones go by one at a time');
+  assert.ok(r.tick > 400 && r.tick < 900, 'a tick is under a second: ' + r.tick);
+  assert.ok(r.big < 1500, 'the biggest day is quick too: ' + r.big);
   // A tick rolls exactly what the day gained; a second one adds to it.
   const two = JSON.parse(A.T.run(`(function () {
     var today = BeastCore.todayLocal(), out = [], rung = [];
@@ -4749,7 +4756,8 @@ test('a new best on a lift is called out, and a matching or lighter day is not',
     if (!done(A, it.id, TODAY)) A.toggleItem(it.id, TODAY);
     A.saveAsPlanned(it.id, TODAY);
     const said = A.T.run('__said.join(" ; ")');
-    assert.strictEqual(/New best/.test(said), best, diff + ' lb: ' + said);
+    // Chris, 2026-12-18: The Brofessor says it, in these words.
+    assert.strictEqual(/That\u2019s a PR Broseph!! .*Well Done!!/.test(said), best, diff + ' lb: ' + said);
     if (best) assert.match(said, new RegExp(tg.weight + ' lb'), 'the best carries its unit');
   }
   // The first time a lift is logged there is nothing to beat.
@@ -4926,4 +4934,160 @@ test('every press buzzes once, and a tick from that press does not buzz again', 
   assert.deepStrictEqual(r.big, ['light', 'success'], 'a big moment still buzzes after the press');
   assert.deepStrictEqual(r.alone, ['light'], 'a tick with no press still buzzes');
   assert.deepStrictEqual(r.off, [], 'a disabled button does not buzz');
+});
+
+/* ── the workout, set by set (2.55.0; Chris, 2026-12-18) ───────────────── */
+const UPPER = `(function () {
+  var day = (BeastCore.localToDate(BeastCore.todayLocal()).getDay() + 6) % 7;
+  var made = BeastCore.programItems({ id: 'p', name: 'Upper', sessions: [{ name: 'Upper A',
+    exercises: ['Dumbbell bench press: 2 x 8-15', 'Cable row: 2 x 12-20', 'Lateral raise: 2 x 12-20'], core: ['Crunches', 'Reverse crunches'] }], week: [0] }, [day]);
+  state.items = state.items.filter(function (i) { return i.kind !== 'exercise'; })
+    .concat(made.items.map(function (i, n) { return BeastCore.normalizeItem(Object.assign({ id: 'up' + n, addedAt: '2026-01-01' }, i)); }));
+  state.log[BeastCore.logKey('up1', BeastCore.addDays(BeastCore.todayLocal(), -7))] = { done: true, completedAt: new Date(Date.now() - 7 * 86400000).toISOString(), values: { sets: 2, reps: 10, weight: 60 } };
+  save(); render();
+})()`;
+const upper = async () => { const A = await open('mid'); A.T.run(UPPER); return A; };
+const setsSaved = (A, id) => (A.T.saved().setLog || {})[A.BeastCore.logKey(id, TODAY)];
+
+test('sets: last time starts each set, the last work set ticks the exercise once, and the rest is 3 minutes', async () => {
+  const A = await upper();
+  A.openWorkout(TODAY, 'up1');
+  let seen = text(A.T.overlay());
+  assert.match(seen, /Upper A Exercise 1 of 3/);
+  assert.match(seen, /Warm up first 3 to 4 sets of 5 to 8 reps/);
+  assert.match(seen, /2 work sets of 8 to 15 reps Rest 3 minutes between sets/);
+  assert.match(seen, /Set 1 of 2 Last time: 60 lbs × 10 reps/, 'a day logged before sets were kept still counts as last time');
+  assert.match(seen, /each dumbbell/);
+  assert.strictEqual(setsSaved(A, 'up1'), undefined, 'nothing is written until a set is logged');
+  assert.deepStrictEqual([A.wo.draft.weight, A.wo.draft.reps], [60, 10]);
+  A.woNudge('weight', 1);
+  A.woNudge('reps', 1);
+  A.logSet();
+  assert.deepStrictEqual(setsSaved(A, 'up1'), [{ reps: 11, weight: 65 }]);
+  assert.strictEqual(done(A, 'up1', TODAY), false, 'one set of two is not the exercise');
+  assert.strictEqual(A.rest.until - A.Date.now(), 180000);
+  assert.match(text(A.T.overlay()), /65 lbs × 11 reps Last time: 60 lbs × 10 reps \+5 lbs, \+1 rep/);
+  assert.match(text(A.T.overlay()), /3:00 Then set 2/);
+  assert.strictEqual(A.wo.draft.weight, 65, 'the next set starts at this workout\'s weight');
+  const before = A.BeastCore.dayResult(A.scored(), A.state.log, TODAY).points;
+  A.logSet();
+  assert.strictEqual(done(A, 'up1', TODAY), true);
+  const after = A.BeastCore.dayResult(A.scored(), A.state.log, TODAY).points;
+  assert.ok(after > before, 'the points are paid');
+  assert.strictEqual(A.rest, null, 'no rest after the last set: core comes next');
+  assert.deepStrictEqual(A.T.saved().log[A.BeastCore.logKey('up1', TODAY)].values, { sets: 2, reps: 11, weight: 65 });
+  assert.match(text(A.T.overlay()), /New best 65 lbs × 11 reps Before: 2 × 10 at 60 lb/);
+  assert.match(text(A.T.overlay()), /Next: Core, set 1/);
+  // A set past the plan pays nothing more.
+  A.addSet();
+  A.logSet();
+  assert.strictEqual(setsSaved(A, 'up1').length, 3);
+  assert.strictEqual(A.BeastCore.dayResult(A.scored(), A.state.log, TODAY).points, after);
+  assert.strictEqual(badText(A.T.screen()), null);
+});
+
+test('sets: a set can be put right or removed, and unticking the exercise loses none of them', async () => {
+  const A = await upper();
+  A.openWorkout(TODAY, 'up1');
+  A.logSet(); A.logSet();
+  A.editSet(1);
+  A.woType('weight', '72.5');
+  A.logSet();
+  assert.deepStrictEqual(setsSaved(A, 'up1')[0], { reps: 10, weight: 72.5 });
+  assert.strictEqual(A.rest, null, 'putting a set right starts no clock');
+  A.closeWorkout();
+  assert.match(text(A.itemCard(A.findItem('up1'), TODAY)), /Edit your sets Set 1: 72\.5 lbs × 10 reps Set 2: 60 lbs × 10 reps/);
+  A.toggleItem('up1', TODAY);
+  assert.strictEqual(done(A, 'up1', TODAY), false);
+  assert.strictEqual(setsSaved(A, 'up1').length, 2, 'the sets are still there');
+  A.toggleItem('up1', TODAY);
+  assert.deepStrictEqual(A.T.saved().log[A.BeastCore.logKey('up1', TODAY)].values, { sets: 2, reps: 10, weight: 72.5 }, 'ticked again with its numbers');
+  A.openWorkout(TODAY, 'up1');
+  A.editSet(2);
+  A.removeSet();
+  assert.strictEqual(setsSaved(A, 'up1').length, 1);
+  assert.strictEqual(A.T.saved().log[A.BeastCore.logKey('up1', TODAY)].values.sets, 1);
+});
+
+test('sets: no weight entered is asked for, never saved as a set; 0 is an answer', async () => {
+  const A = await upper();
+  A.openWorkout(TODAY, 'up2');
+  assert.match(text(A.T.overlay()), /First time/);
+  assert.match(text(A.T.overlay()), /tap to enter your weight/);
+  A.logSet();
+  assert.strictEqual(setsSaved(A, 'up2'), undefined);
+  assert.match(text(A.T.overlay()), /Enter the weight you used, or 0 for no weight\./);
+  for (const bad of ['', 'abc', '9999', '-5']) { A.woType('weight', bad); A.logSet(); assert.strictEqual(setsSaved(A, 'up2'), undefined, bad); }
+  A.woType('weight', '0');
+  A.logSet();
+  assert.deepStrictEqual(setsSaved(A, 'up2'), [{ reps: 12 }]);
+  A.woType('reps', '');
+  A.logSet();
+  assert.match(text(A.T.overlay()), /Enter how many reps you did\./);
+  assert.strictEqual(setsSaved(A, 'up2').length, 1);
+});
+
+test('sets: the workout runs from the warm-up through the core work, a skipped step comes back, and it ends', async () => {
+  const A = await upper();
+  A.go('workout');
+  assert.match(text(A.T.html()), /Start workout/);
+  const html = A.T.html(), at = s => html.indexOf(s);
+  assert.ok(at('Core: Crunches / Reverse crunches, set 1') < at('Cable row'), 'core sits between the exercises on the Workout tab, as on Today');
+  A.openWorkout(TODAY);
+  const names = [];
+  let skipped = false;
+  for (let i = 0; A.wo && i < 20; i++) {
+    const it = A.findItem(A.wo.id);
+    names.push(it.name);
+    assert.strictEqual(badText(A.T.screen()), null);
+    if (!skipped && it.id === 'up2') { skipped = true; A.woOn(); continue; }
+    if (A.BeastCore.setPlan(it)) { for (let n = 0; n < 2; n++) { A.woType('weight', '50'); A.logSet(); } A.woOn(); }
+    else A.doneStep();
+  }
+  assert.strictEqual(A.wo, null, 'the workout closes after the last step');
+  assert.strictEqual(names[0], 'Band warm-up');
+  assert.strictEqual(names[1], 'Dumbbell bench press');
+  assert.match(names[2], /^Core/);
+  assert.strictEqual(names[names.length - 1], 'Cable row', 'the skipped one comes back at the end');
+  assert.ok(A.workoutSteps(TODAY).every(i => done(A, i.id, TODAY)));
+  assert.ok(!/(Start|Continue) workout/.test(text(A.T.html())), 'nothing left to start');
+});
+
+test('sets: the countdown is set going once, at three seconds, and +30 sec or Skip stops it', async () => {
+  const A = await upper();
+  A.T.run("var heard = []; Sound.rest = function (s) { heard.push(Math.round(s * 10) / 10); }; Sound.restStop = function () { heard.push('stop'); };");
+  A.openWorkout(TODAY, 'up1');
+  A.logSet();
+  A.T.clock.t += 170000; A.restTick();
+  assert.deepStrictEqual([...A.heard], [], 'nothing at ten seconds');
+  A.T.clock.t += 7000; A.restTick(); A.restTick();
+  assert.deepStrictEqual([...A.heard], [3]);
+  A.moreRest();
+  assert.deepStrictEqual([...A.heard], [3, 'stop']);
+  A.T.clock.t += 30000; A.restTick();
+  assert.deepStrictEqual([...A.heard], [3, 'stop', 3], 'and it counts down again');
+  A.T.clock.t += 3000; A.restTick();
+  assert.strictEqual(A.rest, null);
+  assert.strictEqual(A.heard.length, 3, 'run out by itself, the bell rings on');
+  A.setPref('sound', 'off');
+  A.startRest(A.findItem('up1'), 2);
+  A.T.clock.t += 178000; A.restTick();
+  assert.strictEqual(A.heard.length, 3, 'Sounds off: no countdown');
+});
+
+test('sets: the rest clock runs on the time of day, +30 sec adds to it, and a past day cannot be opened', async () => {
+  const A = await upper();
+  A.openWorkout(TODAY, 'up1');
+  A.logSet();
+  A.T.clock.t += 60000;
+  A.moreRest();
+  assert.strictEqual(A.rest.until - A.Date.now(), 150000);
+  A.T.clock.t += 600000;   // the phone slept through it
+  const heard = A.T.toasts.length;
+  A.restTick();
+  assert.strictEqual(A.rest, null);
+  assert.strictEqual(A.T.toasts.length, heard);
+  A.closeWorkout();
+  A.openWorkout(A.BeastCore.addDays(TODAY, -1), 'up1');
+  assert.strictEqual(A.wo, null);
 });

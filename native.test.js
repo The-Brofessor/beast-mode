@@ -232,3 +232,27 @@ test('the build number is read from iOS for the daily status, and is empty on th
   await tick();
   assert.strictEqual(web.native.build, '');
 });
+
+test('the end of a rest is its own notification: the reminders leave it alone, and it can be taken back', async () => {
+  const local = fakeLocal({ pending: [{ id: 1 }] });
+  const { native } = run({ extra: { LocalNotifications: local.plugin } });
+  await native.ready;
+  await native.restAlert(Date.now() + 180000, 'Rest is over.', true);
+  assert.strictEqual(local.waiting()[1].sound, 'rest-bell.wav', 'iOS is silent unless a sound is named');
+  assert.ok(require('node:fs').existsSync(require('node:path').join(__dirname, 'rest-bell.wav')), 'and the bell is there to play');
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, 'native/tools/build-www.js'), 'utf8'), /'rest-bell\.wav'/, 'and goes in the iPhone build');
+  assert.strictEqual(local.waiting()[1].silent, true, 'not shown over the open app, which rings it itself');
+  assert.deepStrictEqual(local.waiting().map((x) => x.id), [1, 901]);
+  await native.setReminders([]);
+  assert.deepStrictEqual(local.waiting().map((x) => x.id), [901], 'a tick in the middle of a rest does not cancel it');
+  await native.restAlert(Date.now() + 210000, 'Rest is over.');
+  assert.strictEqual(local.waiting().length, 1, 'more time replaces it');
+  assert.strictEqual(local.waiting()[0].sound, undefined, 'Sounds is off: no sound');
+  await native.restAlert(0);
+  assert.strictEqual(local.waiting().length, 0);
+  const denied = fakeLocal({ display: 'denied' });
+  const b = run({ extra: { LocalNotifications: denied.plugin } });
+  await b.native.ready;
+  await b.native.restAlert(Date.now() + 180000, 'x');
+  assert.strictEqual(denied.waiting().length, 0);
+});

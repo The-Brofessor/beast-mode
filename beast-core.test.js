@@ -4036,3 +4036,48 @@ test('trainingAhead: the next training days, with the day\'s workout name, skipp
   assert.ok(a.every(x => x.items.every(i => i.id !== 'steps')), 'steps are not training');
   assert.deepStrictEqual(C.trainingAhead(items.slice(2), from, 3, 28), [], 'nothing to train');
 });
+
+// ── sets (2.55.0; Chris, 2026-12-18) ──────────────────────────────────────
+
+test('sets: the plan is read from the item, its target and its notes', () => {
+  const ex = (metric, target, notes) => ({ id: 'a', kind: 'exercise', name: 'Press', detail: { metric, target }, notes });
+  const made = C.programItems({ id: 'p', name: 'P', sessions: [{ name: 'A', exercises: ['Press: 3 x 8-12 each side | Elbows in', 'Plank: 2 x 30-45 sec', 'Dips: 2 x AMRAP'], core: [] }], week: [0] }, [0]).items;
+  const plans = made.map(C.setPlan);
+  assert.strictEqual(plans[0], null, 'the band warm-up is not done in sets');
+  assert.deepStrictEqual([plans[1].sets, plans[1].low, plans[1].high, plans[1].words, plans[1].note], [3, 8, 12, '3 work sets of 8 to 12 reps on each side', 'Elbows in.']);
+  assert.deepStrictEqual([plans[2].style, plans[2].low, plans[2].high], ['seconds', 30, 45]);
+  assert.deepStrictEqual([plans[3].low, plans[3].words], [0, '2 work sets of as many reps as possible']);
+  // The target was changed on the dashboard and the notes were not: the target is right.
+  const p = C.setPlan(ex('sets_reps_weight', { sets: 3, reps: 10 }, 'Then 2 work sets of 8 to 15 reps.'));
+  assert.deepStrictEqual([p.sets, p.low, p.high, p.words], [3, 10, 10, '3 work sets of 10 reps']);
+  assert.strictEqual(C.setPlan(ex('distance_time', {})), null);
+  assert.strictEqual(C.setPlan({ kind: 'habit', name: 'Zone 2' }), null);
+  assert.strictEqual(C.REST_SECONDS, 180, 'Chris: 3 minutes between the work sets');
+});
+
+test('sets: kept beside the log, read back checked, and an older day reads as the sets it stands for', () => {
+  const k = (d) => C.logKey('a', d);
+  const log = { [k('2026-12-01')]: { done: true, values: { sets: 2, reps: 10, weight: 60 } }, [k('2026-12-03')]: { done: true, values: {} } };
+  assert.deepStrictEqual(C.lastSets({}, log, 'a', '2026-12-05'), { date: '2026-12-01', sets: [{ reps: 10, weight: 60 }, { reps: 10, weight: 60 }] }, 'a tick with no numbers is passed over');
+  const setLog = { [k('2026-12-04')]: [{ reps: 8, weight: 65 }, { reps: 'x' }, null, { reps: 12, weight: 62.5 }] };
+  assert.deepStrictEqual(C.setsOn(setLog, log, 'a', '2026-12-04'), [{ reps: 8, weight: 65 }, { reps: 12, weight: 62.5 }]);
+  assert.strictEqual(C.lastSets(setLog, log, 'a', '2026-12-05').date, '2026-12-04');
+  assert.strictEqual(C.lastSets(setLog, log, 'a', '2026-12-01'), null);
+  assert.deepStrictEqual(C.setsOn({ [k('2026-12-01')]: [] }, log, 'a', '2026-12-01'), [], 'every set removed stays removed');
+  assert.deepStrictEqual(C.setsValues([{ reps: 12, weight: 60 }, { reps: 8, weight: 65 }]), { sets: 2, reps: 8, weight: 65 });
+  assert.deepStrictEqual(C.setsValues([{ seconds: 45 }, { seconds: 75 }]), { sets: 2, minutes: 1, seconds: 15 });
+  assert.deepStrictEqual(C.setsValues([]), {});
+});
+
+test('sets: every number carries its unit, and lighter is never called a gain', () => {
+  assert.strictEqual(C.setLine({ reps: 12, weight: 65 }), '65 lbs × 12 reps');
+  assert.strictEqual(C.setLine({ reps: 1 }), '1 rep');
+  assert.strictEqual(C.setLine({ seconds: 30 }), '30 seconds');
+  assert.strictEqual(C.setGain({ reps: 11, weight: 65 }, { reps: 10, weight: 60 }), '+5 lbs, +1 rep');
+  assert.strictEqual(C.setGain({ reps: 20, weight: 55 }, { reps: 10, weight: 60 }), '');
+  assert.strictEqual(C.setGain({ reps: 10, weight: 60 }, { reps: 10, weight: 60 }), '');
+  assert.strictEqual(C.setGain({ reps: 10, weight: 60 }, undefined), '');
+  assert.strictEqual(C.isPairOfDumbbells('Incline dumbbell press'), true);
+  assert.strictEqual(C.isPairOfDumbbells('Goblet squat, dumbbell'), false);
+  assert.strictEqual(C.isPairOfDumbbells('Bench press'), false);
+});

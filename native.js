@@ -139,6 +139,7 @@
   // are waiting; never rejects. Without permission nothing is scheduled.
   var Local = plugin('LocalNotifications');
   var REMINDER_TITLE = 'Beast Mode';
+  var REST_ID = 901;   // the end of the rest between two sets, on its own
   var reminderQueue = Promise.resolve(0);
   function localTime(at) {
     var m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)$/.exec(String(at || ''));
@@ -154,7 +155,8 @@
       // whole list if one time has already passed.
       wanted = wanted.filter(function (r) { return r.when.getTime() > Date.now() + 5000; }).slice(0, 60);
       return Local.getPending().then(function (p) {
-        var ids = ((p && p.notifications) || []).map(function (n) { return { id: n.id }; });
+        // The end of a rest between sets is not one of these, and stays.
+        var ids = ((p && p.notifications) || []).filter(function (n) { return n.id !== REST_ID; }).map(function (n) { return { id: n.id }; });
         return ids.length ? Local.cancel({ notifications: ids }) : null;
       }).then(function () {
         if (!wanted.length) return 0;
@@ -166,6 +168,29 @@
         });
       });
     }).catch(function () { return 0; });
+    return reminderQueue;
+  }
+
+  /* The end of the rest between two sets (2.55.0), for a phone that is locked
+     or in another app by then: one notification at `at` (ms since 1970), in
+     place of any before it. With no time, only takes back the one waiting.
+     iOS plays nothing for a notification that names no sound, so it names the
+     app's own bell unless Sounds is off. `silent` keeps it off the screen
+     while the app is open, where the app rings the bell itself.
+     Never asks for permission; without it nothing is scheduled. */
+  function restAlert(at, text, sound) {
+    if (!Local) return Promise.resolve(false);
+    reminderQueue = reminderQueue.then(function () {
+      return Local.cancel({ notifications: [{ id: REST_ID }] }).catch(function () {});
+    }).then(function () {
+      if (!at || at <= Date.now() + 1000) return null;
+      return Local.checkPermissions().then(function (perm) {
+        if (!perm || perm.display !== 'granted') return null;
+        var n = { id: REST_ID, title: REMINDER_TITLE, body: String(text || ''), silent: true, schedule: { at: new Date(at), allowWhileIdle: true } };
+        if (sound) n.sound = 'rest-bell.wav';
+        return Local.schedule({ notifications: [n] });
+      });
+    }).catch(function () {}).then(function () { return 0; });
     return reminderQueue;
   }
 
@@ -186,7 +211,7 @@
     } catch (e) { /* no haptics on this phone */ }
   }
 
-  var api = { isNative: isNative, ready: ready, onLink: onLink, enablePush: enablePush, setReminders: setReminders, haptic: haptic,
+  var api = { isNative: isNative, ready: ready, onLink: onLink, enablePush: enablePush, setReminders: setReminders, restAlert: restAlert, haptic: haptic,
     // The app's own build number (hardening item 40), sent with the daily
     // status so the server knows which build a phone runs. '' on the web,
     // and until iOS has answered.
