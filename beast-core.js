@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.56.0';
+  var VERSION = '2.57.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -5250,6 +5250,40 @@ var BeastCore = (function () {
     return /\b(dumbbells?|db)\b/i.test(n) && !/\b(goblet|single|pullover)\b/i.test(n);
   }
 
+  /* One exercise's whole record for its progress page (2.57.0). `history` is
+     liftHistory's, newest first. Returns { unit, less, rows: [{ date, value,
+     pr, h }] oldest first, best, first }. `value` is what the line shows: the
+     day's best weight, or reps where no weight was ever used, or the time.
+     Null leaves the day off the line (a weight left blank), never at zero.
+     `pr`: it beat every day before it; the first day beats nothing. */
+  function liftProgress(item, history) {
+    var rows = (history || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    if (!item || !rows.length) return null;
+    var less = isAssisted(item.name), any = function (k) { return rows.some(function (h) { return h.values[k] > 0; }); };
+    var held = !!(item.detail && item.detail.metric === 'sets_duration');
+    var unit = any('weight') ? 'lbs' : any('reps') ? 'reps' : any('distance') ? '' : any('minutes') || any('seconds') ? (held ? 'seconds' : 'min') : '';
+    var best = null;
+    rows = rows.map(function (h) {
+      var v = h.values, secs = (v.minutes || 0) * 60 + (v.seconds || 0), won = liftBest(best ? [best, h] : [h], less);
+      var pr = !!best && won === h;
+      best = won || best;
+      var n = unit === 'lbs' ? (less && v.reps > 0 ? v.weight || 0 : v.weight) : unit === 'reps' ? v.reps : unit === 'seconds' ? secs : unit === 'min' ? Math.round(secs / 6) / 10 : 0;
+      return { date: h.date, value: n > 0 || (unit === 'lbs' && n === 0 && less) ? n : null, pr: pr, h: h };
+    });
+    return { unit: unit, less: less, rows: rows, best: best, first: rows[0].h };
+  }
+
+  // Round numbers for a chart's scale: three to five lines around the values.
+  function chartTicks(values) {
+    var lo = Math.min.apply(null, values), hi = Math.max.apply(null, values);
+    if (lo === hi) { var pad = hi >= 20 ? 5 : 1; lo = Math.max(0, lo - pad); hi += pad; }
+    var steps = [0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000], step = steps[steps.length - 1];
+    for (var i = 0; i < steps.length; i++) if (Math.ceil(hi / steps[i]) - Math.floor(lo / steps[i]) <= 4) { step = steps[i]; break; }
+    var out = [];
+    for (var n = Math.floor(lo / step); n <= Math.ceil(hi / step); n++) out.push(Math.round(n * step * 10) / 10);
+    return out;
+  }
+
   /* What to lift today (2.56.0), from methods section 4, "Progression inside
      the range": add reps until every work set is at the top of its range, then
      add weight and drop back to the bottom. 5 pounds for the upper body, 10
@@ -6514,7 +6548,7 @@ var BeastCore = (function () {
     validateDraft: validateDraft, mergeDraft: mergeDraft,
     normalizeProgram: normalizeProgram, programExercise: programExercise, programExerciseLine: programExerciseLine, programExerciseDose: programExerciseDose, programExerciseWords: programExerciseWords, programProblems: programProblems, programDays: programDays, programWeekText: programWeekText,
     programItems: programItems, programLines: programLines, isLiftItem: isLiftItem, withProgram: withProgram,
-    isTraining: isTraining, inTrainingOrder: inTrainingOrder, REST_SECONDS: REST_SECONDS, setPlan: setPlan, cleanSet: cleanSet, isAssisted: isAssisted, weightStep: weightStep, liftTarget: liftTarget,
+    isTraining: isTraining, inTrainingOrder: inTrainingOrder, REST_SECONDS: REST_SECONDS, setPlan: setPlan, cleanSet: cleanSet, isAssisted: isAssisted, weightStep: weightStep, liftTarget: liftTarget, liftProgress: liftProgress, chartTicks: chartTicks,
     setsOn: setsOn, lastSets: lastSets, bestSet: bestSet, setsValues: setsValues, setLine: setLine, setGain: setGain,
     isPairOfDumbbells: isPairOfDumbbells, MAX_DAY_SETS: MAX_DAY_SETS, liftHistory: liftHistory, liftBest: liftBest, trainingAhead: trainingAhead,
     nutritionTargets: nutritionTargets, normalizeTargets: normalizeTargets, targetsLines: targetsLines, mealDayCheck: mealDayCheck,

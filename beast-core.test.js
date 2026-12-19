@@ -4121,3 +4121,29 @@ test('target: no weight to add, a hold, a long break, and the lifts it stays out
   assert.strictEqual(C.liftTarget(liftItem('Slant board squats', '8 to 15 reps'), did(20, 15, 15), on), null, 'fitted to the client');
   assert.strictEqual(C.liftTarget(liftItem('Bench press', '8 to 15 reps', null, { byWeek: [{ week: 1, text: 'Deload: 80 lbs' }] }), did(100, 15, 15), on), null, 'the trainer\u2019s own words lead');
 });
+
+/* ── one exercise's progress (2.57.0) ─────────────────────────────────── */
+test('progress: oldest first, a PR is a day that beat every day before it, and a blank weight is left off the line', () => {
+  const it = liftItem('Cable row', '12 to 20 reps'), day = (date, w, r) => ({ date, values: w === null ? { sets: 2, reps: r } : { sets: 2, reps: r, weight: w } });
+  const p = C.liftProgress(it, [day('2026-03-29', 80, 12), day('2026-03-22', 85, 12), day('2026-03-15', null, 20), day('2026-03-08', 80, 14), day('2026-03-01', 80, 12)]);
+  assert.strictEqual(p.unit, 'lbs');
+  assert.deepStrictEqual(p.rows.map(r => r.value), [80, 80, null, 85, 80]);
+  assert.deepStrictEqual(p.rows.map(r => r.pr), [false, true, false, true, false]);
+  assert.strictEqual(p.best.date, '2026-03-22');
+  assert.strictEqual(p.first.date, '2026-03-01');
+  const pull = C.liftProgress(liftItem('Assisted pull-up', '12 to 20 reps'), [day('2026-03-15', null, 12), day('2026-03-08', 40, 12), day('2026-03-01', 50, 12)]);
+  assert.deepStrictEqual(pull.rows.map(r => [r.value, r.pr]), [[50, false], [40, true], [0, true]], 'less help is better, and none is best');
+  assert.strictEqual(C.liftProgress(liftItem('Push-ups', '8 to 15 reps', 'sets_reps'), [day('2026-03-01', null, 12)]).unit, 'reps');
+  const plank = C.liftProgress(liftItem('Side plank', '20 to 30 seconds', 'sets_duration'), [{ date: '2026-03-01', values: { sets: 2, minutes: 1, seconds: 5 } }]);
+  assert.deepStrictEqual([plank.unit, plank.rows[0].value], ['seconds', 65]);
+  assert.strictEqual(C.liftProgress(it, []), null);
+});
+test('progress: the chart scale is round numbers that hold every value', () => {
+  assert.deepStrictEqual(C.chartTicks([60, 60]), [55, 60, 65]);
+  for (const v of [[50, 85], [12, 13], [100, 315], [2.5, 7.5], [0, 50], [1, 1], [30, 31, 65]]) {
+    const t = C.chartTicks(v);
+    assert.ok(t.length >= 2 && t.length <= 5, v + ' -> ' + t);
+    assert.ok(t[0] <= Math.min(...v) && t[t.length - 1] >= Math.max(...v), v + ' -> ' + t);
+    assert.ok(t[0] >= 0);
+  }
+});

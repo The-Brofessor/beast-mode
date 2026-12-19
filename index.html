@@ -748,6 +748,31 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .wah span { font-size: 15px; font-weight: 600; color: var(--acc-ink); text-align: right; }
 .wrow { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 15px; }
 .wrow em { font-style: normal; color: var(--text2); text-align: right; }
+/* A lift's card opens its progress page. */
+button.wlift { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; color: var(--text); }
+button.wlift > svg { width: 22px; height: 22px; flex: none; color: var(--text2); }
+button.wlift .wl { flex: 1; min-width: 0; }
+button.wlift .wbest em { color: var(--acc-ink); font-weight: 600; }
+/* One exercise's progress. The chart keeps the dark panel of the rest clock
+   in both themes, so the line is the same electric colour on each. */
+.wo.lift { z-index: 56; }
+.macros.liftsq { grid-template-columns: repeat(3, 1fr); margin: 16px 0 14px; }
+.macros.liftsq b { font-size: 28px; }
+.liftchart { background: #14181D; color: #F4F5F7; border: 1px solid #2A3038; border-radius: 20px; padding: 16px 14px 12px; margin-bottom: 14px; }
+.liftchart h2 { font-size: 15px; font-weight: 600; color: #C3CAD4; margin: 0 2px; }
+.liftchart p { font-size: 15px; line-height: 1.4; color: #C3CAD4; margin: 4px 2px 0; }
+.liftchart .say { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 6px 2px 8px; }
+.liftchart .say b { font: 700 28px/1.05 var(--display); }
+.liftchart .say span { font-size: 15px; color: #C3CAD4; white-space: nowrap; }
+.liftchart svg { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.liftchart text { fill: #C3CAD4; font: 500 13px Inter, sans-serif; font-variant-numeric: tabular-nums; }
+.liftchart .g { stroke: #2A3038; stroke-width: 1; }
+.liftchart .at { stroke: #6B7480; stroke-width: 1; }
+.liftchart .l { fill: none; stroke: var(--acc); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.liftchart .p { fill: var(--acc); stroke: #14181D; stroke-width: 2; }
+.liftchart .now { fill: var(--acc); stroke: #F4F5F7; stroke-width: 2.5; }
+.liftchart i, .liftall i { font-style: normal; font-size: 13px; font-weight: 800; color: var(--on-acc); background: var(--acc); border-radius: 6px; padding: 2px 7px; margin-left: 8px; }
+.liftall .wrow:first-child { border-top: 0; }
 
 /* A 44px hit area around a 30px circle: easy to tap, same look. */
 /* ── goals ─────────────────────────────────────────────────────────────── */
@@ -1084,6 +1109,29 @@ nav button.navpop > :first-child { animation: navpop .42s ease-out; }
 :where(button:not(:disabled), [role="button"], a[onclick], summary) { transition: transform .12s ease-out; -webkit-tap-highlight-color: transparent; }
 :where(a[onclick]) { display: inline-block; }
 :where(button:not(:disabled), [role="button"], a[onclick], summary):active { transform: scale(var(--press, .94)); }
+/* The same give for links and for the boxes a client fills in (2.57.0). A
+   link inside a line of text cannot scale, so it dims. */
+:where(a[href]):active { opacity: .6; }
+:where(a[href], input, select, textarea) { transition: transform .12s ease-out; -webkit-tap-highlight-color: transparent; }
+:where(a[href], input, select, textarea):active { transform: scale(var(--press, .94)); }
+:where(a[href], input, select, textarea).spring { animation: btnspring .32s ease-out; }
+/* The workout and progress pages move as the tabs do: a page slides in, a
+   logged set lands, a changed number bumps, the rest clock rises. */
+.wo.in { animation: woin .3s cubic-bezier(.2,.9,.3,1); }
+@keyframes woin { from { opacity: 0; transform: translateY(40px); } }
+.wobody.tabin { animation: tabin .32s ease-out; }
+.woset.hit { animation: rowhit .8s ease-out; }
+.woset.hit .c { animation: tickpop .55s ease-out; }
+.wostep .v.bump { animation: numbump .22s ease-out; }
+@keyframes numbump { 40% { transform: scale(1.14); } }
+.worest.in { animation: restin .34s cubic-bezier(.2,1.2,.4,1); }
+@keyframes restin { from { opacity: 0; transform: translateY(30px); } }
+.wobest.hit, .wotarget.hit { animation: bestin .45s cubic-bezier(.2,1.3,.4,1) both; }
+@keyframes bestin { from { opacity: 0; transform: scale(.85); } }
+.woerr { animation: woshake .32s ease-out; }
+@keyframes woshake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+.liftchart .now { transform-box: fill-box; transform-origin: center; animation: nowpop .25s ease-out; }
+@keyframes nowpop { 0% { transform: scale(.5); } 60% { transform: scale(1.35); } }
 @keyframes btnspring { 0% { transform: scale(var(--press, .94)); } 55% { transform: scale(var(--bulge, 1.05)); } 100% { transform: scale(1); } }
 :where(button, [role="button"], a[onclick], summary).spring { animation: btnspring .32s ease-out; }
 /* Rewards (2.52.0): every point earned floats up from its tick, a bonus
@@ -1122,6 +1170,9 @@ nav button.navpop > :first-child { animation: navpop .42s ease-out; }
 @keyframes reachpulse { 50% { box-shadow: 0 0 0 5px var(--acc-soft); } }
 @media (prefers-reduced-motion: reduce) {
   .rankline .reach { animation: none; }
+  .wo.in, .wobody.tabin, .woset.hit, .woset.hit .c, .wostep .v.bump, .worest.in, .wobest.hit, .wotarget.hit, .woerr, .liftchart .now,
+  :where(a[href], input, select, textarea).spring { animation: none; }
+  :where(a[href], input, select, textarea):active { transform: none; }
   :where(button:not(:disabled), [role="button"], a[onclick], summary):active { transform: none; }
   :where(button, [role="button"], a[onclick], summary).spring,
   .irow.hit, .fpick.hit, .summary b.num.bump,
@@ -1570,7 +1621,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.56.0';
+var BUILT_AGAINST = '2.57.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -3802,9 +3853,23 @@ var Sound = (function () {
     level.connect(out);
     growlChest(c, level, t);
   }
-  function play(fn) { var c = ac(); if (c) { try { fn(c, c.destination, c.currentTime); } catch (e) {} } }
+  /* A press on the workout and progress pages (Chris, 2026-12-18: "make sure
+     the haptics, animation, and sound works on every button"): a short soft
+     click, rising for more and falling for less. Every page has it. Quieter than the pop, which
+     stays the sound of something done. */
+  function tapInto(c, out, t, way) {
+    var f = way === 'up' ? [620, 930] : way === 'down' ? [780, 520] : way === 'day' ? [1250, 1100] : [700, 560];
+    note(c, out, f[0], f[1], t, way === 'day' ? 0.03 : 0.05, 'triangle', way === 'day' ? 0.1 : 0.16);
+  }
+  var plays = 0;
+  function play(fn) { plays++; var c = ac(); if (c) { try { fn(c, c.destination, c.currentTime); } catch (e) {} } }
   return {
     pop: function () { play(popInto); },
+    tap: function (way) { play(function (c, out, t) { tapInto(c, out, t, way); }); },
+    // How many sounds so far, so a press can tell whether its own work made
+    // one; and the sound switched on while the finger's tap still allows it.
+    plays: function () { return plays; },
+    wake: function () { ac(); },
     chime: function () { play(chimeInto); },
     growl: function () {
       var now = Date.now();
@@ -3824,7 +3889,7 @@ var Sound = (function () {
     rest: function (left) { play(function (c, out, t) { restBus = c.createGain(); restBus.connect(out); restInto(c, restBus, t + 0.02, left); }); },
     restStop: function () { if (restBus) { try { restBus.disconnect(); } catch (e) {} restBus = null; } },
     restInto: restInto, ringInto: ringInto,
-    slotInto: slotInto, popInto: popInto, chimeInto: chimeInto, growlInto: growlInto, levelUpInto: levelUpInto
+    slotInto: slotInto, popInto: popInto, tapInto: tapInto, chimeInto: chimeInto, growlInto: growlInto, levelUpInto: levelUpInto
   };
 })();
 function soundOn() { return readPrefs().sound !== 'off'; }
@@ -4039,10 +4104,34 @@ function showPerfectWeek() {
   confetti(110);
   setTimeout(function () { if (document.getElementById('rankup')) confetti(70); }, 900);
 }
+/* The same lift under every id it has had (2.57.0): on another day of the
+   week, or on an earlier plan and brought back. Its own id comes first. */
+function liftKin(it) {
+  var name = String(it.name || '').trim().toLowerCase(), ids = {};
+  return [it].concat(state.items, state.past || []).filter(function (x) {
+    if (!x || x.kind !== 'exercise' || ids[x.id] || String(x.name || '').trim().toLowerCase() !== name) return false;
+    ids[x.id] = true;
+    return true;
+  });
+}
+// Every day it was logged, newest first.
+function liftDays(it) {
+  var out = [];
+  liftKin(it).forEach(function (x) { out = out.concat(BeastCore.liftHistory(state.log, x, state.setLog)); });
+  return out.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+}
+// Last time: this item's own, which has this day's reps; a lift new to the
+// plan starts from the last time it was done at all.
+function lastFor(it, date) {
+  var own = BeastCore.lastSets(state.setLog, state.log, it.id, date);
+  if (own) return own;
+  return liftKin(it).slice(1).map(function (x) { return BeastCore.lastSets(state.setLog, state.log, x.id, date); }).filter(Boolean)
+    .sort(function (a, b) { return a.date < b.date ? 1 : -1; })[0] || null;
+}
 // A new best on a lift: the numbers saved beat every earlier day's.
 function liftBestBefore(it, date) {
   if (!it || it.kind !== 'exercise') return null;
-  return BeastCore.liftBest(BeastCore.liftHistory(state.log, it, state.setLog).filter(function (h) { return h.date !== date; }), BeastCore.isAssisted(it.name));
+  return BeastCore.liftBest(liftDays(it).filter(function (h) { return h.date !== date; }), BeastCore.isAssisted(it.name));
 }
 // The day's numbers when they beat `before`, the best day until then.
 function newBestOn(it, date, before) {
@@ -4483,6 +4572,7 @@ function resetAll() {
 }
 
 function go(t) {
+  closeLift();
   if (wo) closeWorkout();   // a tab opened from anywhere else is not left under the workout
   var changed = tab !== t;
   if (t === 'profile' && changed) profileFrom = tab;
@@ -4543,7 +4633,19 @@ var ARROW_R = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" strok
 // screen, so once the tap's own work is done this finds the button again,
 // the same one or its redrawn twin (same onclick and words), and springs it.
 // A button already running its own animation (a tick, a tab) keeps that one.
-var PRESSABLE = 'button, [role="button"], a[onclick], summary';
+// Links and the boxes a client fills in answer a press like everything else
+// (2.57.0; Chris, 2026-12-18: "Add it to the rest of the app"). A file box is
+// opened by a button, which has already answered.
+var PRESSABLE = 'button, [role="button"], a[onclick], summary, a[href], input:not([type="file"]), select, textarea';
+// Every press clicks, unless what it does makes a sound of its own.
+function pressSound(oc) {
+  if (!soundOn()) return;
+  Sound.wake();
+  var was = Sound.plays();
+  setTimeout(function () {   // after the press's own work: a set logged pops, and does not click as well
+    if (Sound.plays() === was) Sound.tap(/^(moreRest|addSet)\(|,1\)$/.test(oc || '') ? 'up' : /,-1\)$/.test(oc || '') ? 'down' : '');
+  }, 0);
+}
 function pressable(t) {
   var b = t && t.closest ? t.closest(PRESSABLE) : null;
   return b && !b.disabled ? b : null;
@@ -4556,21 +4658,35 @@ function pressSize(el) {
   el.style.setProperty('--press', (1 - give).toFixed(3));
   el.style.setProperty('--bulge', (1 + give / 2).toFixed(3));
 }
-document.addEventListener('pointerdown', function (e) { var b = pressable(e.target); if (b) pressSize(b); }, true);
+// A box already being typed in: a tap to move the cursor is not a press.
+var typingIn = null;
+function isTextBox(b) { return /^(TEXTAREA|INPUT)$/.test(b.tagName) && !/^(checkbox|radio|range|button|submit)$/.test(b.type || ''); }
+document.addEventListener('pointerdown', function (e) {
+  var b = pressable(e.target);
+  typingIn = b && b === document.activeElement && isTextBox(b) ? b : null;
+  if (b) pressSize(b);
+}, true);
+// A swipe that turns a page answers as its arrow would.
+function swipeFeel() { pressBuzzAt = Date.now(); buzz('light'); pressSound(''); }
 function pressSpring(e) {
   var b = pressable(e.target);
-  if (!b) return;
+  // A tap beside a sheet shuts it.
+  if (!b && e.target && e.target.classList && e.target.classList.contains('modal')) { swipeFeel(); return; }
+  if (!b || b === typingIn) return;
   // Every press buzzes lightly (Chris, 2026-12-14: "haptics and animation on
   // anything pressable"). This runs before the tap's own work, so a tick's
   // buzz is skipped and a bigger one (a bonus, a badge) still comes after.
   pressBuzzAt = Date.now();
   buzz('light');
-  var oc = b.getAttribute('onclick'), words = b.textContent;
+  var oc = b.getAttribute('onclick'), words = b.textContent, look = b.className;
+  pressSound(oc);
   setTimeout(function () {
     var el = b.isConnected ? b : null;
     if (!el && oc) {
       var twins = document.querySelectorAll('[onclick]');
       for (var i = 0; i < twins.length && !el; i++) if (twins[i].getAttribute('onclick') === oc && twins[i].textContent === words) el = twins[i];
+      // "Log set 1" comes back as "Log set 2": the same button, new words.
+      for (i = 0; i < twins.length && !el; i++) if (twins[i].getAttribute('onclick') === oc && twins[i].className === look) el = twins[i];
     }
     if (!el) return;
     var running = getComputedStyle(el).animationName;
@@ -4605,6 +4721,8 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     x0 = null;
     if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy) || !intake) return;
     if (dx < 0 && intake.step >= intakeSections().length - 1) return;
+    if (dx > 0 && !intake.step) return;
+    swipeFeel();
     intakeStep(dx < 0 ? 1 : -1);
   }, { passive: true });
 })();
@@ -4626,7 +4744,9 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
     x0 = null;
     if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    var was = weekAt;
     shiftWeek(dx < 0 ? 1 : -1);
+    if (weekAt !== was) swipeFeel();   // nothing to feel at the first or last week
   }, { passive: true });
 })();
 
@@ -10442,11 +10562,17 @@ function openWorkout(date, id) {
   wo = { date: date, id: at.id, draft: null, extra: {}, best: {}, err: '' };
   drawWorkout(true);
 }
+// A page under the one just shut, or the next exercise, slides in as a tab does.
+function slideIn(sel) {
+  var el = motionOK() && document.querySelector(sel);
+  if (el) { el.classList.remove('tabin'); void el.offsetWidth; el.classList.add('tabin'); }
+}
 function closeWorkout() {
   wo = null;
   var el = document.getElementById('workout');
   if (el) el.remove();
   render();
+  slideIn('#root > .wrap');
 }
 function goStep(id) {
   if (!wo) return;
@@ -10483,6 +10609,7 @@ function woNudge(key, by) {
   if (!wo || !wo.draft) return;
   var v = Number(wo.draft[key]) || 0, step = WO_STEP[key];
   // From 62.5 lbs a press lands on 65 or 60: the next step, not 67.5.
+  wo.bump = key;
   wo.draft[key] = Math.max(0, by > 0 ? Math.floor(v / step + 1e-9) * step + step : Math.ceil(v / step - 1e-9) * step - step);
   wo.err = '';
   drawWorkout();
@@ -10539,6 +10666,7 @@ function logSet() {
   sets[Math.min(d.n, sets.length + 1) - 1] = s;
   keepSets(it, wo.date, sets);
   wo.draft = null;
+  wo.hit = Math.min(d.n, sets.length);
   if (!was && sets.length >= plan.sets) tickStep(it, wo.date, BeastCore.setsValues(sets, BeastCore.isAssisted(it.name)));
   else { save(); cheer('tick'); }
   // Another set to go: the clock starts. A set put right later starts nothing.
@@ -10589,7 +10717,7 @@ function woOn() {
    notification calls it when the app is not on the screen. */
 function startRest(it, n) {
   endRest();
-  rest = { until: Date.now() + BeastCore.REST_SECONDS * 1000, total: BeastCore.REST_SECONDS, n: n, id: it.id, date: wo.date, timer: setInterval(restTick, 250) };
+  rest = { until: Date.now() + BeastCore.REST_SECONDS * 1000, total: BeastCore.REST_SECONDS, n: n, id: it.id, date: wo.date, fresh: true, timer: setInterval(restTick, 250) };
   restAlarm();
 }
 function restAlarm() {
@@ -10633,7 +10761,7 @@ function restArc(ms) { return (201 * Math.max(0, Math.min(1, ms / (rest.total * 
 function restHtml() {
   if (!rest || !wo || rest.id !== wo.id || rest.date !== wo.date) return '';
   var left = rest.until - Date.now();
-  return '<div class="worest" role="timer"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="32" fill="none" stroke="#2A3038" stroke-width="8"/>' +
+  return '<div class="worest' + (rest.fresh ? ' in' : '') + '" role="timer"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="32" fill="none" stroke="#2A3038" stroke-width="8"/>' +
     '<circle id="worestring" cx="38" cy="38" r="32" fill="none" stroke-linecap="round" stroke-dasharray="' + restArc(left) + '" transform="rotate(-90 38 38)"/></svg>' +
     '<div class="t"><b id="worestleft">' + restClock(left) + '</b><small>' + esc(WO_WORDING.then + rest.n) + '</small></div>' +
     '<button onclick="moreRest()">' + esc(WO_WORDING.more) + '</button><button onclick="skipRest()">' + esc(WO_WORDING.skipRest) + '</button></div>';
@@ -10645,7 +10773,7 @@ var MINUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-l
 function stepperHtml(key, unit, small, label) {
   var v = wo.draft[key], blank = v === '' || v === undefined;
   return '<div class="wostep"><button onclick="woNudge(\'' + key + '\',-1)" aria-label="Less ' + attr(label) + '">' + MINUS + '</button>' +
-    '<label><span class="v"><input type="text" inputmode="' + (key === 'weight' ? 'decimal' : 'numeric') + '"' + (blank ? ' class="blank"' : '') + ' aria-label="' + attr(label) + '" value="' + attr(blank ? '' : v) + '" style="width:' + woWidth(blank ? '' : v) + '"' +
+    '<label><span class="v' + (wo.bump === key ? ' bump' : '') + '"><input type="text" inputmode="' + (key === 'weight' ? 'decimal' : 'numeric') + '"' + (blank ? ' class="blank"' : '') + ' aria-label="' + attr(label) + '" value="' + attr(blank ? '' : v) + '" style="width:' + woWidth(blank ? '' : v) + '"' +
       ' onfocus="this.select()" oninput="this.style.width=woWidth(this.value);woType(\'' + key + '\',this.value)"><i>' + unit + '</i></span>' +
       '<small>' + esc(small) + '</small></label>' +
     '<button onclick="woNudge(\'' + key + '\',1)" aria-label="More ' + attr(label) + '">' + icon('plus') + '</button></div>';
@@ -10678,7 +10806,7 @@ function targetHtml(label, t) { return '<div class="wotarget"><small>' + esc(lab
 // The trainer's own words for this week of the block, where a lift has them.
 function weekWords(it, date) { return BeastCore.weekTextOn(it, date, state.profile && state.profile.startDate); }
 function liftStepHtml(it, plan) {
-  var W = WO_WORDING, sets = setsFor(it.id, wo.date), last = BeastCore.lastSets(state.setLog, state.log, it.id, wo.date);
+  var W = WO_WORDING, sets = setsFor(it.id, wo.date), last = lastFor(it, wo.date);
   var total = woTotal(it, plan, sets), done = BeastCore.isDone(state.log, it.id, wo.date);
   var aim = BeastCore.liftTarget(it, last, wo.date);
   if (!wo.draft && sets.length < total) wo.draft = draftFor(it, sets.length + 1, sets, last, plan, aim);
@@ -10705,7 +10833,7 @@ function liftStepHtml(it, plan) {
         (d.editing ? '<div class="wopills"><button class="logbtn" onclick="removeSet()">' + esc(W.remove) + '</button><button class="logbtn" onclick="cancelEdit()">' + esc(W.cancel) + '</button></div>' : '') + '</div>';
     } else if (s) {
       var gain = BeastCore.setGain(s, last && last.sets[n - 1], BeastCore.isAssisted(it.name));
-      html += '<button class="woset d" onclick="editSet(' + n + ')" aria-label="' + attr('Change set ' + n + ', ' + BeastCore.setLine(s)) + '"><span class="c">' + icon('check') + '</span><span class="w"><b>' + esc(BeastCore.setLine(s)) + '</b>' +
+      html += '<button class="woset d' + (wo.hit === n ? ' hit' : '') + '" onclick="editSet(' + n + ')" aria-label="' + attr('Change set ' + n + ', ' + BeastCore.setLine(s)) + '"><span class="c">' + icon('check') + '</span><span class="w"><b>' + esc(BeastCore.setLine(s)) + '</b>' +
         (lastLine(n) ? '<small>' + esc(lastLine(n)) + '</small>' : '') + '</span>' + (gain ? '<em>' + esc(gain) + '</em>' : '') + '</button>';
     } else {
       html += '<div class="woset"><span class="c">' + n + '</span><span class="w"><b>' + esc(W.set(n)) + '</b>' + (lastLine(n) ? '<small>' + esc(lastLine(n)) + '</small>' : '') + '</span></div>';
@@ -10713,9 +10841,10 @@ function liftStepHtml(it, plan) {
   }
   var pills = total < BeastCore.MAX_DAY_SETS && !(d && d.editing) ? '<button class="logbtn" onclick="addSet()">' + esc(W.add) + '</button>' : '';
   if (!done && nextStep()) pills += '<button class="logbtn" onclick="woOn()">' + esc(W.skip) + '</button>';
+  if (!(d && d.editing) && liftDays(it).length) pills += '<button class="logbtn" onclick="openLift(\'' + attr(it.id) + '\')">' + esc(LIFT_WORDING.open) + '</button>';
   html += '<div class="wopills">' + pills + '</div>';
   var before = bestBefore(it, wo.date), mine = done && !(d && d.editing) ? newBestOn(it, wo.date, before) : null;
-  if (mine) html += '<div class="wobest"><b>' + esc(W.best) + '</b><span>' + esc(bestLine(it, mine)) + '<br>' + esc(W.before + bestLine(it, before)) + '</span></div>';
+  if (mine) html += '<div class="wobest' + (wo.hit ? ' hit' : '') + '"><b>' + esc(W.best) + '</b><span>' + esc(bestLine(it, mine)) + '<br>' + esc(W.before + bestLine(it, before)) + '</span></div>';
   // Done, with every set at the top: what that earned.
   var up = done && !(d && d.editing) ? BeastCore.liftTarget(it, { date: wo.date, sets: sets }, wo.date) : null;
   if (up && up.kind === 'up') html += targetHtml(W.nextTime, { head: targetWords(it, plan, last, up, wo.date).head });
@@ -10744,11 +10873,11 @@ function drawWorkout(top) {
         (vurl ? '<a class="songbtn" target="_blank" rel="noopener" href="' + attr(vurl) + '" aria-label="Watch how to do ' + attr(it.name) + '">Watch</a>' : '') + '</div>' +
       body + (!plan && !done && next ? '<div class="wopills"><button class="logbtn" onclick="woOn()">' + esc(W.skip) + '</button></div>' : '') + '</div>' +
     '<div class="wofoot"><div id="worestbox">' + restHtml() + '</div>' + foot + '</div>';
-  var box = document.getElementById('workout');
+  var box = document.getElementById('workout'), fresh = !box;
   if (!box) {
     box = document.createElement('div');
     box.id = 'workout';
-    box.className = 'wo';
+    box.className = 'wo in';
     box.setAttribute('role', 'dialog');
     document.body.appendChild(box);
   }
@@ -10757,6 +10886,10 @@ function drawWorkout(top) {
   box.setAttribute('aria-label', it.name);
   var now = box.querySelector('.wobody');
   if (now) now.scrollTop = y;
+  if (!fresh && wo.drawn !== wo.id) slideIn('#workout .wobody');
+  // Each of these plays once, not on every redraw.
+  wo.drawn = wo.id; wo.hit = 0; wo.bump = '';
+  if (rest) rest.fresh = false;
 }
 
 var WORKOUT_WORDING = {
@@ -10783,6 +10916,131 @@ function liftLine(it, values) {
 // A day's best, and all of it: set by set where the sets were written down.
 function bestLine(it, h) { return h.sets && h.sets.length ? BeastCore.setLine(BeastCore.bestSet(h.sets, BeastCore.isAssisted(it.name))) : liftLine(it, h.values); }
 function dayLine(it, h) { return h.sets && h.sets.length ? h.sets.map(BeastCore.setLine).join(', ') : liftLine(it, h.values); }
+
+/* ── one exercise's progress (2.57.0) ──────────────────────────────────────
+   Chris, 2026-12-18: "I want to make the exercise tracking much more robust."
+   Its best, where it started, a line of the days between, what comes next,
+   and every session. The page sits over the tab or the workout it was opened
+   from, and the back arrow returns there. DRAFT wording. */
+var LIFT_WORDING = {
+  open: 'See progress', title: 'Progress', back: 'Back',
+  best: 'Best', started: 'Started at', sessions: 'Sessions', since: function (d) { return 'since ' + d; },
+  next: 'Next time',
+  chart: { lbs: 'Your best set each day, in lbs', reps: 'Your most reps each day', seconds: 'Your longest hold each day, in seconds', min: 'Your time each day, in minutes' },
+  less: 'This is the help you used, so lower is better.',
+  one: 'Log this one more time and your line starts here.',
+  all: 'Every session', pr: 'PR'
+};
+var liftOpen = null;     // { id, at: the session picked on the line }
+function liftItem(id) { return findItem(id) || (state.past || []).filter(function (x) { return x.id === id; })[0] || null; }
+function openLift(id) {
+  if (!liftItem(id)) return;
+  liftOpen = { id: id, at: null };
+  drawLift();
+}
+function closeLift() {
+  liftOpen = null;
+  var el = document.getElementById('liftpage');
+  if (!el) return;
+  el.remove();
+  slideIn(wo ? '#workout .wobody' : '#root > .wrap');
+}
+// "Dec 11", with the year once it is not this one.
+function dayName(d) {
+  var o = { month: 'short', day: 'numeric' };
+  if (d.slice(0, 4) !== BeastCore.todayLocal().slice(0, 4)) o.year = 'numeric';
+  return BeastCore.localToDate(d).toLocaleDateString(undefined, o);
+}
+function liftPoints(p) { return p.rows.filter(function (r) { return r.value !== null; }); }
+var LIFT_BOX = { w: 360, h: 190, left: 40, right: 14, top: 14, bottom: 26 };
+function liftX(pts, i) {
+  var B = LIFT_BOX, span = BeastCore.daysBetween(pts[0].date, pts[pts.length - 1].date) || 1;
+  return B.left + 8 + (B.w - B.left - B.right - 8) * BeastCore.daysBetween(pts[0].date, pts[i].date) / span;
+}
+// The line: days along the bottom as far apart as they were, so a break shows.
+function liftChart(it, p, pts, at) {
+  var B = LIFT_BOX, ticks = BeastCore.chartTicks(pts.map(function (r) { return r.value; })), lo = ticks[0], hi = ticks[ticks.length - 1];
+  var y = function (v) { return B.top + (B.h - B.top - B.bottom) * (1 - (v - lo) / (hi - lo)); };
+  var xy = pts.map(function (r, i) { return [liftX(pts, i).toFixed(1), y(r.value).toFixed(1)]; });
+  var first = pts[0], last = pts[pts.length - 1];
+  return '<svg viewBox="0 0 ' + B.w + ' ' + B.h + '" role="img" aria-label="' + attr(it.name + ', ' + first.value + ' ' + p.unit + ' on ' + dayName(first.date) + ' to ' + last.value + ' ' + p.unit + ' on ' + dayName(last.date)) + '"' +
+      ' onpointerdown="liftPick(event)" onpointermove="liftPick(event)">' +
+    ticks.map(function (t) {
+      return '<line class="g" x1="' + B.left + '" x2="' + (B.w - B.right) + '" y1="' + y(t).toFixed(1) + '" y2="' + y(t).toFixed(1) + '"/>' +
+        '<text x="' + (B.left - 8) + '" y="' + (y(t) + 4.5).toFixed(1) + '" text-anchor="end">' + t + '</text>';
+    }).join('') +
+    '<text x="' + (B.left + 2) + '" y="' + (B.h - 5) + '">' + esc(dayName(first.date)) + '</text>' +
+    '<text x="' + (B.w - B.right + 6) + '" y="' + (B.h - 5) + '" text-anchor="end">' + esc(dayName(last.date)) + '</text>' +
+    '<line class="at" x1="' + xy[at][0] + '" x2="' + xy[at][0] + '" y1="' + B.top + '" y2="' + (B.h - B.bottom) + '"/>' +
+    '<path class="l" d="M' + xy.map(function (a) { return a.join(' '); }).join('L') + '"/>' +
+    (pts.length <= 24 ? xy.map(function (a) { return '<circle class="p" cx="' + a[0] + '" cy="' + a[1] + '" r="4"/>'; }).join('') : '') +
+    '<circle class="now" cx="' + xy[at][0] + '" cy="' + xy[at][1] + '" r="7"/></svg>';
+}
+// A finger on the chart picks the nearest day; nobody has to hit a dot.
+function liftPick(ev) {
+  if (!liftOpen) return;
+  var it = liftItem(liftOpen.id), p = it && BeastCore.liftProgress(it, liftDays(it)), pts = p && liftPoints(p);
+  var box = ev.currentTarget.getBoundingClientRect();
+  if (!pts || pts.length < 2 || !box.width) return;
+  var x = (ev.clientX - box.left) / box.width * LIFT_BOX.w, best = 0;
+  pts.forEach(function (r, i) { if (Math.abs(liftX(pts, i) - x) < Math.abs(liftX(pts, best) - x)) best = i; });
+  if (best === liftAt(pts) && ev.type !== 'pointerdown') return;
+  // Each day the finger reaches is felt and heard.
+  buzz('light');
+  if (soundOn()) Sound.tap('day');
+  liftOpen.at = best;
+  // Only the marks move: redrawing the chart would drop the finger.
+  var svg = ev.currentTarget, tmp = document.createElement('div');
+  tmp.innerHTML = liftChart(it, p, pts, best);
+  svg.innerHTML = tmp.firstChild.innerHTML;
+  var say = document.getElementById('liftsay');
+  if (say) say.innerHTML = liftSay(it, pts[best]);
+}
+function liftAt(pts) { return liftOpen.at === null || liftOpen.at >= pts.length ? pts.length - 1 : liftOpen.at; }
+function liftSay(it, r) { return '<b>' + esc(bestLine(it, r.h)) + '</b><span>' + esc(shortDate(r.date)) + (r.pr ? '<i>' + esc(LIFT_WORDING.pr) + '</i>' : '') + '</span>'; }
+// "65 lbs" over "12 reps"; a best with no weight is one number.
+function liftSquare(it, h, label) {
+  var a = bestLine(it, h).split(' × ');
+  // An old "2 × 10 at 60 lb" is the same numbers in the other order.
+  if (h.values.weight > 0) a = [h.values.weight + ' lb' + (h.values.weight === 1 ? '' : 's'), h.values.reps ? h.values.reps + ' reps' : ''];
+  else if (!(h.sets && h.sets.length)) a = [a.join(' × '), ''];
+  var n = /^([\d.]+) (.+)$/.exec(a[0]);
+  return '<div><b>' + (n ? esc(n[1]) + '<i> ' + esc(n[2]) + '</i>' : esc(a[0])) + '</b><span>' + esc(label) + '</span><small>' + (a[1] ? esc(a[1]) : '&nbsp;') + '</small></div>';
+}
+function drawLift() {
+  var it = liftOpen && liftItem(liftOpen.id), W = LIFT_WORDING;
+  var p = it && BeastCore.liftProgress(it, liftDays(it));
+  if (!p) { closeLift(); return; }
+  var pts = liftPoints(p), at = liftAt(pts), today = BeastCore.todayLocal();
+  var html = '<div class="wohead"><div class="wotop"><button class="woback" onclick="closeLift()" aria-label="' + attr(W.back) + '">' + icon('prev') + '</button><b>' + esc(W.title) + '</b></div></div>' +
+    '<div class="wobody"><h1>' + esc(it.name) + '</h1>' +
+    '<div class="macros liftsq">' + (p.best ? liftSquare(it, p.best, W.best) : '') + liftSquare(it, p.first, W.started) +
+      '<div><b>' + p.rows.length + '</b><span>' + esc(W.sessions) + '</span><small>' + esc(W.since(dayName(p.rows[0].date))) + '</small></div></div>';
+  if (p.unit) {
+    html += '<div class="liftchart"><h2>' + esc(W.chart[p.unit]) + '</h2>' + (p.less && p.unit === 'lbs' ? '<p>' + esc(W.less) + '</p>' : '') +
+      (pts.length > 1 ? '<div class="say" id="liftsay" aria-live="polite">' + liftSay(it, pts[at]) + '</div>' + liftChart(it, p, pts, at) : '<p>' + esc(W.one) + '</p>') + '</div>';
+  }
+  // What comes next, for a lift still on the plan.
+  var plan = state.items.indexOf(it) !== -1 && BeastCore.setPlan(it), last = plan && lastFor(it, BeastCore.addDays(today, 1));
+  var aim = last && BeastCore.liftTarget(it, last, today);
+  if (aim && aim.kind !== 'again') {
+    var say = targetWords(it, plan, last, aim, today);
+    html += targetHtml(W.next, aim.kind === 'reps' ? say : { head: say.head });
+  }
+  html += '<h2 class="wsec">' + esc(W.all) + '</h2><div class="card liftall">' + p.rows.slice().reverse().map(function (r) {
+    return '<div class="wrow"><span>' + esc(shortDate(r.date)) + (r.pr ? '<i>' + esc(W.pr) + '</i>' : '') + '</span><em>' + esc(dayLine(it, r.h)) + '</em></div>';
+  }).join('') + '</div></div>';
+  var box = document.getElementById('liftpage');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'liftpage';
+    box.className = 'wo lift in';
+    box.setAttribute('role', 'dialog');
+    document.body.appendChild(box);
+  }
+  box.setAttribute('aria-label', it.name + ', ' + W.title);
+  box.innerHTML = html;
+}
 
 function workoutTab() {
   var today = BeastCore.todayLocal();
@@ -10832,18 +11090,24 @@ function workoutTab() {
       }).join('') + '</div>';
   }).join('') : '<p class="imeta">' + esc(WORKOUT_WORDING.noAhead) + '</p>';
 
-  // Your lifts: each exercise with numbers saved, its best and its last three.
-  var lifts = state.items.filter(function (it) { return it.kind === 'exercise'; }).map(function (it) {
-    return { it: it, h: BeastCore.liftHistory(state.log, it, state.setLog) };
+  // Your lifts: each exercise with numbers saved, its best and its last time.
+  // A tap opens its progress page. One card a lift, whatever days or plans it
+  // has been on, and one the plan has dropped keeps its card.
+  var seenLift = {};
+  var lifts = state.items.concat(state.past || []).filter(function (it) {
+    var k = String(it.name || '').trim().toLowerCase();
+    if (it.kind !== 'exercise' || seenLift[k]) return false;
+    return (seenLift[k] = true);
+  }).map(function (it) {
+    return { it: it, h: liftDays(it) };
   }).filter(function (x) { return x.h.length; }).sort(function (a, b) { return a.h[0].date < b.h[0].date ? 1 : -1; });
   html += '<h2 class="wsec">' + esc(WORKOUT_WORDING.history) + '</h2>';
   html += lifts.length ? lifts.map(function (x) {
     var best = BeastCore.liftBest(x.h, BeastCore.isAssisted(x.it.name));
-    return '<div class="card wlift"><div class="wah"><b>' + esc(x.it.name) + '</b>' +
-      (best ? '<span class="wbest">' + esc(WORKOUT_WORDING.best + ': ' + bestLine(x.it, best)) + '</span>' : '') + '</div>' +
-      x.h.slice(0, 3).map(function (h) {
-        return '<div class="wrow"><span>' + esc(shortDate(h.date)) + '</span><em>' + esc(dayLine(x.it, h) + (h.asPlanned ? ', ' + WORKOUT_WORDING.asPlanned : '')) + '</em></div>';
-      }).join('') + '</div>';
+    var h = x.h[0];
+    return '<button class="card wlift" onclick="openLift(\'' + attr(x.it.id) + '\')"><span class="wl"><span class="wah"><b>' + esc(x.it.name) + '</b></span>' +
+      (best ? '<span class="wrow wbest"><span>' + esc(WORKOUT_WORDING.best) + ': </span><em>' + esc(bestLine(x.it, best)) + '</em></span>' : '') +
+      '<span class="wrow"><span>' + esc(shortDate(h.date)) + '</span><em>' + esc(dayLine(x.it, h) + (h.asPlanned ? ', ' + WORKOUT_WORDING.asPlanned : '')) + '</em></span></span>' + icon('next') + '</button>';
   }).join('') : '<p class="imeta">' + esc(WORKOUT_WORDING.noHistory) + '</p>';
   return html;
 }

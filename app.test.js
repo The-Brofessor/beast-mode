@@ -4565,7 +4565,7 @@ test('every button gives under a finger and springs back, even when the press re
   assert.match(fn, /getAttribute\('onclick'\) === oc && twins\[i\]\.textContent === words/, 'a redrawn button (water, say) is found again by its onclick and words');
   assert.match(HTML, /document\.addEventListener\('click', pressSpring, true\);/, 'listens before the tap redraws the screen');
   // "More from the label" is a summary; it presses and buzzes like a button.
-  assert.ok(HTML.includes("var PRESSABLE = 'button, [role=\"button\"], a[onclick], summary';"));
+  assert.ok(HTML.includes("var PRESSABLE = 'button, [role=\"button\"], a[onclick], summary, a[href], input:not([type=\"file\"]), select, textarea';"));
   assert.ok(HTML.includes('<details class="morefields"><summary>'));
 });
 // Chris, 2026-12-13: "When you click on the score it needs to give your weekly
@@ -5136,4 +5136,76 @@ test('target: a first time finds a weight, an assisted lift counts down, and the
   A.goStep('up1');
   assert.match(text(A.T.overlay()), /Deload: 50 lbs today/);
   assert.doesNotMatch(text(A.T.overlay()), /Today’s target/);
+});
+
+/* ── one exercise's progress (2.57.0) ──────────────────────────────────── */
+const liftPage = A => { const el = A.T.run("document.getElementById('liftpage')"); return el ? text(el.innerHTML) : ''; };
+test('progress: a lift\'s card opens its page: best, start, sessions, what is next, and every day', async () => {
+  const A = await upper(), C = A.BeastCore;
+  A.state.setLog = {};
+  [[21, 50, 12], [14, 55, 10], [9, 60, 15]].forEach(([ago, w, r]) => {
+    const d = C.addDays(TODAY, -ago), sets = [{ reps: r, weight: w }, { reps: r, weight: w }];
+    A.state.setLog[C.logKey('up1', d)] = sets;
+    A.state.log[C.logKey('up1', d)] = { done: true, completedAt: d + 'T12:00:00Z', values: C.setsValues(sets) };
+  });
+  delete A.state.log[C.logKey('up1', C.addDays(TODAY, -7))];
+  assert.match(A.workoutTab(), /onclick="openLift\('up1'\)"/);
+  A.openLift('up1');
+  const seen = liftPage(A);
+  assert.match(seen, /60 lbs Best 15 reps 50 lbs Started at 12 reps 3 Sessions since/);
+  assert.match(seen, /Your best set each day, in lbs 60 lbs × 15 reps/, 'the line opens on the last session');
+  assert.match(seen, /Next time Go up to 65 lbs/);
+  assert.match(seen, /Every session .*60 lbs × 15 reps, 60 lbs × 15 reps .*50 lbs × 12 reps, 50 lbs × 12 reps/);
+  A.go('today');
+  assert.strictEqual(A.T.run("document.getElementById('liftpage')"), null, 'another tab shuts it');
+});
+test('progress: a lift dropped from the plan keeps its record, and one brought back starts from its last time', async () => {
+  const A = await upper(), C = A.BeastCore;
+  const old = A.findItem('up1');
+  A.state.past = C.normalizePast([Object.assign({}, old, { endedAt: TODAY })]);
+  A.state.items = A.state.items.filter(i => i.id !== 'up1');
+  assert.match(text(A.workoutTab()), /Your lifts Dumbbell bench press/);
+  A.openLift('up1');
+  assert.match(liftPage(A), /60 lb/);
+  assert.doesNotMatch(liftPage(A), /Next time/, 'it is not on the plan');
+  A.closeLift();
+  A.state.items.push(C.normalizeItem(Object.assign({}, old, { id: 'back1', addedAt: TODAY })));
+  assert.strictEqual((text(A.workoutTab()).split('Your lifts')[1].match(/Dumbbell bench press/g) || []).length, 1, 'one card, not two');
+  A.openWorkout(TODAY, 'back1');
+  assert.match(text(A.T.overlay()), /Last time: 60 lbs × 10 reps/);
+});
+
+// Chris, 2026-12-18: "Go through all of the new pages and make sure the
+// haptics, animation, and sound works on every button and item you can press."
+// Then: "Add it to the rest of the app".
+test('press: every press clicks, once, and not over a sound the press makes itself', async () => {
+  const A = await open('mid');
+  const r = JSON.parse(A.T.run(`(function () {
+    var heard = [], n = 0, late = [], real = setTimeout;
+    Sound.wake = function () {}; Sound.plays = function () { return n; };
+    Sound.tap = function (way) { n++; heard.push(way || 'tap'); };
+    setTimeout = function (f) { late.push(f); };
+    var press = function (oc, work) {
+      heard.length = 0; late = [];
+      pressSound(oc);
+      if (work) work();
+      late.forEach(function (f) { f(); });
+      return heard.join();
+    };
+    var out = { skip: press('woOn()'), more: press("woNudge('weight',1)"), less: press("woNudge('weight',-1)"), add: press('addSet()'),
+      log: press('logSet()', function () { n++; }), box: press(null) };
+    setPref('sound', 'off');
+    out.off = press('woOn()');
+    setTimeout = real;
+    return JSON.stringify(out);
+  })()`));
+  assert.deepStrictEqual(r, { skip: 'tap', more: 'up', less: 'down', add: 'up', log: '', box: 'tap', off: '' });
+});
+test('press: links, number boxes and the chart answer a press as buttons do, and nothing moves with Reduce Motion', () => {
+  assert.match(HTML, /var PRESSABLE = '[^\n]*a\[href\], input[^\n]*select, textarea/, 'links and boxes buzz and spring');
+  assert.match(HTML, /onpointerdown="liftPick\(event\)"/);
+  const pick = HTML.slice(HTML.indexOf('function liftPick('), HTML.indexOf('function liftAt('));
+  assert.match(pick, /buzz\('light'\);\s+if \(soundOn\(\)\) Sound\.tap\('day'\)/, 'each day on the chart is felt and heard');
+  const still = HTML.slice(HTML.indexOf('@media (prefers-reduced-motion: reduce) {\n  .rankline') === -1 ? HTML.indexOf('.rankline .reach { animation: none; }') : HTML.indexOf('@media (prefers-reduced-motion: reduce) {\n  .rankline')).slice(0, 900);
+  for (const c of ['.wo.in', '.wobody.tabin', '.woset.hit', '.worest.in', '.woerr', '.liftchart .now', '.wostep .v.bump']) assert.ok(still.includes(c), c);
 });
