@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.57.0: Progress on every lift, and every press answers
+
+Chris, 2026-12-18: "Build it"; "make sure the haptics, animation, and sound works on every button and item you can press"; "Add it to the rest of the app".
+
+- Each lift has its own progress page: the best weight and reps, what changed since the first time, a chart of every session you can slide a finger along, and every set by date. It opens from "Your lifts" on the Workout tab and from "See progress" on a lift.
+- Every press in the app buzzes, moves and makes a soft click (`pressSound`, `Sound.tap`), unless what it does makes a sound of its own. It rises for more and falls for less, and the Sounds setting turns it off.
+- Links, the boxes a client fills in, the progress chart, a swipe that turns a page and a tap beside a sheet answer too.
+- The workout and progress pages slide in, a logged set lands, a changed number bumps and the rest clock rises. Reduce Motion turns all of it off.
+
 ## 2.56.0: What to lift today
 
 Chris, 2026-12-18: "Keep building." Methods section 4, "Progression inside the range"; on week 3: "going by reps".
