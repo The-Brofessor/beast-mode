@@ -2836,7 +2836,7 @@ const UPPER_LOWER = {
 
 test('programs: a program is rebuilt field by field, and the week defaults to each session once', () => {
   const p = C.normalizeProgram(Object.assign({ junk: 1 }, UPPER_LOWER));
-  assert.deepStrictEqual(Object.keys(p).sort(), ['forWho', 'id', 'name', 'retired', 'sessions', 'week']);
+  assert.deepStrictEqual(Object.keys(p).sort(), ['equipment', 'forWho', 'goal', 'id', 'kind', 'level', 'name', 'part', 'retired', 'series', 'sessions', 'week']);
   assert.deepStrictEqual(p.week, [0, 1, 2, 3]);
   assert.strictEqual(C.programDays(p), 4);
   assert.strictEqual(p.sessions[1].lower, true);
@@ -4146,4 +4146,46 @@ test('progress: the chart scale is round numbers that hold every value', () => {
     assert.ok(t[0] <= Math.min(...v) && t[t.length - 1] >= Math.max(...v), v + ' -> ' + t);
     assert.ok(t[0] >= 0);
   }
+});
+
+/* ── the program library, sorted (Chris, 2026-12-22: "organize them in a
+   manner that makes sense so we can easily choose the best options for
+   clients") ───────────────────────────────────────────────────────────── */
+test('program labels: kept when known, dropped when not, and a workout is told from a program', () => {
+  const p = C.normalizeProgram({ name: 'X', sessions: [{ name: 'A', exercises: ['Push-up'] }],
+    equipment: 'Dumbbells', level: 'expert', goal: 'fat loss', kind: 'workout', series: ' Blueprint ', part: '3' });
+  assert.deepStrictEqual([p.equipment, p.level, p.goal, p.kind, p.series, p.part], ['dumbbells', '', 'fat loss', 'workout', 'Blueprint', 3]);
+  const q = C.normalizeProgram({ name: 'Y', sessions: [], part: 500, kind: 'other' });
+  assert.deepStrictEqual([q.equipment, q.kind, q.series, q.part], ['', 'program', '', 0]);
+});
+test('program labels: going to failure is read from the sets and the notes', () => {
+  const one = line => C.programToFailure({ name: 'X', sessions: [{ name: 'A', exercises: [line] }] });
+  assert.strictEqual(one('Squat: 3 x 10'), false);
+  assert.strictEqual(one('Squat'), false);
+  assert.strictEqual(one('Curls: 4 x to failure'), true);
+  assert.strictEqual(one('Push-up: 3 x AMRAP'), true);
+  assert.strictEqual(one('Press: 3 x 8 | Then 2 forced reps'), true);
+  assert.strictEqual(one('Press: 3 x 8 | Drop set on the last'), true);
+  assert.strictEqual(one('Press: 3 x 8 | Rest-pause'), true);
+});
+test('program fit: equipment, days, level and Rule One, from the questionnaire', () => {
+  const home = { equipment: 'dumbbells\nbands', trainWhere: 'home gym', daysPerWeek: '2', experience: 'never', birthday: '1990-01-01', weight: '200', goalWeight: '200' };
+  const prog = (o, lines) => Object.assign({ name: 'P', sessions: [{ name: 'A', exercises: lines || ['Squat'] }, { name: 'B', exercises: ['Row'] }] }, o);
+  const fit = (o, a, lines) => C.programFit(prog(o, lines), a || home, '2026-12-22');
+  const easy = fit({ equipment: 'dumbbells', level: 'beginner' });
+  assert.strictEqual(easy.fits, true);
+  assert.deepStrictEqual(easy.good, ['Has the equipment', '2 days a week, as asked', 'Beginner, as their experience', 'Never to failure']);
+  assert.deepStrictEqual(fit({ equipment: 'gym' }).bad, ['Needs gym']);
+  assert.deepStrictEqual(fit({ level: 'advanced' }).bad, ['Advanced is past their experience']);
+  assert.deepStrictEqual(fit({}, null, ['Curls: 3 x to failure']).bad, ['Goes to failure, and they are a beginner']);
+  // Rule One: over 45, or in a deficit, as well as a beginner.
+  const seasoned = Object.assign({}, home, { experience: '2+ years on a program' });
+  assert.strictEqual(fit({}, seasoned, ['Curls: 3 x to failure']).fits, true);
+  assert.deepStrictEqual(fit({}, Object.assign({}, seasoned, { birthday: '1970-01-01' }), ['Curls: 3 x to failure']).bad, ['Goes to failure, and they are over 45']);
+  assert.deepStrictEqual(fit({}, Object.assign({}, seasoned, { goalWeight: '180' }), ['Curls: 3 x to failure']).bad, ['Goes to failure, and they are in a deficit']);
+  // A gym member can do a dumbbell program; nobody lacks bodyweight.
+  assert.strictEqual(fit({ equipment: 'dumbbells' }, { trainWhere: 'a gym' }).fits, true);
+  assert.strictEqual(fit({ equipment: 'bodyweight' }, {}).fits, true);
+  // A full program outranks a single workout that is otherwise the same.
+  assert.ok(fit({ equipment: 'dumbbells' }).score > fit({ equipment: 'dumbbells', kind: 'workout' }).score);
 });

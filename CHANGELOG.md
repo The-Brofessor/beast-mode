@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.58.0: Program labels and the fit to a client
+
+Chris, 2026-12-22: "organize them in a manner that makes sense so we can easily choose the best options for clients."
+
+- A program carries labels: equipment, level, goal, program or single workout, and series and part.
+- `programToFailure` reads from the sets and notes whether a program goes to failure.
+- `programNeeds` and `programFit` read the questionnaire (equipment, days, experience, age, cutting) and say why a program fits or does not.
+- The app itself does not change.
+
 ## 2.57.1: The Sounds line mentions the clicks
 
 Chris, 2026-12-19: "Change the line to mention the clicks".
