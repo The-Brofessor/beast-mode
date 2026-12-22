@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.57.1';
+  var VERSION = '2.58.0';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -4946,8 +4946,95 @@ var BeastCore = (function () {
     }).slice(0, 7);
     // With no order given, the week is each session once.
     if (!week.length) week = sessions.map(function (s, i) { return i; }).slice(0, 7);
+    var pick = function (key) { var v = programText(p[key], 40).toLowerCase(); return PROGRAM_LABELS[key].indexOf(v) !== -1 ? v : ''; };
+    var part = Math.floor(Number(p.part));
     return { id: isValidId(p.id) ? String(p.id).slice(0, 100) : '', name: programText(p.name, MAX_PROGRAM_NAME),
-      forWho: programText(p.forWho, MAX_PROGRAM_FOR), retired: p.retired === true, sessions: sessions, week: week };
+      forWho: programText(p.forWho, MAX_PROGRAM_FOR), retired: p.retired === true, sessions: sessions, week: week,
+      equipment: pick('equipment'), level: pick('level'), goal: pick('goal'),
+      kind: p.kind === 'workout' ? 'workout' : 'program',
+      series: programText(p.series, MAX_PROGRAM_NAME), part: part >= 1 && part <= 99 ? part : 0 };
+  }
+
+  /* How a program is sorted in the library (Chris, 2026-12-22: "organize
+     them in a manner that makes sense so we can easily choose the best
+     options for clients"). Labels are what a program is, not who may do it:
+     whether it goes to failure is worked out from its sets (programToFailure),
+     and who it suits is programFit's call, from the client's answers. A
+     label left empty is "not set". `kind` is a program (a training week) or
+     a single workout. `series` and `part` keep the pieces of one series
+     (Phase 1 to 4, Week 1 to 4) together and in order. */
+  var PROGRAM_LABELS = {
+    equipment: ['gym', 'dumbbells', 'bands', 'bodyweight'],
+    level: ['beginner', 'intermediate', 'advanced'],
+    goal: ['muscle', 'strength', 'fat loss', 'conditioning']
+  };
+  // DRAFT wording; Chris approves.
+  var PROGRAM_LABEL_WORDS = {
+    equipment: { gym: 'Gym', dumbbells: 'Dumbbells', bands: 'Bands and balls', bodyweight: 'Bodyweight' },
+    level: { beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced' },
+    goal: { muscle: 'Muscle', strength: 'Strength', 'fat loss': 'Fat loss', conditioning: 'Conditioning' },
+    kind: { program: 'Program', workout: 'Single workout' }
+  };
+
+  // True when any set goes to failure or past it: to failure, AMRAP, or a
+  // note that says forced reps, negatives, drop sets or rest-pause.
+  var PAST_FAILURE = /\b(?:to failure|failure|forced reps?|negatives?|drop[- ]?sets?|rest[- ]?pause)\b/i;
+  function programToFailure(raw) {
+    var p = normalizeProgram(raw);
+    return p.sessions.some(function (s) {
+      return s.exercises.some(function (line) {
+        var e = programExercise(line);
+        return e.style === 'failure' || e.style === 'amrap' || PAST_FAILURE.test(e.note);
+      });
+    });
+  }
+
+  /* What the client's questionnaire says about the programs they can do:
+     { equipment: [...], days, level, age, cutting }. Empty or null where
+     they did not say. */
+  var EQUIPMENT_FROM = { 'full gym': 'gym', machines: 'gym', cables: 'gym', 'barbell and rack': 'gym',
+    dumbbells: 'dumbbells', kettlebells: 'dumbbells', bands: 'bands', 'bodyweight only': 'bodyweight' };
+  var LEVEL_FROM = { never: 'beginner', 'on and off, no program': 'beginner', 'under 2 years on a program': 'intermediate', '2+ years on a program': 'advanced' };
+  function programNeeds(answers, today) {
+    var a = answers || {}, have = { bodyweight: true };
+    picksOf(a.equipment).forEach(function (x) { if (EQUIPMENT_FROM[x]) have[EQUIPMENT_FROM[x]] = true; });
+    if (a.trainWhere === 'a gym' || a.trainWhere === 'both') have.gym = true;
+    var days = Number(a.daysPerWeek), weight = Number(a.weight), goal = Number(a.goalWeight);
+    return { equipment: PROGRAM_LABELS.equipment.filter(function (k) { return have[k]; }),
+      days: days >= 1 && days <= 7 ? days : 0, level: LEVEL_FROM[a.experience] || '',
+      age: ageOn(a.birthday, today), cutting: weight > 0 && goal > 0 && goal < weight };
+  }
+
+  /* How well a program suits a client: { fits, score, good: [...], bad: [...] }
+     in plain words for the dashboard. It does not fit when it needs
+     equipment they lack, or goes to failure when the methods' Rule One says
+     not to (a beginner, over 45, or in a deficit). Days, level and a full
+     program over a single workout raise the score. A program with no label
+     is not marked down for it. */
+  var EQUIPMENT_OK = { gym: ['gym'], dumbbells: ['dumbbells', 'gym'], bands: ['bands'], bodyweight: ['bodyweight'] };
+  function programFit(raw, answers, today) {
+    var p = normalizeProgram(raw), n = programNeeds(answers, today), W = PROGRAM_LABEL_WORDS;
+    var good = [], bad = [], score = 0, days = p.week.length;
+    if (p.equipment) {
+      var ok = EQUIPMENT_OK[p.equipment].some(function (k) { return n.equipment.indexOf(k) !== -1; });
+      if (ok) { good.push('Has the equipment'); score += 2; } else bad.push('Needs ' + W.equipment[p.equipment].toLowerCase());
+    }
+    if (n.days) {
+      if (days === n.days) { good.push(days + (days === 1 ? ' day' : ' days') + ' a week, as asked'); score += 3; }
+      else if (Math.abs(days - n.days) === 1) score += 1;
+    }
+    var order = PROGRAM_LABELS.level;
+    if (p.level && n.level) {
+      if (p.level === n.level) { good.push(W.level[p.level] + ', as their experience'); score += 2; }
+      else if (order.indexOf(p.level) > order.indexOf(n.level)) bad.push(W.level[p.level] + ' is past their experience');
+    }
+    if (programToFailure(p)) {
+      var why = n.level === 'beginner' ? 'a beginner' : n.age !== null && n.age > 45 ? 'over 45' : n.cutting ? 'in a deficit' : '';
+      if (why) bad.push('Goes to failure, and they are ' + why);
+    } else { good.push('Never to failure'); score += 1; }
+    // A training week is what a plan needs; a single workout is a last resort.
+    if (p.kind === 'program') score += 3;
+    return { fits: !bad.length, score: score, good: good, bad: bad };
   }
 
   // What stops a program being saved, in plain words. Empty when it is fine.
@@ -6547,6 +6634,7 @@ var BeastCore = (function () {
     packItem: packItem, unpackItem: unpackItem, shareUrlLength: shareUrlLength, linkFromText: linkFromText, needsInstallFirst: needsInstallFirst, heldWelcomeFits: heldWelcomeFits, welcomeOnFile: welcomeOnFile, STARTS: STARTS, STARTS_WORDING: STARTS_WORDING, startPoints: startPoints, heldStartsFit: heldStartsFit, welcomeStamp: welcomeStamp, iosSafari: iosSafari, hasAppHistory: hasAppHistory,
     validateDraft: validateDraft, mergeDraft: mergeDraft,
     normalizeProgram: normalizeProgram, programExercise: programExercise, programExerciseLine: programExerciseLine, programExerciseDose: programExerciseDose, programExerciseWords: programExerciseWords, programProblems: programProblems, programDays: programDays, programWeekText: programWeekText,
+    PROGRAM_LABELS: PROGRAM_LABELS, PROGRAM_LABEL_WORDS: PROGRAM_LABEL_WORDS, programToFailure: programToFailure, programNeeds: programNeeds, programFit: programFit,
     programItems: programItems, programLines: programLines, isLiftItem: isLiftItem, withProgram: withProgram,
     isTraining: isTraining, inTrainingOrder: inTrainingOrder, REST_SECONDS: REST_SECONDS, setPlan: setPlan, cleanSet: cleanSet, isAssisted: isAssisted, weightStep: weightStep, liftTarget: liftTarget, liftProgress: liftProgress, chartTicks: chartTicks,
     setsOn: setsOn, lastSets: lastSets, bestSet: bestSet, setsValues: setsValues, setLine: setLine, setGain: setGain,
