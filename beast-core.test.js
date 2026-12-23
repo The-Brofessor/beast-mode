@@ -4178,11 +4178,23 @@ test('program fit: equipment, days, level and Rule One, from the questionnaire',
   assert.deepStrictEqual(fit({ equipment: 'gym' }).bad, ['Needs gym']);
   assert.deepStrictEqual(fit({ level: 'advanced' }).bad, ['Advanced is past their experience']);
   assert.deepStrictEqual(fit({}, null, ['Curls: 3 x to failure']).bad, ['Goes to failure, and they are a beginner']);
-  // Rule One: over 45, or in a deficit, as well as a beginner.
+  // Over 45 or in a deficit, failure is the client's choice (Chris, 2026-12-22):
+  // it fits, says so, and ranks below a program that never goes to failure.
   const seasoned = Object.assign({}, home, { experience: '2+ years on a program' });
-  assert.strictEqual(fit({}, seasoned, ['Curls: 3 x to failure']).fits, true);
-  assert.deepStrictEqual(fit({}, Object.assign({}, seasoned, { birthday: '1970-01-01' }), ['Curls: 3 x to failure']).bad, ['Goes to failure, and they are over 45']);
-  assert.deepStrictEqual(fit({}, Object.assign({}, seasoned, { goalWeight: '180' }), ['Curls: 3 x to failure']).bad, ['Goes to failure, and they are in a deficit']);
+  const plain = fit({}, seasoned, ['Curls: 3 x to failure']);
+  assert.strictEqual(plain.fits, true);
+  assert.deepStrictEqual(plain.ask, []);
+  const older = Object.assign({}, seasoned, { birthday: '1970-01-01' });
+  const old = fit({}, older, ['Curls: 3 x to failure']);
+  assert.strictEqual(old.fits, true);
+  assert.deepStrictEqual(old.bad, []);
+  assert.deepStrictEqual(old.ask, ['Goes to failure, and they are over 45: only if they want it']);
+  assert.ok(fit({}, older, ['Curls: 3 x 12']).score > old.score);
+  const cut = fit({}, Object.assign({}, seasoned, { goalWeight: '180' }), ['Curls: 3 x to failure']);
+  assert.strictEqual(cut.fits, true);
+  assert.deepStrictEqual(cut.ask, ['Goes to failure, and they are in a deficit: only if they want it']);
+  // A beginner over 45 is still a beginner: it does not fit.
+  assert.deepStrictEqual(fit({}, Object.assign({}, home, { birthday: '1970-01-01' }), ['Curls: 3 x to failure']).bad, ['Goes to failure, and they are a beginner']);
   // A gym member can do a dumbbell program; nobody lacks bodyweight.
   assert.strictEqual(fit({ equipment: 'dumbbells' }, { trainWhere: 'a gym' }).fits, true);
   assert.strictEqual(fit({ equipment: 'bodyweight' }, {}).fits, true);
