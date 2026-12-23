@@ -4167,6 +4167,12 @@ test('program labels: going to failure is read from the sets and the notes', () 
   assert.strictEqual(one('Press: 3 x 8 | Then 2 forced reps'), true);
   assert.strictEqual(one('Press: 3 x 8 | Drop set on the last'), true);
   assert.strictEqual(one('Press: 3 x 8 | Rest-pause'), true);
+  // The technique named only in the title or the series still counts.
+  const named = (o) => C.programToFailure(Object.assign({ name: 'P', sessions: [{ name: 'A', exercises: ['Press: 3 x 1-3'] }] }, o));
+  assert.strictEqual(named({ name: 'Alternating Rest-Pause Training Program' }), true);
+  assert.strictEqual(named({ name: 'Week 2', series: 'Oxford Drop Sets' }), true);
+  assert.strictEqual(named({ name: 'Fail Not Fail Program' }), false);
+  assert.strictEqual(named({ name: 'Upper / Lower' }), false);
 });
 test('program fit: equipment, days, level and Rule One, from the questionnaire', () => {
   const home = { equipment: 'dumbbells\nbands', trainWhere: 'home gym', daysPerWeek: '2', experience: 'never', birthday: '1990-01-01', weight: '200', goalWeight: '200' };

@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.58.1';
+  var VERSION = '2.58.2';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -4981,6 +4981,9 @@ var BeastCore = (function () {
   var PAST_FAILURE = /\b(?:to failure|failure|forced reps?|negatives?|drop[- ]?sets?|rest[- ]?pause)\b/i;
   function programToFailure(raw) {
     var p = normalizeProgram(raw);
+    // A program can name its technique only in its title, as "Oxford Drop
+    // Sets" or "Alternating Rest-Pause" do (Chris, 2026-12-22).
+    if (PAST_FAILURE.test(p.name) || PAST_FAILURE.test(p.series)) return true;
     return p.sessions.some(function (s) {
       return s.exercises.some(function (line) {
         var e = programExercise(line);
