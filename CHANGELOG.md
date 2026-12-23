@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.58.2: A technique named in the title counts
+
+Chris, 2026-12-22: "Yes, fix it".
+
+- `programToFailure` also reads the program's name and series, so "Oxford Drop Sets" or "Alternating Rest-Pause" goes to failure even when its lines do not say so. Seven library programs move.
+- The app itself does not change.
+
 ## 2.58.1: The failure rule, option C
 
 Chris, 2026-12-22: "C. The Brofessor still advises the way the rule is written. But if a client is not a beginner and wants to program those techniques we can."
