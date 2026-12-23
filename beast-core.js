@@ -21,7 +21,7 @@ var BeastCore = (function () {
   // Bumped whenever the contract changes. Each app declares the version it was
   // built against and checks it at boot. GitHub Pages serves with a 600s cache
   // and no revalidation, so a phone can hold new HTML against an old core.
-  var VERSION = '2.58.0';
+  var VERSION = '2.58.1';
 
   // Payload schema version. An app receiving a higher number refuses the
   // import instead of guessing at a shape it does not know.
@@ -5005,16 +5005,18 @@ var BeastCore = (function () {
       age: ageOn(a.birthday, today), cutting: weight > 0 && goal > 0 && goal < weight };
   }
 
-  /* How well a program suits a client: { fits, score, good: [...], bad: [...] }
-     in plain words for the dashboard. It does not fit when it needs
-     equipment they lack, or goes to failure when the methods' Rule One says
-     not to (a beginner, over 45, or in a deficit). Days, level and a full
-     program over a single workout raise the score. A program with no label
-     is not marked down for it. */
+  /* How well a program suits a client: { fits, score, good: [...], bad: [...],
+     ask: [...] } in plain words for the dashboard. It does not fit when it
+     needs equipment they lack, or goes to failure for a beginner (Rule One).
+     Over 45 or in a deficit, failure is still advised against but is the
+     client's choice (Chris, 2026-12-22): it fits, with a line in `ask`, and
+     ranks below a program that never goes to failure. Days, level and a
+     full program over a single workout raise the score. A program with no
+     label is not marked down for it. */
   var EQUIPMENT_OK = { gym: ['gym'], dumbbells: ['dumbbells', 'gym'], bands: ['bands'], bodyweight: ['bodyweight'] };
   function programFit(raw, answers, today) {
     var p = normalizeProgram(raw), n = programNeeds(answers, today), W = PROGRAM_LABEL_WORDS;
-    var good = [], bad = [], score = 0, days = p.week.length;
+    var good = [], bad = [], ask = [], score = 0, days = p.week.length;
     if (p.equipment) {
       var ok = EQUIPMENT_OK[p.equipment].some(function (k) { return n.equipment.indexOf(k) !== -1; });
       if (ok) { good.push('Has the equipment'); score += 2; } else bad.push('Needs ' + W.equipment[p.equipment].toLowerCase());
@@ -5029,12 +5031,15 @@ var BeastCore = (function () {
       else if (order.indexOf(p.level) > order.indexOf(n.level)) bad.push(W.level[p.level] + ' is past their experience');
     }
     if (programToFailure(p)) {
-      var why = n.level === 'beginner' ? 'a beginner' : n.age !== null && n.age > 45 ? 'over 45' : n.cutting ? 'in a deficit' : '';
-      if (why) bad.push('Goes to failure, and they are ' + why);
+      if (n.level === 'beginner') bad.push('Goes to failure, and they are a beginner');
+      else {
+        var why = n.age !== null && n.age > 45 ? 'over 45' : n.cutting ? 'in a deficit' : '';
+        if (why) ask.push('Goes to failure, and they are ' + why + ': only if they want it');
+      }
     } else { good.push('Never to failure'); score += 1; }
     // A training week is what a plan needs; a single workout is a last resort.
     if (p.kind === 'program') score += 3;
-    return { fits: !bad.length, score: score, good: good, bad: bad };
+    return { fits: !bad.length, score: score, good: good, bad: bad, ask: ask };
   }
 
   // What stops a program being saved, in plain words. Empty when it is fine.

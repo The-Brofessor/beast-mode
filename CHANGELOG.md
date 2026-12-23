@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.58.1: The failure rule, option C
+
+Chris, 2026-12-22: "C. The Brofessor still advises the way the rule is written. But if a client is not a beginner and wants to program those techniques we can."
+
+- `programFit` still says a program that goes to failure does not fit a beginner.
+- Over 45 or in a deficit, it now fits, with a line in a new `ask` list, and ranks below a program that never goes to failure.
+- The app itself does not change.
+
 ## 2.58.0: Program labels and the fit to a client
 
 Chris, 2026-12-22: "organize them in a manner that makes sense so we can easily choose the best options for clients."
