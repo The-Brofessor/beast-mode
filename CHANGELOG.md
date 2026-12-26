@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.59.0: Track Your Lifts
+
+Chris, 2026-12-26: "The your lifts section needs to be changed to 'Track Your Lifts' and just be a clickable button. It should include how they've progressed over time with each lift, PRs, etc."
+
+- The Workout tab's list of lifts is one button. It opens a page with the lifts, PRs and new PRs in the last 30 days, the latest three PRs, and every lift with its gain, line, best and PR count.
+- Warm-up and cardio sit apart and count as neither lifts nor PRs.
+- A lift's own page lists its PRs, each with what it added. Back returns to the same place on the list.
+- Dates and sets no longer break in the middle.
+
 ## 2.58.2: A technique named in the title counts
 
 Chris, 2026-12-22: "Yes, fix it".

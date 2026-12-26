@@ -742,17 +742,25 @@ button.hname { display: block; text-align: left; max-width: 100%; }
 .wweek .complete { background: var(--complete); border-color: var(--complete); color: #2A0E03; }
 .wweek .short { background: var(--missed); border-color: var(--missed); color: #062A33; }
 .wweek .complete small, .wweek .short small { color: inherit; }
-.wahead, .wlift { margin-bottom: 10px; }
+.wahead { margin-bottom: 10px; }
 .wah { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .wah b { font-size: 17px; }
 .wah span { font-size: 15px; font-weight: 600; color: var(--acc-ink); text-align: right; }
 .wrow { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 15px; }
 .wrow em { font-style: normal; color: var(--text2); text-align: right; }
-/* A lift's card opens its progress page. */
-button.wlift { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; color: var(--text); }
-button.wlift > svg { width: 22px; height: 22px; flex: none; color: var(--text2); }
-button.wlift .wl { flex: 1; min-width: 0; }
-button.wlift .wbest em { color: var(--acc-ink); font-weight: 600; }
+/* Track Your Lifts: the button on the Workout tab, and its page. */
+.btn.golifts { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 26px 0 6px; }
+.btn.golifts svg { width: 24px; height: 24px; flex: none; }
+.liftrow { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; color: var(--text); margin-bottom: 10px; }
+.liftrow > svg { width: 22px; height: 22px; flex: none; color: var(--text2); }
+.liftrow .wl { flex: 1; min-width: 0; }
+.liftrow b { display: block; font-size: 17px; line-height: 1.25; }
+.liftrow .up { display: block; font: 700 24px/1.1 var(--display); color: var(--acc-ink); margin: 5px 0 3px; }
+.liftrow .sub { display: block; font-size: 15px; line-height: 1.4; color: var(--text2); }
+.liftrow .spark { flex: none; width: 92px; height: 56px; background: #14181D; border: 1px solid #2A3038; border-radius: 12px; }
+.liftrow .spark path { fill: none; stroke: var(--acc); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.liftrow .spark circle { fill: var(--acc); }
+.liftrow .won { flex: none; background: var(--acc); color: var(--on-acc); border-radius: 10px; padding: 7px 10px; font: 700 18px/1.1 var(--display); text-align: center; max-width: 40%; }
 /* One exercise's progress. The chart keeps the dark panel of the rest clock
    in both themes, so the line is the same electric colour on each. */
 .wo.lift { z-index: 56; }
@@ -773,6 +781,9 @@ button.wlift .wbest em { color: var(--acc-ink); font-weight: 600; }
 .liftchart .now { fill: var(--acc); stroke: #F4F5F7; stroke-width: 2.5; }
 .liftchart i, .liftall i { font-style: normal; font-size: 13px; font-weight: 800; color: var(--on-acc); background: var(--acc); border-radius: 6px; padding: 2px 7px; margin-left: 8px; }
 .liftall .wrow:first-child { border-top: 0; }
+/* A date or a set never breaks in the middle; a line breaks between sets. */
+.liftall .wrow > span, .liftall em span { white-space: nowrap; }
+.liftall .wrow > span { flex: none; }
 
 /* A 44px hit area around a 30px circle: easy to tap, same look. */
 /* ── goals ─────────────────────────────────────────────────────────────── */
@@ -1621,7 +1632,7 @@ button.unsent { align-self: flex-end; background: none; color: var(--bad); font-
    timings, frequencies and payload prefixes are never written inline here.
    See CLAUDE.md. */
 
-var BUILT_AGAINST = '2.58.2';
+var BUILT_AGAINST = '2.59.0';
 var KEY = 'bm2.client';
 
 /* ── icons and badges ──────────────────────────────────────────────────── */
@@ -1631,6 +1642,7 @@ var ICONS = {
   today:   '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
   // A dumbbell: two plates each end, a bar between. The bullet on the Got it screen.
   dumbbell: '<path d="M2 10.5v3M5 8v8M8 6v12M16 6v12M19 8v8M22 10.5v3M8 12h8"/>',
+  trend:   '<path d="M3 17l6-6 4 4 8-9"/><path d="M15 6h6v6"/>',
   week:    '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/>',
   coach:   '<path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.6A8 8 0 1 1 21 12Z"/>',
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
@@ -4572,7 +4584,7 @@ function resetAll() {
 }
 
 function go(t) {
-  closeLift();
+  shutLift();
   if (wo) closeWorkout();   // a tab opened from anywhere else is not left under the workout
   var changed = tab !== t;
   if (t === 'profile' && changed) profileFrom = tab;
@@ -10893,11 +10905,9 @@ function drawWorkout(top) {
 }
 
 var WORKOUT_WORDING = {
-  title: 'Workout', today: 'Today', week: 'This week', ahead: 'Coming up', history: 'Your lifts',
+  title: 'Workout', today: 'Today', week: 'This week', ahead: 'Coming up',
   rest: 'Rest day. Nothing to train today.', restNext: function (d, name) { return 'Next up: ' + (name ? name + ', ' : '') + d + '.'; },
-  restDay: 'Rest', noAhead: 'Nothing else on the plan in the next 4 weeks.',
-  noHistory: 'Your lifts show here once you save your numbers after a set.',
-  best: 'Best', last: 'Last', asPlanned: 'as planned'
+  restDay: 'Rest', noAhead: 'Nothing else on the plan in the next 4 weeks.'
 };
 function trainingItems() { return scored().filter(BeastCore.isTraining); }
 function shortDate(d) { return BeastCore.localToDate(d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); }
@@ -10929,16 +10939,49 @@ var LIFT_WORDING = {
   chart: { lbs: 'Your best set each day, in lbs', reps: 'Your most reps each day', seconds: 'Your longest hold each day, in seconds', min: 'Your time each day, in minutes' },
   less: 'This is the help you used, so lower is better.',
   one: 'Log this one more time and your line starts here.',
-  all: 'Every session', pr: 'PR'
+  all: 'Every session', pr: 'PR', prs: 'Your PRs'
 };
-var liftOpen = null;     // { id, at: the session picked on the line }
+/* Every lift on one page (Chris, 2026-12-26: "just be a clickable button. It
+   should include how they've progressed over time with each lift, PRs, etc.").
+   The page opens from the Workout tab; a lift on it opens that lift's own
+   progress page, and Back returns to the same place on the list. The title is
+   Chris's; the rest is DRAFT wording. */
+var LIFTS_WORDING = {
+  title: 'Track Your Lifts',
+  lifts: 'Lifts', prs: 'PRs', recent: 'New PRs', all: 'since you started', days: 'last 30 days', tracked: function (n) { return n === 1 ? 'exercise' : 'exercises'; },
+  latest: 'Latest PRs', noPrs: 'No PRs yet. Beat your best on any lift and it shows here.',
+  each: 'Every lift', other: 'Warm-up and cardio',
+  since: function (d) { return 'since ' + d; }, best: 'Best: ', last: 'Last: ',
+  prCount: function (n) { return n + (n === 1 ? ' PR' : ' PRs'); },
+  none: 'Your lifts show here once you save your numbers after a set.'
+};
+var LATEST_PRS = 3;
+// { id: the lift, or null on the list, at: the session picked on the line,
+//   list: the list is underneath, down: how far it was scrolled }
+var liftOpen = null;
 function liftItem(id) { return findItem(id) || (state.past || []).filter(function (x) { return x.id === id; })[0] || null; }
 function openLift(id) {
   if (!liftItem(id)) return;
-  liftOpen = { id: id, at: null };
+  var list = !!(liftOpen && liftOpen.list), body = list && document.querySelector('#liftpage .wobody');
+  liftOpen = { id: id, at: null, list: list, down: body ? body.scrollTop : 0 };
   drawLift();
+  if (list) slideIn('#liftpage .wobody');
 }
+function openLifts() {
+  liftOpen = { id: null, at: null, list: true, down: 0 };
+  drawLifts();
+}
+// Back from a lift opened on the list is the list, where it was left.
 function closeLift() {
+  if (!liftOpen || !liftOpen.list || !liftOpen.id) { shutLift(); return; }
+  var down = liftOpen.down;
+  liftOpen = { id: null, at: null, list: true, down: down };
+  drawLifts();
+  var body = document.querySelector('#liftpage .wobody');
+  if (body) body.scrollTop = down;
+  slideIn('#liftpage .wobody');
+}
+function shutLift() {
   liftOpen = null;
   var el = document.getElementById('liftpage');
   if (!el) return;
@@ -11007,6 +11050,73 @@ function liftSquare(it, h, label) {
   var n = /^([\d.]+) (.+)$/.exec(a[0]);
   return '<div><b>' + (n ? esc(n[1]) + '<i> ' + esc(n[2]) + '</i>' : esc(a[0])) + '</b><span>' + esc(label) + '</span><small>' + (a[1] ? esc(a[1]) : '&nbsp;') + '</small></div>';
 }
+// A day's best as one set, so two days can be compared.
+function daySet(it, h) {
+  if (h.sets && h.sets.length) return BeastCore.bestSet(h.sets, BeastCore.isAssisted(it.name));
+  var v = h.values, secs = (v.minutes || 0) * 60 + (v.seconds || 0);
+  return v.reps > 0 || !secs ? { weight: v.weight || 0, reps: v.reps || 0 } : { seconds: secs };
+}
+function liftGain(it, now, was) { return BeastCore.setGain(daySet(it, now), daySet(it, was), BeastCore.isAssisted(it.name)); }
+// A lift's PRs, newest first, each with what it added to the best before it.
+function liftPRs(it, p) {
+  var best = null, out = [];
+  p.rows.forEach(function (r) {
+    if (r.pr) out.unshift({ it: it, r: r, gain: liftGain(it, r.h, best) });
+    best = BeastCore.liftBest(best ? [best, r.h] : [r.h], p.less) || best;
+  });
+  return out;
+}
+// Every exercise with numbers saved, the last one done first. One a name,
+// whatever days or plans it has been on; one the plan has dropped stays.
+function trackedLifts() {
+  var seen = {};
+  return state.items.concat(state.past || []).filter(function (it) {
+    var k = String(it.name || '').trim().toLowerCase();
+    if (it.kind !== 'exercise' || seen[k]) return false;
+    return (seen[k] = true);
+  }).map(function (it) {
+    var p = BeastCore.liftProgress(it, liftDays(it));
+    return p && { it: it, p: p, prs: liftPRs(it, p), last: p.rows[p.rows.length - 1] };
+  }).filter(Boolean).sort(function (a, b) { return a.last.date < b.last.date ? 1 : a.last.date > b.last.date ? -1 : 0; });
+}
+// The lift's line at a glance; the full one is on its own page.
+function liftSpark(p) {
+  var pts = liftPoints(p);
+  if (pts.length < 2) return '';
+  var v = pts.map(function (r) { return r.value; }), lo = Math.min.apply(null, v), hi = Math.max.apply(null, v);
+  var span = BeastCore.daysBetween(pts[0].date, pts[pts.length - 1].date) || 1;
+  var xy = pts.map(function (r) {
+    return [(10 + 72 * BeastCore.daysBetween(pts[0].date, r.date) / span).toFixed(1), (hi === lo ? 28 : 44 - 32 * (r.value - lo) / (hi - lo)).toFixed(1)];
+  }), end = xy[xy.length - 1];
+  return '<svg class="spark" viewBox="0 0 92 56" aria-hidden="true"><path d="M' + xy.map(function (a) { return a.join(' '); }).join('L') + '"/><circle cx="' + end[0] + '" cy="' + end[1] + '" r="4.5"/></svg>';
+}
+function liftCard(x) {
+  var W = LIFTS_WORDING, gain = x.p.best && x.p.best !== x.p.first ? liftGain(x.it, x.p.best, x.p.first) : '';
+  return '<button class="card liftrow" onclick="openLift(\'' + attr(x.it.id) + '\')"><span class="wl"><b>' + esc(x.it.name) + '</b>' +
+    (gain ? '<span class="up">' + esc(gain) + '</span><span class="sub">' + esc(W.since(dayName(x.p.first.date))) + '</span>' : '') +
+    (x.p.best ? '<span class="sub">' + esc(W.best + bestLine(x.it, x.p.best)) + '</span>' : '') +
+    '<span class="sub">' + esc((x.prs.length ? W.prCount(x.prs.length) + ' · ' : '') + W.last + dayName(x.last.date)) + '</span></span>' + liftSpark(x.p) + icon('next') + '</button>';
+}
+function drawLifts() {
+  var W = LIFTS_WORDING, all = trackedLifts(), today = BeastCore.todayLocal();
+  var lifts = all.filter(function (x) { return BeastCore.setPlan(x.it); }), other = all.filter(function (x) { return !BeastCore.setPlan(x.it); });
+  var prs = lifts.reduce(function (out, x) { return out.concat(x.prs); }, []).sort(function (a, b) { return a.r.date < b.r.date ? 1 : a.r.date > b.r.date ? -1 : 0; });
+  var fresh = prs.filter(function (x) { return BeastCore.daysBetween(x.r.date, today) < 30; }).length;
+  var sq = function (n, label, small) { return '<div><b>' + n + '</b><span>' + esc(label) + '</span><small>' + esc(small) + '</small></div>'; };
+  var html = '<div class="wohead"><div class="wotop"><button class="woback" onclick="closeLift()" aria-label="' + attr(LIFT_WORDING.back) + '">' + icon('prev') + '</button><b>' + esc(W.title) + '</b></div></div><div class="wobody">';
+  if (!all.length) html += '<p class="imeta">' + esc(W.none) + '</p>';
+  if (lifts.length) {
+    html += '<div class="macros liftsq">' + sq(lifts.length, W.lifts, W.tracked(lifts.length)) + sq(prs.length, W.prs, W.all) + sq(fresh, W.recent, W.days) + '</div>' +
+      '<h2 class="wsec">' + esc(W.latest) + '</h2>' +
+      (prs.length ? prs.slice(0, LATEST_PRS).map(function (x) {
+        return '<button class="card liftrow" onclick="openLift(\'' + attr(x.it.id) + '\')"><span class="wl"><b>' + esc(x.it.name) + '</b><span class="sub">' + esc(bestLine(x.it, x.r.h)) + '</span><span class="sub">' + esc(shortDate(x.r.date)) + '</span></span>' +
+          (x.gain ? '<span class="won">' + esc(x.gain) + '</span>' : '') + icon('next') + '</button>';
+      }).join('') : '<p class="imeta">' + esc(W.noPrs) + '</p>') +
+      '<h2 class="wsec">' + esc(W.each) + '</h2>' + lifts.map(liftCard).join('');
+  }
+  if (other.length) html += '<h2 class="wsec">' + esc(W.other) + '</h2>' + other.map(liftCard).join('');
+  liftBox(W.title, html + '</div>');
+}
 function drawLift() {
   var it = liftOpen && liftItem(liftOpen.id), W = LIFT_WORDING;
   var p = it && BeastCore.liftProgress(it, liftDays(it));
@@ -11027,9 +11137,16 @@ function drawLift() {
     var say = targetWords(it, plan, last, aim, today);
     html += targetHtml(W.next, aim.kind === 'reps' ? say : { head: say.head });
   }
+  var prs = liftPRs(it, p);
+  if (prs.length) html += '<h2 class="wsec">' + esc(W.prs) + '</h2><div class="card liftall">' + prs.map(function (x) {
+    return '<div class="wrow"><span>' + esc(dayName(x.r.date)) + (x.gain ? '<i>' + esc(x.gain) + '</i>' : '') + '</span><em>' + esc(bestLine(it, x.r.h)) + '</em></div>';
+  }).join('') + '</div>';
   html += '<h2 class="wsec">' + esc(W.all) + '</h2><div class="card liftall">' + p.rows.slice().reverse().map(function (r) {
-    return '<div class="wrow"><span>' + esc(shortDate(r.date)) + (r.pr ? '<i>' + esc(W.pr) + '</i>' : '') + '</span><em>' + esc(dayLine(it, r.h)) + '</em></div>';
+    return '<div class="wrow"><span>' + esc(shortDate(r.date)) + (r.pr ? '<i>' + esc(W.pr) + '</i>' : '') + '</span><em>' + dayLine(it, r.h).split(', ').map(function (s, i, a) { return '<span>' + esc(s + (i < a.length - 1 ? ',' : '')) + '</span>'; }).join(' ') + '</em></div>';
   }).join('') + '</div></div>';
+  liftBox(it.name + ', ' + W.title, html);
+}
+function liftBox(label, html) {
   var box = document.getElementById('liftpage');
   if (!box) {
     box = document.createElement('div');
@@ -11038,7 +11155,7 @@ function drawLift() {
     box.setAttribute('role', 'dialog');
     document.body.appendChild(box);
   }
-  box.setAttribute('aria-label', it.name + ', ' + W.title);
+  box.setAttribute('aria-label', label);
   box.innerHTML = html;
 }
 
@@ -11090,25 +11207,7 @@ function workoutTab() {
       }).join('') + '</div>';
   }).join('') : '<p class="imeta">' + esc(WORKOUT_WORDING.noAhead) + '</p>';
 
-  // Your lifts: each exercise with numbers saved, its best and its last time.
-  // A tap opens its progress page. One card a lift, whatever days or plans it
-  // has been on, and one the plan has dropped keeps its card.
-  var seenLift = {};
-  var lifts = state.items.concat(state.past || []).filter(function (it) {
-    var k = String(it.name || '').trim().toLowerCase();
-    if (it.kind !== 'exercise' || seenLift[k]) return false;
-    return (seenLift[k] = true);
-  }).map(function (it) {
-    return { it: it, h: liftDays(it) };
-  }).filter(function (x) { return x.h.length; }).sort(function (a, b) { return a.h[0].date < b.h[0].date ? 1 : -1; });
-  html += '<h2 class="wsec">' + esc(WORKOUT_WORDING.history) + '</h2>';
-  html += lifts.length ? lifts.map(function (x) {
-    var best = BeastCore.liftBest(x.h, BeastCore.isAssisted(x.it.name));
-    var h = x.h[0];
-    return '<button class="card wlift" onclick="openLift(\'' + attr(x.it.id) + '\')"><span class="wl"><span class="wah"><b>' + esc(x.it.name) + '</b></span>' +
-      (best ? '<span class="wrow wbest"><span>' + esc(WORKOUT_WORDING.best) + ': </span><em>' + esc(bestLine(x.it, best)) + '</em></span>' : '') +
-      '<span class="wrow"><span>' + esc(shortDate(h.date)) + '</span><em>' + esc(dayLine(x.it, h) + (h.asPlanned ? ', ' + WORKOUT_WORDING.asPlanned : '')) + '</em></span></span>' + icon('next') + '</button>';
-  }).join('') : '<p class="imeta">' + esc(WORKOUT_WORDING.noHistory) + '</p>';
+  html += '<button class="btn golifts" onclick="openLifts()">' + icon('trend') + esc(LIFTS_WORDING.title) + '</button>';
   return html;
 }
 
