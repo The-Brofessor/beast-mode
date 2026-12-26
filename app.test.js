@@ -4423,8 +4423,8 @@ test('Workout tab: today\'s session ticks like Today, a tile a day, what\'s comi
   const week = (html.match(/<div class="wweek">([\s\S]*?)<\/div>/) || [])[1] || '';
   assert.strictEqual((week.match(/<button /g) || []).length, 7, 'a tile a day');
   assert.match(text(html), /Coming up/);
-  assert.match(text(html), /Your lifts Test squat Best: 3 × 5 at 205 lb/);
-  assert.match(text(html), /3 × 5 at 195 lb, as planned/);
+  assert.ok(html.includes('onclick="openLifts()"'), 'the lifts are a button');
+  assert.doesNotMatch(text(html), /205 lb/, 'and not a list on the tab');
   assert.strictEqual(badText(A.T.screen()), null);
   // Ticked here, done on Today too: the same row.
   A.toggleItem('zz-sq', TODAY);
@@ -5149,7 +5149,8 @@ test('progress: a lift\'s card opens its page: best, start, sessions, what is ne
     A.state.log[C.logKey('up1', d)] = { done: true, completedAt: d + 'T12:00:00Z', values: C.setsValues(sets) };
   });
   delete A.state.log[C.logKey('up1', C.addDays(TODAY, -7))];
-  assert.match(A.workoutTab(), /onclick="openLift\('up1'\)"/);
+  A.openLifts();
+  assert.match(A.T.run("document.getElementById('liftpage').innerHTML"), /onclick="openLift\('up1'\)"/);
   A.openLift('up1');
   const seen = liftPage(A);
   assert.match(seen, /60 lbs Best 15 reps 50 lbs Started at 12 reps 3 Sessions since/);
@@ -5164,15 +5165,51 @@ test('progress: a lift dropped from the plan keeps its record, and one brought b
   const old = A.findItem('up1');
   A.state.past = C.normalizePast([Object.assign({}, old, { endedAt: TODAY })]);
   A.state.items = A.state.items.filter(i => i.id !== 'up1');
-  assert.match(text(A.workoutTab()), /Your lifts Dumbbell bench press/);
+  A.openLifts();
+  assert.match(liftPage(A), /Every lift Dumbbell bench press/);
   A.openLift('up1');
   assert.match(liftPage(A), /60 lb/);
   assert.doesNotMatch(liftPage(A), /Next time/, 'it is not on the plan');
   A.closeLift();
   A.state.items.push(C.normalizeItem(Object.assign({}, old, { id: 'back1', addedAt: TODAY })));
-  assert.strictEqual((text(A.workoutTab()).split('Your lifts')[1].match(/Dumbbell bench press/g) || []).length, 1, 'one card, not two');
+  assert.strictEqual((liftPage(A).split('Every lift')[1].match(/Dumbbell bench press/g) || []).length, 1, 'one card, not two');
+  A.go('workout');
   A.openWorkout(TODAY, 'back1');
   assert.match(text(A.T.overlay()), /Last time: 60 lbs × 10 reps/);
+});
+
+// Chris, 2026-12-26: "just be a clickable button. It should include how
+// they've progressed over time with each lift, PRs, etc."
+test('Track Your Lifts: the PRs, every lift\'s gain, and Back to the list from a lift', async () => {
+  const A = await upper(), C = A.BeastCore;
+  A.state.setLog = {}; A.state.log = {};
+  A.openLifts();
+  assert.match(liftPage(A), /Track Your Lifts Your lifts show here once you save/);
+  const put = (id, ago, w, r) => {
+    const d = C.addDays(TODAY, -ago), sets = [{ reps: r, weight: w }];
+    A.state.setLog[C.logKey(id, d)] = sets;
+    A.state.log[C.logKey(id, d)] = { done: true, completedAt: d + 'T12:00:00Z', values: C.setsValues(sets) };
+  };
+  put('up1', 60, 50, 12); put('up1', 45, 50, 14); put('up1', 14, 60, 9); put('up1', 7, 55, 10);
+  A.state.items.push(C.normalizeItem({ id: 'wu', kind: 'exercise', name: 'Band warm-up', freq: 'daily', detail: { metric: 'duration', target: { minutes: 8 } } }));
+  A.state.log[C.logKey('wu', C.addDays(TODAY, -3))] = { done: true, values: { minutes: 8 } };
+  A.openLifts();
+  const seen = liftPage(A);
+  assert.match(seen, /1 Lifts exercise 2 PRs since you started 1 New PRs last 30 days/);
+  assert.match(seen, /Latest PRs Dumbbell bench press 60 lbs × 9 reps .*?\+10 lbs Dumbbell bench press 50 lbs × 14 reps .*?\+2 reps Every lift/, 'newest first, each with its gain');
+  assert.match(seen, /Every lift Dumbbell bench press \+10 lbs since .*? Best: 60 lbs × 9 reps 2 PRs · Last: /);
+  assert.match(seen, /Warm-up and cardio Band warm-up Best: 8 min/, 'kept, and not called a lift');
+  assert.doesNotMatch(seen, /as planned/);
+  A.openLift('up1');
+  assert.match(liftPage(A), /Your PRs .*?\+10 lbs 60 lbs × 9 reps .*?\+2 reps 50 lbs × 14 reps Every session/);
+  A.closeLift();
+  assert.match(liftPage(A), /Track Your Lifts/, 'Back from a lift is the list');
+  A.closeLift();
+  assert.strictEqual(A.T.run("document.getElementById('liftpage')"), null, 'then the tab');
+  A.openLift('up1'); A.closeLift();
+  assert.strictEqual(A.T.run("document.getElementById('liftpage')"), null, 'opened on its own, Back shuts it');
+  A.openLifts(); A.openLift('up1'); A.go('today');
+  assert.strictEqual(A.T.run("document.getElementById('liftpage')"), null, 'another tab shuts both');
 });
 
 // Chris, 2026-12-18: "Go through all of the new pages and make sure the
